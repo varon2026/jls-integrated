@@ -1475,6 +1475,15 @@ function jhRows(semId){
   // 같은 날에도 그 학기에 바로 등록하는 학생이 섞이므로 날짜로는 가르지 않는다.
   reservations.forEach(r=>{
     if(r.admission_semester===ADM_NONE) return;              // 전형에서 빼달라고 표시한 예약
+    /* 시험 본 그 학기에 이미 신규생으로 등록해서 지금은 재원생(학기초)으로 다니는 학생은 이번 전형 대상이 아니다.
+       설명회 날 시험을 본 학생 중 그 학기에 바로 등록한 학생이 '등록완료'인데 이번 학기엔 신규 명단에 없어서(이미 재원생이라)
+       전부 '명단 누락'으로 떴다 — 운정2 겨울 16명. 다음 학기 대기(wait_semester)·전형 버튼(admission_semester)으로 이번 학기를
+       가리킨 예약은 건드리지 않는다. */
+    if(r.enrolled==='enrolled' && r.wait_semester!==semId && r.admission_semester!==semId){
+      const es=resSemIdOf(r);
+      if(es && es!==semId && !jhRecOf({code:r.student_code||'',name:r.student_name||'',branchId:r.branch_id,school:r.school||'',grade:r.grade||''}, semId)
+         && jhRecOf({code:r.student_code||'',name:r.student_name||'',branchId:r.branch_id,school:r.school||'',grade:r.grade||''}, es)) return;
+    }
     // 대기 학기가 비어 있는 예약도 '다음 학기 대기'로 본다 —
     // 원무 대기명단이 쓰는 규칙과 똑같이 맞춰야 두 화면 인원이 어긋나지 않는다.
     const wsem = r.wait_semester || (r.enrolled==='waiting_next' ? resNextSemId(r) : '');
