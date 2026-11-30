@@ -882,10 +882,21 @@ function stageTimingCheck(type, dateStr, semId, enrollDate){
   return 'prev';
 }
 /* 입학일(enrollDate)에서 월 추출. 없으면 null(=학기초부터 다닌 학생) */
+/* 학기는 첫 달 1일이 아니라 '전달 말일'에 시작하기도 한다(2026 겨울학기는 11/30 시작). 그날 입학한 학생의 입학일이 11월로 찍혀
+   겨울 학기의 어느 달(12·1·2월)에도 안 걸려, 전형현황은 '입학일 오류'로 띄우고 인원마감표 신규에서는 아예 사라졌다.
+   그래서 학기 첫 달의 바로 전달 25일 이후 입학은 첫 달 입학으로 센다(저장된 날짜는 그대로 둔다 — MC_GRACE_DAY 와 같은 방식).
+   통합관리 app.js 와 학사관리 inwon-app/app.js 에 같은 규칙이 있다. */
+function semFirstMonthOf(semId){ const m=String(semId||'').match(/_(spring|summer|fall|winter)$/); return m?({spring:3,summer:6,fall:9,winter:12})[m[1]]:null; }
 function enrollMonth(rec){
   if(!rec.enrollDate) return null;
   const m = String(rec.enrollDate).match(/\d{4}-(\d{1,2})/) || String(rec.enrollDate).match(/\d{4}\.(\d{1,2})/);
-  return m ? parseInt(m[1],10) : null;
+  if(!m) return null;
+  const mo=parseInt(m[1],10);
+  const dm=String(rec.enrollDate).match(/\d{4}[-.]\d{1,2}[-.](\d{1,2})/), day=dm?parseInt(dm[1],10):0;
+  const first=semFirstMonthOf(rec.semesterId);
+  const ym=String(rec.enrollDate).match(/(\d{4})/), lastDay=ym?new Date(+ym[1],mo,0).getDate():31;
+  if(first && mo===(first===1?12:first-1) && day>=lastDay-6) return first;   // 마지막 7일 — semesterOfDate 와 같은 기준
+  return mo;
 }
 /* 퇴원월 추출 (withdrawDate 우선, 없으면 이동이력) */
 function withdrawMonth(rec){

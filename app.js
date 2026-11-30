@@ -124,7 +124,19 @@ function phoneKeys(v){
 /* ---------- 인원 계산 (기존 monthlyClosing 포팅) ---------- */
 const monthOfDate=(s)=>{const m=String(s||'').match(/\d{4}-(\d{1,2})-\d{1,2}/)||String(s||'').match(/\d{4}\.(\d{1,2})/);return m?parseInt(m[1],10):null;};
 const dayOfDate=(s)=>{const m=String(s||'').match(/\d{4}-\d{1,2}-(\d{1,2})/);return m?parseInt(m[1],10):null;};
-function enrollMonth(rec){ if(!rec.enrollDate) return null; return monthOfDate(rec.enrollDate); }
+/* 학기는 첫 달 1일이 아니라 '전달 말일'에 시작하기도 한다(2026 겨울학기는 11/30 시작). 그날 입학한 학생의 입학일이 11월로 찍혀
+   겨울 학기의 어느 달(12·1·2월)에도 안 걸려, 전형현황은 '입학일 오류'로 띄우고 인원마감표 신규에서는 아예 사라졌다.
+   그래서 학기 첫 달의 바로 전달 25일 이후 입학은 첫 달 입학으로 센다(저장된 날짜는 그대로 둔다 — MC_GRACE_DAY 와 같은 방식).
+   통합관리 app.js 와 학사관리 inwon-app/app.js 에 같은 규칙이 있다. */
+function semFirstMonthOf(semId){ const m=String(semId||'').match(/_(spring|summer|fall|winter)$/); return m?({spring:3,summer:6,fall:9,winter:12})[m[1]]:null; }
+function enrollMonth(rec){
+  if(!rec.enrollDate) return null;
+  const mo=monthOfDate(rec.enrollDate); if(mo==null) return null;
+  const first=semFirstMonthOf(rec.semesterId);
+  const ym=String(rec.enrollDate).match(/(\d{4})/), lastDay=ym?new Date(+ym[1],mo,0).getDate():31;
+  if(first && mo===(first===1?12:first-1) && (dayOfDate(rec.enrollDate)||0)>=lastDay-6) return first;   // 마지막 7일 — 학사관리 semesterOfDate 와 같은 기준
+  return mo;
+}
 function withdrawMonth(rec){
   let d=rec.withdrawDate;
   if(!d){ const mv=db.studentMovements.find(m=>m.studentId===rec.studentId&&m.branchId===rec.branchId&&m.semesterId===rec.semesterId&&m.type==='withdraw'); d=mv&&mv.date; }
@@ -1437,7 +1449,7 @@ function jhAssigned(r, semId){ const rec=jhRecOf(r, semId); return !!(rec && rec
    인원 현황은 월별로 입학일을 보고 세기 때문에, 이런 학생은 어느 달에도 안 잡혀 사라진다. */
 function jhBadDate(rec, semId){
   if(!rec || !rec.enrollDate) return false;
-  const m=monthOfDate(rec.enrollDate); if(m==null) return false;
+  const m=enrollMonth(rec); if(m==null) return false;
   return semesterMonths(semId).indexOf(m)<0;
 }
 /* 한 명의 최종 상태.
