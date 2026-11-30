@@ -3688,6 +3688,47 @@ async function ensureReservations(){
   await loadDelLogs();
   await loadExamDays();
   bookState.loaded=true;
+  ltAutoNotEnrolled();   // 오래된 '대기'를 미등록으로 — 기다리지 않고 화면은 먼저 그린다
+}
+/* ── 대기 → 미등록 자동 정리 ───────────────────────────────────────
+   시험은 봤는데(참석) 등록 여부를 안 정한 '대기'가 몇 달이고 남아 있으면 등록률 분모에 계속 끼고
+   응시자 상세도 지저분해진다. 시험 본 날로부터 LT_PENDING_DAYS 일이 지나면 '미등록'으로 돌린다(운영자 결정: 60일).
+   · 분원 계정이 레벨테스트를 열 때 자기 분원 몫만 처리한다(본사·뷰어는 안 함 — 전 분원이 한꺼번에 바뀌면 안 되고, 서버에 몰래 도는 게 없다).
+   · '예약'만 해두고 안 온 건(노쇼 후보)·취소·학부모상담은 건드리지 않는다. 참석(attended)한 대기만.
+   · 사유는 LT_AUTO_REASON 으로 남겨 사람이 정한 미등록과 구분한다. 나중에 그 학생이 명단에 올라오면 학사관리 쪽
+     ltSplit 이 이 표시가 붙은 건을 다시 '등록완료'로 되살린다(inwon-app/app.js — 두 파일 값이 같아야 한다).
+   · 이미 이 분원 명단에 신규·복귀로 올라온 이름이면 건너뛴다 — 등록했는데 예약이 못 붙어 '대기'로 남은 학생을
+     미등록으로 잘못 돌리면 등록률이 깎인다. */
+const LT_PENDING_DAYS=60;
+const LT_AUTO_REASON='기간 경과(자동)';
+async function ltAutoNotEnrolled(){
+  try{
+    if(!session||session.role==='admin'||!session.branchId||!curCanEdit()||!db||!(db.students||[]).length) return;
+    const cut=new Date(); cut.setHours(0,0,0,0); cut.setDate(cut.getDate()-LT_PENDING_DAYS);
+    const cutS=cut.getFullYear()+'-'+String(cut.getMonth()+1).padStart(2,'0')+'-'+String(cut.getDate()).padStart(2,'0');
+    const norm=v=>String(v||'').replace(/\s/g,'').toLowerCase();
+    const reg=new Set();
+    (db.semesterRecords||[]).forEach(x=>{
+      if(x.branchId!==session.branchId||x.status!=='active'||(x.kind||'regular')==='exam') return;
+      if(x.origin!=='new'&&x.origin!=='return') return;
+      const s=getStudent(x.studentId); if(s) reg.add(norm(s.name));
+    });
+    const hit=reservations.filter(r=> r.branch_id===session.branchId && r.status==='attended'
+      && (!r.enrolled||r.enrolled==='pending') && String(r.reserved_date||'').slice(0,10)<cutS
+      && !reg.has(norm(r.student_name)));
+    if(!hit.length) return;
+    const ids=hit.map(r=>r.id);
+    /* 전형 현황은 '어느 학기 대기였다가 안 왔는지'를 wait_semester 로 센다 — 손으로 미등록 처리할 때와 같게 남긴다 */
+    for(const r of hit){
+      const { data, error } = await sb.from('level_test_reservations')
+        .update({ enrolled:'not_enrolled', not_enrolled_reason:LT_AUTO_REASON, wait_semester:r.wait_semester||resNextSemId(r) })
+        .eq('id',r.id).select();
+      if(error) throw error;
+      const i=reservations.findIndex(x=>x.id===r.id); if(i>=0 && data && data[0]) reservations[i]=data[0];
+    }
+    toast(`시험 본 지 ${LT_PENDING_DAYS}일 지난 대기 ${ids.length}명을 미등록으로 정리했어요 (사유: ${LT_AUTO_REASON})`,'ok');
+    if(state.view==='wonmu') renderWonmuBody();
+  }catch(e){ console.warn('대기 → 미등록 자동 정리 건너뜀', e); }
 }
 /* ── 레벨테스트 상담 기록 ────────────────────────────────────────────
    iMS 임시등록이 막혀서(2026-08-28) 등록 전 문의자의 상담을 남길 데가 없어졌다.

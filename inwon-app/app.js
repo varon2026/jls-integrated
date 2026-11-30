@@ -6459,7 +6459,7 @@ function ltGradeKey(g){
 function ltSchoolKey(v){ return ltNorm(v).replace(/(초등학교|중학교|고등학교|초교|중교|초등|중등|고등|초|중|고)$/,''); }
 async function ltFetchAll(brId){
   const { data, error } = await sb.from('level_test_reservations')
-    .select('id,student_code,student_name,school,grade,parent_phone,reserved_date,wait_semester,enrolled')
+    .select('id,student_code,student_name,school,grade,parent_phone,reserved_date,wait_semester,enrolled,not_enrolled_reason')
     .eq('branch_id', brId);
   if(error) throw error;
   return data||[];
@@ -6497,6 +6497,7 @@ function ltSemRankOfId(id){
    ── 왜 settled 를 따로 빼나
    이미 결과가 정해진 예약이 있는 학생은 아예 손대지 않는다.
    동명이인일 때 엉뚱한 사람의 예약을 끌어다 붙이는 걸 막는 안전장치다. */
+const LT_AUTO_REASON='기간 경과(자동)';   // 통합관리 app.js 의 ltAutoNotEnrolled 가 붙이는 사유 — 같은 글자여야 한다
 function ltSplit(list, semId){
   const target=ltSemRankOfId(semId);
   const inWindow = x =>{
@@ -6504,9 +6505,13 @@ function ltSplit(list, semId){
     return (target!=null && ex!=null) && (ex===target || ex===target-1);
   };
   return {
+    /* 시험 본 지 60일 넘어 '자동 미등록'이 된 예약은 사람이 정한 게 아니라서, 그 학생이 실제로 명단에 올라오면 다시 되살린다.
+       예전엔 미등록은 전부 '정해진 예약'으로 봐서 자동 미등록이 된 학생이 나중에 와도 등록완료로 안 붙었다. */
     waiting: list.filter(x=> x.enrolled==='waiting_next'
-                          || ((!x.enrolled || x.enrolled==='pending') && inWindow(x))),
-    settled: list.filter(x=> x.enrolled && x.enrolled!=='waiting_next' && x.enrolled!=='pending')
+                          || ((!x.enrolled || x.enrolled==='pending'
+                               || (x.enrolled==='not_enrolled' && x.not_enrolled_reason===LT_AUTO_REASON)) && inWindow(x))),
+    settled: list.filter(x=> x.enrolled && x.enrolled!=='waiting_next' && x.enrolled!=='pending'
+                          && !(x.enrolled==='not_enrolled' && x.not_enrolled_reason===LT_AUTO_REASON && inWindow(x)))
   };
 }
 function ltMatchWaiting(list, stu){
