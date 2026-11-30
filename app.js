@@ -1390,6 +1390,12 @@ function jhRecOf(r, semId){
           return !!((sk&&xs)||(gk&&xg));     // 비교할 수 있는 게 하나도 없으면 좁힌 게 아니다
         });
         if(nar.length===1) return nar[0];
+        /* 학교 이름이 오타('한달물빛초' ↔ '한들물빛초')라 학교가 어긋나도, 학년만으로 한 명이 가려지면 그 사람으로 본다.
+           탕정 김예린 — 예약에는 '한달물빛초'로 적혀 학교 비교에서 둘 다 탈락해 계속 명단 누락으로 남았다. */
+        if(gk){
+          const byG=hits.filter(x=>{ const xg=jhGradeKey((getStudent(x.studentId)||{}).grade); return xg&&xg===gk; });
+          if(byG.length===1) return byG[0];
+        }
       }
     }
   }
