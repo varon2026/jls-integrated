@@ -1524,9 +1524,11 @@ function jhRows(semId){
        전부 '명단 누락'으로 떴다 — 운정2 겨울 16명. 다음 학기 대기(wait_semester)·전형 버튼(admission_semester)으로 이번 학기를
        가리킨 예약은 건드리지 않는다. */
     if(r.enrolled==='enrolled' && r.wait_semester!==semId && r.admission_semester!==semId){
-      const es=resSemIdOf(r);
-      if(es && es!==semId && !jhRecOf({code:r.student_code||'',name:r.student_name||'',branchId:r.branch_id,school:r.school||'',grade:r.grade||'',phone:r.parent_phone||''}, semId)
-         && jhRecOf({code:r.student_code||'',name:r.student_name||'',branchId:r.branch_id,school:r.school||'',grade:r.grade||'',phone:r.parent_phone||''}, es)) return;
+      /* 시험 본 학기·시험 다음 학기·예약이 가리킨 대기 학기 중 어디서든 신규로 등록했다면 이번 학기 전형이 아니다.
+         시험 날짜가 학기 마지막 주(8/25~8/27 같은)면 resSemIdOf 가 여름으로 읽어서, 가을에 등록한 학생이 안 걸러졌다. */
+      const es=resSemIdOf(r), q={code:r.student_code||'',name:r.student_name||'',branchId:r.branch_id,school:r.school||'',grade:r.grade||'',phone:r.parent_phone||''};
+      const earlier=[es, es&&nextSemId(es), r.wait_semester].filter((x,i,a)=>x && x!==semId && a.indexOf(x)===i);
+      if(earlier.length && !jhRecOf(q, semId) && earlier.some(x=>jhRecOf(q, x))) return;
     }
     // 대기 학기가 비어 있는 예약도 '다음 학기 대기'로 본다 —
     // 원무 대기명단이 쓰는 규칙과 똑같이 맞춰야 두 화면 인원이 어긋나지 않는다.
