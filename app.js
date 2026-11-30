@@ -1492,7 +1492,14 @@ function jhRows(semId){
      전형 인원이 그만큼 모자랐다(명단 137명인데 표에는 135). 이름 뒤에 학부모 연락처(없으면 학교)를 붙여 다른 사람은 따로 센다.
      같은 학생의 중복 예약은 번호가 같으니 예전처럼 한 줄로 묶인다. */
   const keyBase=(br,code,nm)=> String(br)+'|'+(code?('#'+code):('@'+(nm||'')));
-  const key=(br,code,nm,ph,sc)=> keyBase(br,code,nm)+(code?'':'|'+(phoneKeys(ph)[0]||jhSchoolKey(sc)));
+  /* 이름 뒤에 붙이는 구분값은 '이 예약이 가리키는 겨울 명단의 그 학생'이 먼저다. 연락처·학교만 쓰면 같은 학생의 중복 예약
+     (번호를 다르게 적었거나 한쪽이 비어 있는 예약)이 서로 다른 사람으로 갈려 인원이 부풀었다(탕정 137명인데 146).
+     명단에서 못 찾은 예약만 연락처·학교로 가른다. */
+  const key=(br,code,nm,ph,sc,gr)=>{
+    if(code) return keyBase(br,code,nm);
+    const rec=jhRecOf({code:'',name:nm,branchId:br,school:sc,grade:gr,phone:ph}, semId);
+    return keyBase(br,code,nm)+'|'+(rec?('r'+rec.id):(phoneKeys(ph)[0]||jhSchoolKey(sc)));
+  };
   const mk=(r,via)=>({ resId:r.id, branchId:r.branch_id, code:r.student_code||'', name:r.student_name||'',
     school:r.school||'', grade:r.grade||'', phone:r.parent_phone||'', date:edDs(r.reserved_date),
     status:r.status||'', enrolled:r.enrolled||'', waitSem:r.wait_semester||'', reason:r.not_enrolled_reason||'',
@@ -1503,7 +1510,7 @@ function jhRows(semId){
     : r.enrolled==='not_enrolled'?3 : r.enrolled==='failed'?2
     : (r.status==='canceled'||r.status==='noshow')?0 : 1;
   const push=(o,src)=>{
-    const k=key(o.branchId,o.code,o.name,o.phone,o.school), p=pri(src||{});
+    const k=key(o.branchId,o.code,o.name,o.phone,o.school,o.grade), p=pri(src||{});
     const cur=seen[k];
     if(cur){ if(p>cur.p){ out[cur.i]=o; cur.p=p; } return; }
     seen[k]={ i:out.length, p }; out.push(o);
