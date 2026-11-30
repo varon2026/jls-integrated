@@ -85,7 +85,7 @@ const TABLES = [
   { key:'branches', table:'branches', fromRow:r=>({id:r.id,name:r.name}) },
   { key:'users', table:'users', fromRow:r=>({id:r.id,username:r.username,password:r.password,role:r.role,branchId:r.branch_id,teacherName:r.teacher_name,isManager:!!r.is_manager,menus:r.menus,title:r.title||null,active:r.active!==false,canManage:!!r.can_manage,canEdit:!!r.can_edit||r.title==='team'}) },   /* 팀장은 항상 수정 가능 — 예전에 뷰어로 만든 팀장 계정도 DB를 안 고치고 바로 풀린다 */
   { key:'semesters', table:'semesters', fromRow:r=>({id:r.id,name:r.name}) },
-  { key:'students', table:'students', fromRow:r=>({id:r.id,code:r.code,name:r.name,school:r.school,grade:r.grade}) },
+  { key:'students', table:'students', fromRow:r=>({id:r.id,code:r.code,name:r.name,school:r.school,grade:r.grade,parentPhone:r.parent_phone||''}) },
   { key:'semesterRecords', table:'semester_records', fromRow:r=>({id:r.id,studentId:r.student_id,branchId:r.branch_id,semesterId:r.semester_id,className:r.class_name,classLabel:r.class_label,teacher:r.teacher,targetType:r.target_type,status:r.status,origin:r.origin,enrollDate:r.enroll_date,withdrawDate:r.withdraw_date,transfer:!!r.transfer,transferIn:!!r.transfer_in,transferTo:r.transfer_to,kind:r.kind||'regular',grade:r.grade||''}) },
   { key:'studentMovements', table:'student_movements', fromRow:r=>({id:r.id,studentId:r.student_id,branchId:r.branch_id,semesterId:r.semester_id,type:r.type,date:r.date,memo:r.memo}) },
   { key:'counselingHistories', table:'counseling_histories', fromRow:r=>({id:r.id,studentId:r.student_id,branchId:r.branch_id,semesterId:r.semester_id,date:r.date,type:r.type,content:r.content,counselor:r.counselor,batchId:r.batch_id,mistag:!!r.mistag}) },
@@ -104,9 +104,22 @@ async function loadDB(){
       const chunk=data||[]; all=all.concat(chunk);
       if(chunk.length<PAGE) break; from+=PAGE;
     }
+    if(t.key==='students') STUDENT_PHONE_COL = all.length>0 && Object.prototype.hasOwnProperty.call(all[0],'parent_phone');
     db[t.key]=all.map(t.fromRow);
   }
 }
+let STUDENT_PHONE_COL = false;   // students 표에 parent_phone 칸이 있는지 (sql/student_parent_phone.sql)
+/* 전화번호 비교 — '010-1234-5678' '01012345678' '1012345678'(앞 0 빠짐) 을 같은 번호로 보고, 칸에 여러 번호가 적혀 있으면 전부 꺼낸다.
+   레벨테스트 예약에는 회원코드가 없고 학부모 연락처는 반드시 있어서, 전체명단의 '연락처'와 맞추는 가장 믿을 만한 열쇠다.
+   (통합관리 app.js 와 학사관리 inwon-app/app.js 에 같은 함수가 있다 — 고치면 양쪽 다) */
+function phoneKeys(v){
+  const out=[];
+  String(v||'').replace(/0?1[0-9][-\s.]?\d{3,4}[-\s.]?\d{4}/g, m=>{
+    let d=m.replace(/\D/g,''); if(d.length===10&&d[0]==='1') d='0'+d;
+    if((d.length===10||d.length===11)&&out.indexOf(d)<0) out.push(d); return m; });
+  return out;
+}
+
 
 /* ---------- 인원 계산 (기존 monthlyClosing 포팅) ---------- */
 const monthOfDate=(s)=>{const m=String(s||'').match(/\d{4}-(\d{1,2})-\d{1,2}/)||String(s||'').match(/\d{4}\.(\d{1,2})/);return m?parseInt(m[1],10):null;};
@@ -1377,6 +1390,14 @@ function jhRecOf(r, semId){
     const ids=new Set((db.students||[]).filter(x=>x.name===nm).map(x=>x.id));
     const hits=(db.semesterRecords||[]).filter(x=> ids.has(x.studentId) && x.branchId===r.branchId && isNew(x));
     if(hits.length===1) return hits[0];
+    /* 같은 이름이 둘 이상이면 학부모 연락처가 같은 쪽이 그 사람이다(예약·명단 둘 다에 번호가 있을 때) */
+    if(hits.length>1){
+      const pk=phoneKeys(r.phone);
+      if(pk.length){
+        const byP=hits.filter(x=>{ const st=getStudent(x.studentId)||{}; return phoneKeys(st.parentPhone).some(k=>pk.indexOf(k)>=0); });
+        if(byP.length===1) return byP[0];
+      }
+    }
     /* 같은 이름이 둘 이상이어도 학교·학년이 양쪽에 다 있고 한 명만 맞으면 그 사람으로 본다.
        예전엔 동명이인이면 무조건 포기해서, 명단에 멀쩡히 있는 탕정 김로아·김예린이 '명단 누락'으로 떴다.
        학교·학년으로도 못 가리면(예약에 적혀 있지 않거나 둘 다 맞는 경우) 틀리게 붙이는 것보다 낫기에 그대로 포기한다. */
@@ -1457,7 +1478,7 @@ function jhRows(semId){
   const out=[], seen={};
   const key=(br,code,nm)=> String(br)+'|'+(code?('#'+code):('@'+(nm||'')));
   const mk=(r,via)=>({ resId:r.id, branchId:r.branch_id, code:r.student_code||'', name:r.student_name||'',
-    school:r.school||'', grade:r.grade||'', date:edDs(r.reserved_date),
+    school:r.school||'', grade:r.grade||'', phone:r.parent_phone||'', date:edDs(r.reserved_date),
     status:r.status||'', enrolled:r.enrolled||'', waitSem:r.wait_semester||'', reason:r.not_enrolled_reason||'',
     via:via });
   // 같은 학생 예약이 두 건이면(중복 예약 등) 결과가 더 진전된 쪽을 남긴다.
@@ -1481,8 +1502,8 @@ function jhRows(semId){
        가리킨 예약은 건드리지 않는다. */
     if(r.enrolled==='enrolled' && r.wait_semester!==semId && r.admission_semester!==semId){
       const es=resSemIdOf(r);
-      if(es && es!==semId && !jhRecOf({code:r.student_code||'',name:r.student_name||'',branchId:r.branch_id,school:r.school||'',grade:r.grade||''}, semId)
-         && jhRecOf({code:r.student_code||'',name:r.student_name||'',branchId:r.branch_id,school:r.school||'',grade:r.grade||''}, es)) return;
+      if(es && es!==semId && !jhRecOf({code:r.student_code||'',name:r.student_name||'',branchId:r.branch_id,school:r.school||'',grade:r.grade||'',phone:r.parent_phone||''}, semId)
+         && jhRecOf({code:r.student_code||'',name:r.student_name||'',branchId:r.branch_id,school:r.school||'',grade:r.grade||'',phone:r.parent_phone||''}, es)) return;
     }
     // 대기 학기가 비어 있는 예약도 '다음 학기 대기'로 본다 —
     // 원무 대기명단이 쓰는 규칙과 똑같이 맞춰야 두 화면 인원이 어긋나지 않는다.
@@ -2930,7 +2951,13 @@ async function enrollNewFromRes(r, semId, enrollDate, pickCls, codeIn){
   // 학생 찾기 — 회원코드 우선, 없으면 동명이인이 없을 때만 이름으로
   let stu = code ? (db.students||[]).find(x=>x.code===code) : null;
   if(!stu && !code){
-    const cand=(db.students||[]).filter(x=>x.name===(r.student_name||'').trim());
+    let cand=(db.students||[]).filter(x=>x.name===(r.student_name||'').trim());
+    /* 같은 이름이 둘 이상이면 학부모 연락처가 같은 학생으로 좁힌다 */
+    const pk=phoneKeys(r.parent_phone);
+    if(cand.length>1 && pk.length){
+      const byP=cand.filter(x=>phoneKeys(x.parentPhone).some(k=>pk.indexOf(k)>=0));
+      if(byP.length) cand=byP;
+    }
     if(cand.length===1) stu=cand[0];
   }
   if(!stu){
@@ -2938,8 +2965,11 @@ async function enrollNewFromRes(r, semId, enrollDate, pickCls, codeIn){
        비워두면 저장이 통째로 실패한다 → '임시-…' 코드를 발급해 둔다.
        나중에 전체명단에 진짜 회원코드가 올라오면 학사관리 업로드가 같은 학생으로 붙이고
        임시코드를 진짜 회원코드로 바꿔준다 (importRoster). */
-    stu={ id:uid('st'), code:code||tempStudentCode(), name:r.student_name||'', school:r.school||'', grade:r.grade||'' };
-    const { error }=await sb.from('students').insert({id:stu.id,code:stu.code,name:stu.name,school:stu.school,grade:stu.grade});
+    stu={ id:uid('st'), code:code||tempStudentCode(), name:r.student_name||'', school:r.school||'', grade:r.grade||'', parentPhone:r.parent_phone||'' };
+    /* 학부모 연락처는 예약에 이미 있다 — 학생 표에 칸이 있으면(sql/student_parent_phone.sql) 같이 넣어, 나중에 전체명단과 번호로 짝지을 수 있게 한다 */
+    const insRow={id:stu.id,code:stu.code,name:stu.name,school:stu.school,grade:stu.grade};
+    if(STUDENT_PHONE_COL && stu.parentPhone) insRow.parent_phone=stu.parentPhone;
+    const { error }=await sb.from('students').insert(insRow);
     if(error) throw error;
     db.students.push(stu);
   }
@@ -4422,7 +4452,7 @@ async function setResStatus(id,st){ const ok=await updateReservation(id,{status:
 /* 그 학생이 그 학기 신규생 명단에 실제로 들어와 있는가 (등록완료의 유일한 근거) */
 function resInRoster(r, semId){
   if(!r || !semId) return false;
-  return !!jhRecOf({ code:(r.student_code||''), name:(r.student_name||''), branchId:r.branch_id, school:r.school||'', grade:r.grade||'' }, semId);
+  return !!jhRecOf({ code:(r.student_code||''), name:(r.student_name||''), branchId:r.branch_id, school:r.school||'', grade:r.grade||'', phone:r.parent_phone||'' }, semId);
 }
 function resEnrollAsk(id){
   const r=reservations.find(x=>x.id===id); if(!r) return;

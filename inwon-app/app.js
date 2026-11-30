@@ -249,8 +249,9 @@ const TABLES = [
     /* english_name 칸은 sql/student_english_name.sql 을 돌려야 생긴다. 칸이 없는데 보내면 학생 저장이
        통째로 실패하므로, 서버에서 읽어 본 결과 칸이 있을 때(STUDENT_ENG_COL)만 같이 보낸다. */
     toRow:s=>{ const r={id:s.id,code:s.code,name:s.name,school:s.school,grade:s.grade};
-      if(STUDENT_ENG_COL && s.englishName!==undefined) r.english_name = s.englishName||null; return r; },
-    fromRow:r=>({id:r.id,code:r.code,name:r.name,school:r.school,grade:r.grade,englishName:r.english_name||''}) },
+      if(STUDENT_ENG_COL && s.englishName!==undefined) r.english_name = s.englishName||null;
+      if(STUDENT_PHONE_COL && s.parentPhone!==undefined) r.parent_phone = s.parentPhone||null; return r; },
+    fromRow:r=>({id:r.id,code:r.code,name:r.name,school:r.school,grade:r.grade,englishName:r.english_name||'',parentPhone:r.parent_phone||''}) },
 { key:'semesterRecords',    table:'semester_records',     toRow:r=>({id:r.id,student_id:r.studentId,branch_id:r.branchId,semester_id:r.semesterId,class_name:r.className,class_label:r.classLabel,teacher:r.teacher,note:r.note,target_type:r.targetType,status:r.status,origin:r.origin,enroll_date:r.enrollDate,withdraw_date:r.withdrawDate,transfer:!!r.transfer,transfer_in:!!r.transferIn,transfer_to:r.transferTo||null,kind:r.kind||'regular',withdraw_reason:r.withdrawReason||null,withdraw_memo:r.withdrawMemo||null,grade:r.grade||null}),
     fromRow:r=>({id:r.id,studentId:r.student_id,branchId:r.branch_id,semesterId:r.semester_id,className:r.class_name,classLabel:r.class_label,teacher:r.teacher,note:r.note,targetType:r.target_type,status:r.status,origin:r.origin,enrollDate:r.enroll_date,withdrawDate:r.withdraw_date,transfer:!!r.transfer,transferIn:!!r.transfer_in,transferTo:r.transfer_to,kind:r.kind||'regular',withdrawReason:r.withdraw_reason||null,withdrawMemo:r.withdraw_memo||null,grade:r.grade||''}) },
   { key:'counselingHistories',table:'counseling_histories', toRow:c=>({id:c.id,student_id:c.studentId,branch_id:c.branchId,semester_id:c.semesterId,date:c.date,type:c.type,content:c.content,counselor:c.counselor,batch_id:c.batchId,mistag:!!c.mistag}),
@@ -297,6 +298,7 @@ const TABLES = [
 ];
 
 const MISSING_TABLES = new Set();   // 아직 Supabase에 안 만든 optional 표
+let STUDENT_PHONE_COL = false;      // students 표에 parent_phone 칸이 있는지 (sql/student_parent_phone.sql)
 let STUDENT_ENG_COL = false;        // students 표에 english_name 칸이 있는지 (loadDB에서 확인)
 function blankDB(){
   return { users:[], branches:[], semesters:[], students:[],
@@ -339,7 +341,10 @@ async function fetchAllTables(target, missing){
       if(chunk.length < PAGE) break;   // 마지막 페이지 (1000개 미만이면 끝)
       from += PAGE;
     }
-    if(t.key==='students') STUDENT_ENG_COL = all.length>0 && Object.prototype.hasOwnProperty.call(all[0],'english_name');
+    if(t.key==='students'){
+      STUDENT_ENG_COL = all.length>0 && Object.prototype.hasOwnProperty.call(all[0],'english_name');
+      STUDENT_PHONE_COL = all.length>0 && Object.prototype.hasOwnProperty.call(all[0],'parent_phone');
+    }
     target[t.key] = gone ? [] : all.map(t.fromRow);
   }
 }
@@ -5471,6 +5476,7 @@ const ROSTER_HDR = {
   name:['이름','학생명','성명'],
   code:['회원코드','코드','학생코드'],
   english:['영어이름','영어 이름','영문이름','영문 이름','영문명'],
+  phone:['학부모 연락처','학부모연락처','보호자 연락처','연락처','전화번호','휴대폰','핸드폰'],
   school:['학교'],
   grade:['학년'],
   cls:['반 이름','반이름','반명','반','클래스'],
@@ -5569,6 +5575,7 @@ async function doImportRoster(rows, idx, file, branchId, semId, opts){
     if(autoSem){ semId = ensureSemester(autoSem); }
     let added=0, updated=0, excluded=0, examAdded=0;
     let adoptedTmp=0;   // 레벨테스트 임시코드 → 진짜 회원코드로 붙인 학생 수
+    let phoneSkipped=0;   // 연락처가 파일에 있었는데 저장할 칸이 아직 없어서 건너뛴 수
     let engSkipped=0;   // 영어이름이 파일에 있었는데 저장할 칸이 아직 없어서 건너뛴 수
     // ★ 업로드 되돌리기용 추적 — 이 업로드가 새로 만든/덮어쓴 것을 기록
     const addedRecIds=new Set(), addedStuIds=new Set(), addedMvIds=[], updBefore=new Map();
@@ -5627,6 +5634,7 @@ async function doImportRoster(rows, idx, file, branchId, semId, opts){
       const school = idx.school>=0 ? String(r[idx.school]||'').trim() : '';
       const grade  = idx.grade>=0 ? String(r[idx.grade]||'').trim() : '';
       const engName = idx.english>=0 ? String(r[idx.english]||'').trim() : '';
+      const phoneRaw = idx.phone>=0 ? String(r[idx.phone]||'').trim() : '';
       let enrollDate = '';
       if(origin==='new' || origin==='return'){
         const rawDate = idx.startdate>=0 ? String(r[idx.startdate]||'').trim() : '';
@@ -5660,6 +5668,8 @@ async function doImportRoster(rows, idx, file, branchId, semId, opts){
       }
       /* 영어이름 — 칸이 있을 때만 저장(sql/student_english_name.sql). 파일에 빈칸이면 기존 값을 지우지 않는다. */
       if(engName){ if(STUDENT_ENG_COL) stu.englishName = engName; else engSkipped++; }
+      /* 학부모 연락처 — 레벨테스트 예약과 짝지을 때 쓴다(sql/student_parent_phone.sql). 번호로 읽히는 게 있을 때만 저장하고, 빈칸이면 기존 값을 지우지 않는다. */
+      if(phoneKeys(phoneRaw).length){ if(STUDENT_PHONE_COL) stu.parentPhone = phoneRaw; else phoneSkipped++; }
       // 학기레코드 upsert — ★ kind까지 일치해야 같은 레코드 (정규/내신 별개 공존)
       let rec = db.semesterRecords.find(x=>x.studentId===stu.id && x.branchId===branchId && x.semesterId===semId && (x.kind||'regular')===kind);
       // 복귀(return)면서 퇴원기록 있고 재입학이 나중이면 = 퇴원 후 재입학. 재원 유지하되 퇴원일 보존(마감표 카운트용).
@@ -5733,7 +5743,7 @@ async function doImportRoster(rows, idx, file, branchId, semId, opts){
       state.addSemesterMode = false; // 배너 해제
       /* 명단에 올라온 신규생 중 레벨테스트 '대기'로 남아 있던 예약을 등록완료로 맞춘다 */
       const ltN = await ltSyncEnrolledBulk(branchId, semId);
-      toast(`✅ ${semName}에 저장 · 정규 신규 ${added}, 갱신 ${updated}${examAdded?`, 내신반 ${examAdded}`:''}${excluded?`, 제외 ${excluded}`:''}${adoptedTmp?`, 회원코드 연결 ${adoptedTmp}`:''}${ltN?`, 레벨테스트 등록완료 ${ltN}`:''}${engSkipped?` · 영어이름은 저장 준비(sql/student_english_name.sql)가 안 돼 건너뜀`:''}`,'ok');
+      toast(`✅ ${semName}에 저장 · 정규 신규 ${added}, 갱신 ${updated}${examAdded?`, 내신반 ${examAdded}`:''}${excluded?`, 제외 ${excluded}`:''}${adoptedTmp?`, 회원코드 연결 ${adoptedTmp}`:''}${ltN?`, 레벨테스트 등록완료 ${ltN}`:''}${engSkipped?` · 영어이름은 저장 준비(sql/student_english_name.sql)가 안 돼 건너뜀`:''}${phoneSkipped?` · 연락처는 저장 준비(sql/student_parent_phone.sql)가 안 돼 건너뜀`:''}`,'ok');
     } else {
       toast('❌ 저장 실패 — 다시 업로드해 주세요','err');
     }
@@ -6445,6 +6455,16 @@ async function ltMarkNotEnrolled(brId, semId, stu){
      그래도 둘 이상 남으면 동명이인일 수 있으니 사람이 고르게 한다.
      (전체명단 일괄 업로드에서는 물어볼 수 없으니 그냥 건너뛴다 — 잘못 붙이는 것보다 낫다)
    ============================================================================ */
+/* 전화번호 비교 — '010-1234-5678' '01012345678' '1012345678'(앞 0 빠짐) 을 같은 번호로 보고, 칸에 여러 번호가 적혀 있으면 전부 꺼낸다.
+   레벨테스트 예약에는 회원코드가 없고 학부모 연락처는 반드시 있어서, 전체명단의 '연락처'와 맞추는 가장 믿을 만한 열쇠다.
+   (통합관리 app.js 와 학사관리 inwon-app/app.js 에 같은 함수가 있다 — 고치면 양쪽 다) */
+function phoneKeys(v){
+  const out=[];
+  String(v||'').replace(/0?1[0-9][-\s.]?\d{3,4}[-\s.]?\d{4}/g, m=>{
+    let d=m.replace(/\D/g,''); if(d.length===10&&d[0]==='1') d='0'+d;
+    if((d.length===10||d.length===11)&&out.indexOf(d)<0) out.push(d); return m; });
+  return out;
+}
 function ltNorm(v){ return String(v||'').replace(/\s/g,'').toLowerCase(); }
 /* '초등5' '초5' '5' → '초5' 처럼 같은 것으로 본다 */
 function ltGradeKey(g){
@@ -6523,6 +6543,13 @@ function ltMatchWaiting(list, stu){
   const nm=ltNorm(stu&&stu.name);
   if(!nm) return [];
   const cand=list.filter(x=> ltNorm(x.student_name)===nm);
+  /* 이름이 같은 후보가 있고 학부모 연락처까지 같으면 그 사람이다 — 동명이인·학교 오타에도 흔들리지 않는다.
+     연락처가 한쪽에 없거나 안 맞으면 예전처럼 이름·학교·학년으로 본다. */
+  const pk=phoneKeys(stu&&stu.parentPhone);
+  if(pk.length){
+    const byPhone=cand.filter(x=> phoneKeys(x.parent_phone).some(k=>pk.indexOf(k)>=0));
+    if(byPhone.length) return byPhone;
+  }
   if(cand.length<2) return cand;
   const sk=ltSchoolKey(stu.school), gk=ltGradeKey(stu.grade);
   const narrowed=cand.filter(x=>{
