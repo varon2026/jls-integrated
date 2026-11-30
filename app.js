@@ -1377,8 +1377,33 @@ function jhRecOf(r, semId){
     const ids=new Set((db.students||[]).filter(x=>x.name===nm).map(x=>x.id));
     const hits=(db.semesterRecords||[]).filter(x=> ids.has(x.studentId) && x.branchId===r.branchId && isNew(x));
     if(hits.length===1) return hits[0];
+    /* 같은 이름이 둘 이상이어도 학교·학년이 양쪽에 다 있고 한 명만 맞으면 그 사람으로 본다.
+       예전엔 동명이인이면 무조건 포기해서, 명단에 멀쩡히 있는 탕정 김로아·김예린이 '명단 누락'으로 떴다.
+       학교·학년으로도 못 가리면(예약에 적혀 있지 않거나 둘 다 맞는 경우) 틀리게 붙이는 것보다 낫기에 그대로 포기한다. */
+    if(hits.length>1){
+      const sk=jhSchoolKey(r.school), gk=jhGradeKey(r.grade);
+      if(sk||gk){
+        const nar=hits.filter(x=>{
+          const st=getStudent(x.studentId)||{}, xs=jhSchoolKey(st.school), xg=jhGradeKey(st.grade);
+          if(sk&&xs&&sk!==xs) return false;
+          if(gk&&xg&&gk!==xg) return false;
+          return !!((sk&&xs)||(gk&&xg));     // 비교할 수 있는 게 하나도 없으면 좁힌 게 아니다
+        });
+        if(nar.length===1) return nar[0];
+      }
+    }
   }
   return null;
+}
+/* 학교·학년 표기는 제각각이다 — '한들물빛초' '한들물빛초등학교' 는 같은 학교, '초5' '초등5' '5' 는 같은 학년 */
+function jhSchoolKey(v){ return String(v||'').replace(/\s/g,'').toLowerCase().replace(/(초등학교|중학교|고등학교|초교|중교|초등|중등|고등|초|중|고)$/,''); }
+function jhGradeKey(g){
+  g=String(g||'').trim(); let m;
+  if(m=g.match(/초\s*등?\s*(\d)/)) return '초'+m[1];
+  if(m=g.match(/중\s*등?\s*(\d)/)) return '중'+m[1];
+  if(m=g.match(/고\s*등?\s*(\d)/)) return '고'+m[1];
+  if(m=g.match(/^(\d)$/))          return '초'+m[1];
+  return g.replace(/\s/g,'').toLowerCase();
 }
 function jhAssigned(r, semId){ const rec=jhRecOf(r, semId); return !!(rec && rec.className && rec.className!=='미배정'); }
 /* 학기 명단에는 있는데 입학일이 그 학기 달이 아닌 기록.
@@ -4382,7 +4407,7 @@ async function setResStatus(id,st){ const ok=await updateReservation(id,{status:
 /* 그 학생이 그 학기 신규생 명단에 실제로 들어와 있는가 (등록완료의 유일한 근거) */
 function resInRoster(r, semId){
   if(!r || !semId) return false;
-  return !!jhRecOf({ code:(r.student_code||''), name:(r.student_name||''), branchId:r.branch_id }, semId);
+  return !!jhRecOf({ code:(r.student_code||''), name:(r.student_name||''), branchId:r.branch_id, school:r.school||'', grade:r.grade||'' }, semId);
 }
 function resEnrollAsk(id){
   const r=reservations.find(x=>x.id===id); if(!r) return;
