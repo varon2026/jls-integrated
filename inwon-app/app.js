@@ -5617,7 +5617,11 @@ async function doImportRoster(rows, idx, file, branchId, semId, opts){
       // 전입여부 칸: 비어있지 않으면 전입(단, X/N/없음/0 등 '아님' 표기는 제외).
       // 칸에 분원명(예: 서수원)을 적으면 그게 곧 출신분원이 됨.
       const tiIsNo = /^(x|n|없음|없|아니오|아님|no|false|0|-|\.)$/i.test(tiCol);
-      const isTransferIn  = /전입/.test(note) || (!!tiCol && !tiIsNo);
+      /* 특이사항에 '운정1분원 이관' 처럼 다른 분원 이름과 '이관'이 같이 적혀 있으면 전입으로 본다(분원들이 '전입' 대신 '이관'이라 적는다).
+         예전엔 '전입' 두 글자만 알아봐서 이관이라고 쓴 학생이 기존생(학기초)으로 들어가 신규·해피콜에서 빠졌다.
+         'ACE이관'(체스→에이스 반 이동)·자기 분원 이름만 있는 경우는 전입이 아니다. */
+      const noteIsMove = /이관/.test(note) && !/ACE|에이스|체스|CHESS/i.test(note) && (()=>{ const b=branchIdFromNote(note); return !!b && b!==branchId; })();
+      const isTransferIn  = /전입/.test(note) || noteIsMove || (!!tiCol && !tiIsNo);
       const srcCol = idx.transfersrc>=0 ? String(r[idx.transfersrc]||'').trim() : '';
       const transferBranch = (isTransferOut||isTransferIn)
         ? (branchIdFromNote(tiCol)||branchIdFromNote(srcCol)||branchIdFromNote(wdRaw)||branchIdFromNote(note))

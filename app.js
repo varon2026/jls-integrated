@@ -2841,7 +2841,10 @@ function toggleWait(){ waitOpen=!waitOpen; renderWonmuBody(); }
 function waitAlertBanner(){
   if(session.role!=='branch') return '';   // 어드민(본사관리자)·직원 등은 안 보임
   // 이 분원의 '다음학기 대기' 학생 전부 표시. wait_semester 비어있어도 포함(→ 다음 학기 기본).
-  const due=reservations.filter(r=> r.enrolled==='waiting_next' && r.branch_id===session.branchId);
+  /* 이미 그 학기 신규생으로 명단에 올라온 학생은 대기명단에서 뺀다. 자동 등록완료 반영이 못 붙인(이름 불일치·동명이인 등) 예약이
+     '다음학기 대기'로 남아 이미 등록한 학생이 계속 떴다(운정2 2명). 예약 상태는 건드리지 않는다 — 전형현황은 명단을 우선으로 본다. */
+  const due=reservations.filter(r=> r.enrolled==='waiting_next' && r.branch_id===session.branchId
+    && !jhRecOf({code:r.student_code||'',name:r.student_name||'',branchId:r.branch_id,school:r.school||'',grade:r.grade||'',phone:r.parent_phone||''}, r.wait_semester||resNextSemId(r)));
   if(!due.length) return '';
   const head=`<div class="wa-head" style="cursor:pointer" onclick="toggleWait()">
     <span class="wa-ic">${IC_BELL}</span>
