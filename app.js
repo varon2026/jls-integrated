@@ -1488,7 +1488,11 @@ function edBriefOn(branchId, ds, semId){
    + 예약이 사라진 과거 등록자(이동 기록으로 복원) */
 function jhRows(semId){
   const out=[], seen={};
-  const key=(br,code,nm)=> String(br)+'|'+(code?('#'+code):('@'+(nm||'')));
+  /* 회원코드가 없는 예약은 이름으로 같은 학생을 묶는데, 이름만으로 묶으면 동명이인(탕정 김로아·김예린) 두 명이 한 줄로 합쳐져
+     전형 인원이 그만큼 모자랐다(명단 137명인데 표에는 135). 이름 뒤에 학부모 연락처(없으면 학교)를 붙여 다른 사람은 따로 센다.
+     같은 학생의 중복 예약은 번호가 같으니 예전처럼 한 줄로 묶인다. */
+  const keyBase=(br,code,nm)=> String(br)+'|'+(code?('#'+code):('@'+(nm||'')));
+  const key=(br,code,nm,ph,sc)=> keyBase(br,code,nm)+(code?'':'|'+(phoneKeys(ph)[0]||jhSchoolKey(sc)));
   const mk=(r,via)=>({ resId:r.id, branchId:r.branch_id, code:r.student_code||'', name:r.student_name||'',
     school:r.school||'', grade:r.grade||'', phone:r.parent_phone||'', date:edDs(r.reserved_date),
     status:r.status||'', enrolled:r.enrolled||'', waitSem:r.wait_semester||'', reason:r.not_enrolled_reason||'',
@@ -1499,7 +1503,7 @@ function jhRows(semId){
     : r.enrolled==='not_enrolled'?3 : r.enrolled==='failed'?2
     : (r.status==='canceled'||r.status==='noshow')?0 : 1;
   const push=(o,src)=>{
-    const k=key(o.branchId,o.code,o.name), p=pri(src||{});
+    const k=key(o.branchId,o.code,o.name,o.phone,o.school), p=pri(src||{});
     const cur=seen[k];
     if(cur){ if(p>cur.p){ out[cur.i]=o; cur.p=p; } return; }
     seen[k]={ i:out.length, p }; out.push(o);
@@ -1529,8 +1533,8 @@ function jhRows(semId){
   (db.studentMovements||[]).forEach(m=>{
     if(m.memo!=='레벨테스트 대기→등록' || m.semesterId!==semId) return;
     const stu=getStudent(m.studentId)||{};
-    const mk2=key(m.branchId, stu.code, stu.name);
-    if(seen[mk2] && seen[mk2].p>=4) return;   // 이미 대기·등록 건으로 잡혀 있으면 그대로 둔다
+    const mk2=keyBase(m.branchId, stu.code, stu.name);
+    if(Object.keys(seen).some(k=> (k===mk2||k.indexOf(mk2+'|')===0) && seen[k].p>=4)) return;   // 이미 대기·등록 건으로 잡혀 있으면 그대로 둔다
     const cands=reservations.filter(x=> x.branch_id===m.branchId &&
       ((stu.code && x.student_code===stu.code) || (!stu.code && x.student_name===stu.name)));
     if(!cands.length) return;
