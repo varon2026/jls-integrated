@@ -2356,7 +2356,9 @@ function jhRenderList(){
     const n=cnt[k]||0;
     return '<button class="jh-chip'+(F.st===k?' on':'')+(n?'':' zero')+'"'+(n?'':' disabled')
       +' onclick="jhSetLSt(\''+k+'\')">'+lab+'<b>'+n+'</b></button>';
-  }).join('')+'</div>';
+  }).join('')
+    +'<button class="jh-chip" style="margin-left:auto;border-color:#8b6ee8;color:#5b41b5;font-weight:800" onclick="jhExportList()" title="지금 보이는 조건의 학생 명단과, 신규 명단 중 전형에 연결 안 된 학생을 엑셀로 받습니다">엑셀 다운로드</button>'
+    +'</div>';
   if(F.st==='baddate' && cnt.baddate && curCanEdit())
     h+='<div class="jh-note warn"><span style="flex:1 1 320px">학기 명단에는 있는데 <b>입학일이 '+esc(semNameFromId(semId))+' 달이 아닙니다.</b> '
       +'인원 현황은 입학일로 세기 때문에 신규생 목록에서 빠집니다. 입학일을 <b>'+esc(jhFirstDay(semId))+'</b> 로 고치면 다시 잡힙니다.</span>'
@@ -2403,6 +2405,44 @@ function jhRenderList(){
   h+='</tbody></table></div>';
   h+=jhPager(pg, pgN, sorted.length, from, page.length);
   wrap.innerHTML=h;
+}
+/* 전형 학생 명단 엑셀 — 두 장.
+   ① 전형 학생: 지금 조건(분원·검색·상태 버튼)에 맞는 학생 전부 + 그 학생이 연결된 학기 신규 명단의 회원코드·반.
+   ② 연결 안 된 신규: 이 학기 신규·복귀 명단에는 있는데 전형 학생 중 아무도 가리키지 않는 사람.
+      '신규 명단 137명인데 전형 등록 확정은 136' 처럼 숫자가 하나 어긋날 때 그 한 명을 이름으로 찾으려고 만들었다
+      (레벨테스트를 안 거치고 바로 등록한 학생이거나, 예약과 못 짝지은 학생이다). 분원 필터와 상관없이 분원 전체를 본다. */
+function jhExportList(){
+  if(typeof XLSX==='undefined'){ toast('엑셀 도구를 불러오지 못했어요','err'); return; }
+  const semId=_jhSem, F=jhL(), q=String(F.q||'').trim().toLowerCase();
+  const base=_jhRows.filter(r=>
+       (F.br==='all' || r.branchId===F.br)
+    && (!q || String(r.name||'').toLowerCase().includes(q) || String(r.code||'').toLowerCase().includes(q)));
+  const list=base.filter(r=> F.st==='all' || jhBucket(r,semId)===F.st);
+  const bkName=Object.fromEntries(JH_BUCKETS);
+  const qOf=r=>({code:r.code||'',name:r.name||'',branchId:r.branchId,school:r.school||'',grade:r.grade||'',phone:r.phone||''});
+  const head1=['번호','상태','학생명','예약 회원코드','분원','전형','포함 이유','학교','학년','시험일','연결된 명단 회원코드','연결된 명단 반','입학일'];
+  const rows1=[head1];
+  list.forEach((r,i)=>{
+    const rec=jhRecOf(qOf(r), semId), st=rec?getStudent(rec.studentId):null, tk=jhTrack(r.branchId,r.date,semId);
+    rows1.push([i+1, bkName[jhBucket(r,semId)]||'', r.name||'', r.code||'', bName(r.branchId), tk.label||'',
+      ({brief:'설명회 날',btn:'전형 버튼',wait:'다음학기 대기',mv:'이동 기록'})[r.via]||r.via||'',
+      r.school||'', gradeTxt(r.grade)||'', r.date||'', st?st.code:'', rec?(rec.classLabel||rec.className||''):'', rec?(rec.enrollDate||''):'']);
+  });
+  // ② 연결 안 된 신규 — 분원 전체 기준
+  const used=new Set();
+  _jhRows.forEach(r=>{ const rec=jhRecOf(qOf(r), semId); if(rec) used.add(rec.id); });
+  const brs=(F.br==='all'?mgBranchList().map(b=>b.id):[F.br]);
+  const rows2=[['학생명','회원코드','분원','반','담임','학교','학년','입학일','구분']];
+  (db.semesterRecords||[]).filter(x=> x.semesterId===semId && brs.indexOf(x.branchId)>=0 && x.status==='active'
+      && (x.kind||'regular')!=='exam' && (x.origin==='new'||x.origin==='return') && !used.has(x.id))
+    .forEach(x=>{ const st=getStudent(x.studentId)||{};
+      rows2.push([st.name||'?', st.code||'', bName(x.branchId), x.classLabel||x.className||'', x.teacher||'', st.school||'', gradeTxt(st.grade)||'', x.enrollDate||'', x.origin==='return'?'복귀':'신규']); });
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows1), '전형 학생('+list.length+')');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows2), '연결 안 된 신규('+(rows2.length-1)+')');
+  const brNm=F.br==='all'?'전체':bName(F.br);
+  XLSX.writeFile(wb, '전형현황_학생명단_'+brNm+'_'+semNameFromId(semId)+'.xlsx');
+  toast('엑셀을 받았어요 — 두 번째 장이 신규 명단 중 전형에 연결 안 된 학생이에요','ok');
 }
 /* 쪽 번호 — 쪽이 많아도 줄이 넘치지 않게 앞뒤 두 개씩만 펼친다 */
 function jhPager(pg, pgN, total, from, shown){
