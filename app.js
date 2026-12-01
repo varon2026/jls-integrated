@@ -1187,6 +1187,74 @@ function downloadBanXlsx(){
 function mgScope(){ if(session.role!=='admin') return session.branchId; return (state.mgBranch && state.mgBranch!=='all') ? state.mgBranch : null; }
 function mgBranchList(){ const sc=mgScope(); if(sc) return db.branches.filter(b=>b.id===sc); return session.role==='admin' ? db.branches : db.branches.filter(b=>b.id===session.branchId); }
 function mgSetBranch(v){ state.mgBranch=v; render(); }
+/* ── 신규생 비교 (경영 분석 맨 위, 본사 전용) ──────────────────────────────────
+   이사님 요청(2026-12-01): 이번 학기 · 직전 학기 · 작년 같은 학기의 신규생을 분원별로 비교.
+   · 신규생 = 인원 현황의 '신입'과 같은 기준 — 그 학기 정규반 기록 중 입학일이 있고 전입이 아닌 학생(신규·복귀).
+     (인원 현황과 숫자가 달라 보이면 안 되기 때문에 같은 식을 쓴다: enrollMonth(r)!=null && !r.transferIn)
+   · 이번 학기는 명단이 아직 다 안 올라와 늘 작게 나온다. 그래서 '개강 후 30일' 토글을 둔다 —
+     개강일(그 학기 첫 달 1일)로부터 30일 안에 입학한 학생만 세어 세 학기를 같은 조건으로 비교한다.
+     개강 전달 말(11/30 같은 날)은 enrollMonth 와 같은 기준으로 개강일로 본다.
+   · 그 분원·학기에 기록이 하나도 없으면 0이 아니라 '자료 없음'(새로 연 분원이거나 아직 업로드 전). */
+function nwPrevYearSem(semId){ const m=String(semId||'').match(/sem_(\d+)_(\w+)/); return m?'sem_'+(+m[1]-1)+'_'+m[2]:null; }
+function nwSemStart(semId){
+  const m=String(semId||'').match(/sem_(\d+)_(\w+)/); if(!m) return null;
+  const mo={spring:3,summer:6,fall:9,winter:12}[m[2]]; return mo?new Date(+m[1],mo-1,1):null;
+}
+function nwCount(branchId, semId, lv, mode){
+  const recs=recordsOf(branchId, semId);
+  if(!recs.length) return null;                                   // 자료 없음
+  const st=nwSemStart(semId);
+  let n=0;
+  recs.forEach(r=>{
+    if(enrollMonth(r)==null || r.transferIn) return;
+    if(lv==='chess' && !isChess(r.className)) return;
+    if(lv==='ace' && isChess(r.className)) return;
+    if(mode==='d30'){
+      const m=String(r.enrollDate||'').match(/(\d{4})-(\d{1,2})-(\d{1,2})/); if(!m||!st) return;
+      const days=Math.round((new Date(+m[1],+m[2]-1,+m[3])-st)/86400000);
+      if(days>30) return;                                          // 개강 전(전달 말)은 개강일로 본다
+    }
+    n++;
+  });
+  return n;
+}
+function nwSet(k,v){ state[k]=v; render(); }
+function nwPill(d,p,big){
+  if(d==null) return '<span class="nw-pl na">자료 없음</span>';
+  const cls=d>0?'up':(d<0?'dn':'fl'), ar=d>0?'▲':(d<0?'▼':'■');
+  return '<span class="nw-pl '+cls+(big?' big':'')+'">'+ar+' '+Math.abs(d)+(p!=null?' <small>('+(p>0?'+':'')+p+'%)</small>':'')+'</span>';
+}
+function nwCompareHtml(){
+  if(session.role!=='admin') return '';
+  const cur=state.semId, prev=prevSemId(cur), ly=nwPrevYearSem(cur);
+  const lv=state.nwLv||'all', mode=state.nwMode||'all';
+  const brs=mgBranchList();
+  const rows=brs.map(b=>({b, c:nwCount(b.id,cur,lv,mode), p:nwCount(b.id,prev,lv,mode), y:nwCount(b.id,ly,lv,mode)}));
+  const sum=k=>{ const v=rows.map(r=>r[k]).filter(x=>x!=null); return v.length?v.reduce((a,x)=>a+x,0):null; };
+  const T={c:sum('c'), p:sum('p'), y:sum('y')};
+  const dlt=(a,b)=> (a==null||b==null) ? null : a-b;
+  const pct=(a,b)=> (a==null||!b) ? null : Math.round((a-b)/b*100);
+  const pill=(a,b,big)=> nwPill(dlt(a,b), pct(a,b), big);
+  const isCur=cur===currentSemester().id;
+  const seg=(key,val,lab,now)=>'<span class="'+(now===val?'on':'')+'" onclick="nwSet(\''+key+'\',\''+val+'\')">'+lab+'</span>';
+  const nm=id=>id?esc(semNameFromId(id)):'';
+  let h='<div class="nw-card"><div class="nw-hd"><h3>신규생 비교</h3><div class="nw-sub">'+nm(cur)+' · 신규+복귀 (전입 제외) · 인원 현황의 신입과 같은 기준</div>'
+    +'<div class="nw-tg"><div class="nw-seg">'+seg('nwMode','all','학기 전체',mode)+seg('nwMode','d30','개강 후 30일',mode)+'</div>'
+    +'<div class="nw-seg">'+seg('nwLv','all','전체',lv)+seg('nwLv','chess','CHESS',lv)+seg('nwLv','ace','ACE',lv)+'</div></div></div>';
+  h+='<div class="nw-hero"><div class="nw-main"><div class="l">'+nm(cur)+' 신규생'+(isCur?' <i>진행 중</i>':'')+'</div><div class="n">'+(T.c==null?'—':T.c)+'<small>명</small></div></div>'
+    +'<div class="nw-side"><div class="s"><div class="l">작년 같은 학기('+nm(ly)+') '+(T.y==null?'자료 없음':T.y+'명')+' 대비</div>'+pill(T.c,T.y,true)+'</div>'
+    +'<div class="s"><div class="l">직전 학기('+nm(prev)+') '+(T.p==null?'자료 없음':T.p+'명')+' 대비</div>'+pill(T.c,T.p,true)+'</div></div></div>';
+  if(brs.length>1){
+    h+='<div class="nw-grid">'+rows.map(r=>'<div class="nw-bc"><div class="bn">'+esc(r.b.name)+'</div><div class="bv">'+(r.c==null?'—':r.c)+'</div>'
+      +'<div class="bl">작년 같은 학기 '+(r.y==null?'—':r.y)+'</div>'+pill(r.c,r.y)+'<div class="bl2">직전 학기 '+(r.p==null?'—':r.p)+'</div></div>').join('')+'</div>';
+  }
+  h+='<div class="nw-tw"><table class="nw-t"><thead><tr><th>분원</th><th class="cn">이번 학기<span>'+nm(cur)+'</span></th><th>직전 학기<span>'+nm(prev)+'</span></th><th>작년 같은 학기<span>'+nm(ly)+'</span></th><th>직전 대비</th><th>작년 대비</th></tr></thead><tbody>'
+    +rows.map(r=>'<tr><td>'+esc(r.b.name)+'</td><td class="cn">'+(r.c==null?'—':r.c)+'</td><td>'+(r.p==null?'—':r.p)+'</td><td>'+(r.y==null?'—':r.y)+'</td><td>'+pill(r.c,r.p)+'</td><td>'+pill(r.c,r.y)+'</td></tr>').join('')
+    +'<tr class="sum"><td>합계</td><td class="cn">'+(T.c==null?'—':T.c)+'</td><td>'+(T.p==null?'—':T.p)+'</td><td>'+(T.y==null?'—':T.y)+'</td><td>'+pill(T.c,T.p)+'</td><td>'+pill(T.c,T.y)+'</td></tr></tbody></table></div>';
+  h+='<div class="nw-note">'+(mode==='d30'?'개강일(그 학기 첫 달 1일)부터 30일 안에 입학한 학생만 세어 세 학기를 같은 조건으로 비교합니다. ':'이번 학기는 명단이 아직 다 올라오지 않았다면 작게 보일 수 있어요. ')
+    +'자료 없음 = 그 학기 명단이 아직 없는 분원(새로 연 분원이거나 업로드 전)</div></div>';
+  return h;
+}
 /* 축 눈금 정리 — 500 등 깔끔한 단위로 (1·2·2.5·5 ×10ⁿ) */
 function mgNice(maxVal, targetTicks, unit){ targetTicks=targetTicks||5;
   if(unit){ if(!(maxVal>0)) return {max:unit,step:unit}; let step=unit, max=Math.ceil(maxVal/step)*step; while(max/step>7){ step+=unit; max=Math.ceil(maxVal/step)*step; } return {max,step}; }
@@ -1322,6 +1390,7 @@ function renderMgmtDash(c){
     +(session.role==='admin' ? '<span style="margin-left:8px">분원</span><select onchange="mgSetBranch(this.value)" style="'+sels+'"><option value="all" '+((!state.mgBranch||state.mgBranch==='all')?'selected':'')+'>전체</option>'+(db.branches||[]).map(b=>'<option value="'+b.id+'" '+(state.mgBranch===b.id?'selected':'')+'>'+esc(b.name)+'</option>').join('')+'</select>' : '')
     +(capped ? '<span style="color:#a9a2b6;font-weight:600;margin-left:6px">· 최대 12개월까지 표시</span>' : '')
     +'</div>';
+  html+=nwCompareHtml();
   html+='<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">'
     +'<div style="'+card+'"><h3 style="'+h3s+'">재원 추이</h3><div style="'+css+'">월별 재원 수</div>'+mgSvgLine(trend,p=>p.reg,{color:'#2a78d6',unit:(mgScope()?100:500)})+'</div>'
     +'<div style="'+card+'"><h3 style="'+h3s+'">퇴원율 추이</h3><div style="'+css+'">월별 퇴원율(%) · 낮을수록 좋음</div>'+mgSvgLine(trend,p=>Math.round(p.rate*10)/10,{color:'#d03b3b',floor:6,fmt:v=>v.toFixed(1)+'%'})+'</div>'
