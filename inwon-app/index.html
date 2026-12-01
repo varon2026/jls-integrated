@@ -8,10 +8,13 @@
 <meta http-equiv="Expires" content="0">
 <title>JLS 학사관리 시스템</title>
 <script>
+/* 파일 주소 뒤 ?v= 를 5분 단위로 바꾼다. 예전엔 Date.now()(매번 다른 값)라 열 때마다 app.js(700KB)·CSS 를 처음부터 다시 받았다 — 캐시가 한 번도 안 쓰였다.
+   5분 안에 다시 열면 저장된 파일을 쓰고, 새 배포는 최대 5분 뒤 반영된다(GitHub Pages 자체 캐시 10분 포함 최대 15분). */
+var VB=Math.floor(Date.now()/300000);
 /* 캐시 무효화: app.js는 이미 ?v=로 강제 새로고침하는데 style.css는 안 걸려있어서,
    CSS만 바뀐 배포는 브라우저가 예전 파일을 계속 썼다(시크릿창에선 되는데 일반창에선
    안 된다는 문의가 반복됨). app.js와 똑같은 방식으로 맞춤. */
-document.write('<link rel="stylesheet" href="style.css?v=' + Date.now() + '">');
+document.write('<link rel="stylesheet" href="style.css?v=' + VB + '">');
 </script>
 </head>
 <body>
@@ -91,16 +94,16 @@ document.write('<link rel="stylesheet" href="style.css?v=' + Date.now() + '">');
 </div>
 <div id="toast"></div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="../exam-history.js?v=4"></script>
-<script>document.write('<scr'+'ipt src="textbook-data.js?v='+Date.now()+'"></scr'+'ipt>');</script>
-<script>document.write('<scr'+'ipt src="textbook-xlsx.js?v='+Date.now()+'"></scr'+'ipt>');</script>
-<script>document.write('<scr'+'ipt src="textbook.js?v='+Date.now()+'"></scr'+'ipt>');</script>
+<script>document.write('<scr'+'ipt src="textbook-data.js?v='+VB+'"></scr'+'ipt>');</script>
+<script>document.write('<scr'+'ipt src="textbook-xlsx.js?v='+VB+'"></scr'+'ipt>');</script>
+<script>document.write('<scr'+'ipt src="textbook.js?v='+VB+'"></scr'+'ipt>');</script>
 <script>
   /* 캐시 무효화: 배포할 때마다 최신 app.js를 강제로 불러옴 (브라우저·CDN 캐시로 옛 코드가 도는 문제 방지) */
-  document.write('<scr' + 'ipt src="app.js?v=' + Date.now() + '"></scr' + 'ipt>');
+  document.write('<scr' + 'ipt src="app.js?v=' + VB + '"></scr' + 'ipt>');
 </script>
 </body>
 </html>

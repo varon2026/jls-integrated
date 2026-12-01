@@ -66,9 +66,12 @@
 <input type="file" id="ltXlsx" accept=".xlsx,.xls" style="display:none">
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<script>/* 캐시 무효화: 배포할 때마다 최신 app.js를 강제로 불러옴 (옛 코드 캐시 방지) */
-document.write('<scr'+'ipt src="app.js?v='+Date.now()+'"></scr'+'ipt>');</script>
+<script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script>/* 파일 주소 뒤 ?v= 를 5분 단위로 바꾼다. 예전엔 Date.now()(매번 다른 값)라 열 때마다 app.js(700KB)·CSS 를 처음부터 다시 받았다 — 캐시가 한 번도 안 쓰였다.
+   5분 안에 다시 열면 저장된 파일을 쓰고, 새 배포는 최대 5분 뒤 반영된다(GitHub Pages 자체 캐시 10분 포함 최대 15분). */
+var VB=Math.floor(Date.now()/300000);
+/* 캐시 무효화: 배포할 때마다 최신 app.js를 강제로 불러옴 (옛 코드 캐시 방지) */
+document.write('<scr'+'ipt src="app.js?v='+VB+'"></scr'+'ipt>');</script>
 <script src="exam-history.js?v=4"></script>
 <script src="inwon.js"></script>
 <script src="books.js"></script>
