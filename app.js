@@ -1232,7 +1232,8 @@ function nwPill(d,p,big,inv){
 function nwCompareHtml(){ if(session.role!=='admin') return ''; return nwBlock('new')+nwBlock('wd'); }
 function nwBlock(kind){
   const wd=kind==='wd', K=wd?'Wd':'', W=wd?'퇴원생':'신규생';
-  const cur=state.semId, prev=prevSemId(cur), ly=nwPrevYearSem(cur);
+  /* 퇴원생은 한 학기 밀려서 본다 — 겨울 신규생과 맞대는 건 겨울에 나간 사람이 아니라 '직전 가을학기 퇴원'이라서(운영자 2026-12-01) */
+  const cur=wd?prevSemId(state.semId):state.semId, prev=prevSemId(cur), ly=nwPrevYearSem(cur);
   const lv=state['nwLv'+K]||'all', mode=state['nwMode'+K]||'all';
   const brs=mgBranchList();
   const rows=brs.map(b=>({b, c:nwCount(b.id,cur,lv,mode,kind), p:nwCount(b.id,prev,lv,mode,kind), y:nwCount(b.id,ly,lv,mode,kind)}));
@@ -1244,7 +1245,7 @@ function nwBlock(kind){
   const isCur=cur===currentSemester().id;
   const seg=(key,val,lab,now)=>'<span class="'+(now===val?'on':'')+'" onclick="nwSet(\''+key+'\',\''+val+'\')">'+lab+'</span>';
   const nm=id=>id?esc(semNameFromId(id)):'';
-  let h='<div class="nw-card"><div class="nw-hd"><h3>'+W+' 비교</h3><div class="nw-sub">'+nm(cur)+' · '+(wd?'순수 퇴원 (전출 제외) · 인원 현황의 퇴원과 같은 기준':'신규+복귀 (전입 제외) · 인원 현황의 신입과 같은 기준')+'</div>'
+  let h='<div class="nw-card"><div class="nw-hd"><h3>'+W+' 비교</h3><div class="nw-sub">'+nm(cur)+' · '+(wd?'순수 퇴원 (전출 제외) · 선택한 학기('+nm(state.semId)+') 신규생과 맞대려고 직전 학기 기준':'신규+복귀 (전입 제외) · 인원 현황의 신입과 같은 기준')+'</div>'
     +'<div class="nw-tg"><div class="nw-seg">'+seg('nwMode'+K,'all','학기 전체',mode)+seg('nwMode'+K,'d30','개강 후 30일',mode)+'</div>'
     +'<div class="nw-seg">'+seg('nwLv'+K,'all','전체',lv)+seg('nwLv'+K,'chess','CHESS',lv)+seg('nwLv'+K,'ace','ACE',lv)+'</div></div></div>';
   h+='<div class="nw-hero"><div class="nw-main"><div class="l">'+nm(cur)+' '+W+(isCur?' <i>진행 중</i>':'')+'</div><div class="n">'+(T.c==null?'—':T.c)+'<small>명</small></div></div>'
