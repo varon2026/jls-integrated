@@ -2688,6 +2688,7 @@ function renderDashboard(c){
   h+= xferReconBox();
 
   // 표
+  _notePops=[];
   h+=`<div class="twrap"><div class="tw-h"><div class="t">분원별 인원 현황 (${periodTxt})</div>
     <div class="leg"><span><span class="dot" style="background:var(--pos)"></span>신입·전입</span><span><span class="dot" style="background:var(--neg)"></span>퇴원·전출</span><span><span class="dot" style="background:#c24a4a"></span>CHESS</span><span><span class="dot" style="background:#356fb2"></span>ACE</span></div></div>
     <div class="scroll"><table class="grid"><thead>
@@ -2700,12 +2701,18 @@ function renderDashboard(c){
     const notes=[];
     d.tiRecs.forEach(r=>notes.push(`<span class="n-in">↘ 전입 ${esc(sName(r))}${r.transferTo?' ←'+esc(bName(r.transferTo)):''}</span>`));
     d.trRecs.forEach(r=>notes.push(`<span class="n-out">↗ 전출 ${esc(sName(r))}${r.transferTo?'→'+esc(bName(r.transferTo)):''}</span>`));
+    /* 전입·전출이 수십 명이면 비고 칸이 화면을 꽉 채웠다(운정2 전입 67명). 앞 3명만 보이고 나머지는 '외 N명'에 마우스를 올리면 말풍선으로 뜬다. */
+    let noteHtml;
+    if(notes.length>NOTE_SHOW){
+      _notePops.push('<div class="np-h">'+esc(d.b.name)+' · 전입 '+ti+' · 전출 '+tr+'</div>'+notes.join(''));
+      noteHtml=notes.slice(0,NOTE_SHOW).join('')+'<span class="n-more" data-i="'+(_notePops.length-1)+'" onmouseenter="notePopShow(this)" onmouseleave="notePopHide()">외 '+(notes.length-NOTE_SHOW)+'명 ▾</span>';
+    } else noteHtml=notes.length?notes.join(''):'<span class="mut">·</span>';
     h+=`<tr><td class="col-b">${esc(d.b.name)}</td><td class="num">${b2}</td>
       <td class="num in sep-l">${nw?'+'+nw:'·'}</td><td class="num jin">${ti?'+'+ti:'·'}</td>
       <td class="num out">${wd?'-'+wd:'·'}</td><td class="num out">${tr?'-'+tr:'·'}</td>
       <td class="col-now"><div class="now-wrap"><span class="now-num num">${ca.total}</span><span class="now-ca"><span class="ca-line"><span class="ca-chess">CHESS ${ca.chess}</span>${caPct(ca.chess,ca.total)}</span><span class="ca-line"><span class="ca-ace">ACE ${ca.ace}</span>${caPct(ca.ace,ca.total)}</span></span></div></td>
       <td class="col-rate"><span class="rate ${rateCls(rate)} ${isBest?'best':''}">${rate.toFixed(1)}%</span></td>
-      <td class="col-note">${notes.length?notes.join(''):'<span class="mut">·</span>'}</td></tr>`;
+      <td class="col-note">${noteHtml}</td></tr>`;
   });
   if(data.length>1){   // 분원이 여러 개(=어드민)일 때만 합계 행 표시. 분원 계정은 자기 한 줄뿐이라 합계 불필요
   h+=`<tr class="sum"><td class="col-b">합계</td><td class="num">${fmt(baseTot)}</td>
@@ -2728,6 +2735,23 @@ function renderDashboard(c){
   c.innerHTML=h;
 }
 
+/* 비고 칸 '외 N명' 말풍선 — 표가 스크롤 영역 안에 있어서 칸 안에 띄우면 잘린다. body 에 붙이고 화면 좌표로 놓는다.
+   말풍선 위로 마우스를 옮겨도 닫히지 않게 짧게 기다렸다 닫는다(스크롤해서 끝까지 볼 수 있어야 한다). */
+const NOTE_SHOW=3; let _notePops=[], _notePopT=null;
+function notePopEl(){ let e=document.getElementById('notePop');
+  if(!e){ e=document.createElement('div'); e.id='notePop';
+    e.addEventListener('mouseenter',()=>clearTimeout(_notePopT)); e.addEventListener('mouseleave',notePopHide);
+    document.body.appendChild(e); }
+  return e; }
+function notePopShow(el){
+  clearTimeout(_notePopT);
+  const html=_notePops[+el.getAttribute('data-i')]; if(!html) return;
+  const e=notePopEl(); e.innerHTML=html; e.classList.add('on'); e.scrollTop=0;
+  const r=el.getBoundingClientRect(), pw=e.offsetWidth, ph=e.offsetHeight;
+  e.style.left=Math.max(12, Math.min(r.left+r.width/2-pw/2, innerWidth-pw-12))+'px';
+  const below=r.bottom+6; e.style.top=(below+ph>innerHeight-12 ? Math.max(12, r.top-ph-6) : below)+'px';
+}
+function notePopHide(){ clearTimeout(_notePopT); _notePopT=setTimeout(()=>{ const e=document.getElementById('notePop'); if(e) e.classList.remove('on'); },180); }
 /* ---------- 대시보드: 레벨테스트 퍼널 (예약→참석→등록, 분원별·월별) ---------- */
 /* 오늘 날짜(YYYY-MM-DD, 컴퓨터 시계 기준) — '아직 시험 날이 안 된 예약'을 가를 때 쓴다 */
 function ltTodayStr(){ const d=new Date(); const z=n=>String(n).padStart(2,'0'); return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate()); }

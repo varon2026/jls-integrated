@@ -100,6 +100,12 @@ button{cursor:pointer}
 .col-note{text-align:center!important;white-space:normal!important;min-width:170px;font-size:12.5px}
 .n-in{color:var(--blue);font-weight:700;margin-right:8px;white-space:nowrap;display:inline-block}
 .n-out{color:var(--neg);font-weight:700;margin-right:8px;white-space:nowrap;display:inline-block}
+.n-more{display:inline-block;margin-left:2px;padding:2px 9px;border-radius:999px;background:#f1edf8;color:#5b41b5;font-weight:800;font-size:11.5px;cursor:pointer;white-space:nowrap}
+.n-more:hover{background:#e4dcf7}
+#notePop{position:fixed;z-index:99999;display:none;background:#fff;border:1px solid #e2dcf2;border-radius:12px;box-shadow:0 10px 30px rgba(60,40,110,.22);padding:10px 14px 12px;max-height:min(60vh,520px);overflow:auto;width:max-content;max-width:min(560px,calc(100vw - 24px));text-align:left;font-size:12.5px;line-height:1.75}
+#notePop.on{display:block}
+#notePop .np-h{font-weight:800;color:#3a3742;margin-bottom:5px;position:sticky;top:-10px;background:#fff;padding:2px 0 4px}
+#notePop .n-in,#notePop .n-out{display:block;margin:0}
 .kpi{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:17px 18px;box-shadow:var(--shadow-sm)}
 .kpi .l{font-size:13.5px;color:var(--ink-3);font-weight:700;display:flex;align-items:center;gap:6px}
 .kdot{width:8px;height:8px;border-radius:3px}
