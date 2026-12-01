@@ -564,6 +564,9 @@ async function mirrorToBooks(records){
    대량 데이터는 Supabase 요청 한도를 넘지 않게 잘게 나눠서 보냄(배치). */
 /* 저장이 진행 중인지 — 자동 새로고침이 저장 도중에 데이터를 바꿔치기하지 않게 막는 용도 */
 let SAVE_DEPTH = 0;
+/* 회원코드 비교는 대소문자·공백을 무시한다 — 'u003263611' 과 'U003263611 ' 이 다른 학생으로 만들어져 같은 사람이 둘이 됐다.
+   (통합관리 app.js 와 학사관리 inwon-app/app.js 에 같은 함수가 있다) */
+function codeKey(v){ return String(v==null?'':v).replace(/\s/g,'').toUpperCase(); }
 async function saveDB(){
   SAVE_DEPTH++;
   try{ return await _saveDBInner(); } finally{ SAVE_DEPTH--; }
@@ -571,6 +574,20 @@ async function saveDB(){
 async function _saveDBInner(){
   if(session && session.canEdit===false){ toast('뷰어 계정은 수정 권한이 없습니다',false); return false; }  // 읽기전용 게이트
   if(!sb){ try{ initSupabase(); }catch(e){ console.error(e); return false; } }
+  /* 안전장치 — 새로 만든 학생이 이미 있는 학생과 같은 회원코드(대소문자·공백 무시)면 저장하지 않는다.
+     같은 코드로 학생이 둘 생기면 상담·시험 이력이 갈라지고 한 학생이 두 번 세어진다(2026-12 오이레·운정2 수십 명).
+     '임시-…' 코드는 학생마다 따로 발급되는 값이라 건너뛴다. */
+  {
+    const prevIds=new Set(((dbSnapshot&&dbSnapshot.students)||[]).map(x=>x.id));
+    const seenK=new Map();
+    (db.students||[]).forEach(s=>{ const k=codeKey(s.code); if(!k||/^임시-/.test(String(s.code||'').trim())) return; if(!seenK.has(k)) seenK.set(k,[]); seenK.get(k).push(s); });
+    const bad=[...seenK.entries()].filter(([k,L])=> L.length>1 && L.some(s=>!prevIds.has(s.id)));
+    if(bad.length){
+      console.error('같은 회원코드 학생 중복 — 저장 막음', bad.map(([k,L])=>[k,L.map(s=>s.id)]));
+      toast('같은 회원코드('+bad.slice(0,3).map(([k,L])=>L[0].code+' '+(L[0].name||'')).join(', ')+')의 학생이 이미 있어서 저장을 막았어요. 새로고침 후 다시 해보시고, 계속되면 알려주세요.','err');
+      return false;
+    }
+  }
   const CHUNK = 200;  // 한 번에 보낼 최대 행 수
   let failed = false;
   const bkChangedRecs = [];   // 교재관리로 반영할 바뀐 명단(재원/퇴원) 행
@@ -5181,7 +5198,7 @@ function saveEditStudent(recId){
   const name=el('edName').value.trim(), code=el('edCode').value.trim();
   if(!name||!code){ toast('학생명과 회원코드는 필수입니다','err'); return; }
   // 회원코드 중복 체크(자기 자신 제외)
-  if(code!==s.code && db.students.some(x=>x.code===code && x.id!==s.id)){
+  if(code!==s.code && db.students.some(x=>codeKey(x.code)===codeKey(code) && x.id!==s.id)){
     toast('이미 사용 중인 회원코드입니다','err'); return; }
   s.name=name; s.code=code;
   s.school=el('edSchool').value.trim(); s.grade=el('edGrade').value.trim();
@@ -5658,7 +5675,7 @@ async function doImportRoster(rows, idx, file, branchId, semId, opts){
       }
       if(opts.forceNew && !enrollDate) enrollDate = today();   // 신규생 일괄: 날짜 없으면 오늘
       // 학생 DB upsert (회원코드 기준)
-      let stu = db.students.find(s=>s.code===code);
+      let stu = db.students.find(s=>codeKey(s.code)===codeKey(code));
       if(!stu){
         /* 레벨테스트에서 먼저 등록돼 '임시-…' 코드로 들어와 있는 학생인지 본다.
            (예약 시점엔 회원코드가 없어서 임시코드가 붙는다)
@@ -5984,7 +6001,7 @@ function importHistory(file, branchId, semId){
       // '이 분원·이 학기에 실제 재원레코드가 있는 학생'을 우선 연결한다.
       // (같은 학생이 중복 레코드로 여러 id를 갖고 있어도 상담이 엉뚱한 id로 붙지 않게)
       const nm = String(r[idx.name]||'').trim();
-      let cands = db.students.filter(s=> code && s.code===code);
+      let cands = db.students.filter(s=> code && codeKey(s.code)===codeKey(code));
       if(cands.length===0 && nm) cands = db.students.filter(s=> s.name===nm);
       const stu = cands.find(s=> db.semesterRecords.some(x=>
                     x.studentId===s.id && x.branchId===branchId && x.semesterId===semId))
@@ -6140,7 +6157,7 @@ function addNewStudent(){
     className='미배정'; classLbl='미배정'; teacher='미배정';
   }
 
-  let stu=db.students.find(s=>s.code===code);
+  let stu=db.students.find(s=>codeKey(s.code)===codeKey(code));
   const formSchool=el('nsSchool').value.trim(), formGrade=el('nsGrade').value.trim();
   if(!stu){ stu={id:uid('st'),code,name,school:formSchool,grade:formGrade};
     db.students.push(stu); }
@@ -6840,7 +6857,7 @@ function saveStudentInfo(studentId){
   const name=el('siName').value.trim(), code=el('siCode').value.trim(), school=el('siSchool').value.trim(), grade=el('siGrade').value;
   if(!name){ toast('이름을 입력하세요','err'); return; }
   if(!code){ toast('회원코드를 입력하세요','err'); return; }
-  const dup = code!==s.code && db.students.some(x=>x.id!==studentId && x.code===code);
+  const dup = code!==s.code && db.students.some(x=>x.id!==studentId && codeKey(x.code)===codeKey(code));
   const doSave = ()=>{
     closeModal();
     s.name=name; s.code=code; s.school=school; s.grade=grade;

@@ -91,6 +91,9 @@ const TABLES = [
   { key:'counselingHistories', table:'counseling_histories', fromRow:r=>({id:r.id,studentId:r.student_id,branchId:r.branch_id,semesterId:r.semester_id,date:r.date,type:r.type,content:r.content,counselor:r.counselor,batchId:r.batch_id,mistag:!!r.mistag}) },
   { key:'mcExemptions', table:'mc_exemptions', fromRow:r=>({id:r.id,studentId:r.student_id,branchId:r.branch_id,semesterId:r.semester_id,stage:r.stage}) },
 ];
+/* 회원코드 비교는 대소문자·공백을 무시한다 — 'u003263611' 과 'U003263611 ' 이 다른 학생으로 만들어져 같은 사람이 둘이 됐다.
+   (통합관리 app.js 와 학사관리 inwon-app/app.js 에 같은 함수가 있다) */
+function codeKey(v){ return String(v==null?'':v).replace(/\s/g,'').toUpperCase(); }
 let db = null;
 function initSupabase(){ if(sb) return sb; sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY); return sb; }
 async function loadDB(){
@@ -3065,7 +3068,15 @@ async function enrollNewFromRes(r, semId, enrollDate, pickCls, codeIn){
     db.semesters.push({id:semId, name:semNm});
   }
   // 학생 찾기 — 회원코드 우선, 없으면 동명이인이 없을 때만 이름으로
-  let stu = code ? (db.students||[]).find(x=>x.code===code) : null;
+  let stu = code ? (db.students||[]).find(x=>codeKey(x.code)===codeKey(code)) : null;
+  /* 안전장치 — 이 컴퓨터가 불러온 목록에는 없는데 DB에는 같은 회원코드의 학생이 이미 있는 경우(다른 컴퓨터가 방금 만들었을 때).
+     그대로 새로 만들면 같은 코드의 학생이 둘이 된다. DB를 한 번 더 물어보고 있으면 그 학생을 쓴다. */
+  if(!stu && code && !/^임시-/.test(code)){
+    try{
+      const { data:ex } = await sb.from('students').select('*').ilike('code', code.replace(/[%_\\]/g,'\\$&')).limit(1);
+      if(ex && ex[0]){ const t=TABLES.find(x=>x.key==='students'); stu=t.fromRow(ex[0]); db.students.push(stu); }
+    }catch(e){ console.warn('회원코드 중복 확인 건너뜀', e); }
+  }
   if(!stu && !code){
     let cand=(db.students||[]).filter(x=>x.name===(r.student_name||'').trim());
     /* 같은 이름이 둘 이상이면 학부모 연락처가 같은 학생으로 좁힌다 */
