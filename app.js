@@ -1235,7 +1235,7 @@ function nwBlock(kind){
   /* 퇴원생은 한 학기 밀려서 본다 — 겨울 신규생과 맞대는 건 겨울에 나간 사람이 아니라 '직전 가을학기 퇴원'이라서(운영자 2026-12-01) */
   const cur=wd?prevSemId(state.semId):state.semId, prev=prevSemId(cur), ly=nwPrevYearSem(cur);
   const lv=state['nwLv'+K]||'all', mode=state['nwMode'+K]||'all';
-  const brs=mgBranchList();
+  const brs=db.branches;   // 본사 전용 — 아래 분원 선택과 무관하게 전 분원
   const rows=brs.map(b=>({b, c:nwCount(b.id,cur,lv,mode,kind), p:nwCount(b.id,prev,lv,mode,kind), y:nwCount(b.id,ly,lv,mode,kind)}));
   const sum=k=>{ const v=rows.map(r=>r[k]).filter(x=>x!=null); return v.length?v.reduce((a,x)=>a+x,0):null; };
   const T={c:sum('c'), p:sum('p'), y:sum('y')};
@@ -1387,6 +1387,8 @@ function renderMgmtDash(c){
   const css='font-size:12px;color:#a9a2b6;font-weight:600;margin-bottom:12px';
   const sels='background:#f6f3fc;border:1px solid #e2dcf2;border-radius:8px;padding:5px 8px;font:inherit;font-weight:700;color:#8b6ee8;cursor:pointer';
   let html='';
+  /* 신규생·퇴원생 비교는 아래 '기간·분원' 막대와 무관하다(그 막대는 재원·퇴원율 추이용) — 그래서 막대 위에 두고 분원도 항상 전체로 본다 */
+  html+=nwCompareHtml();
   html+='<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:16px;font-size:13px;font-weight:700;color:#7b7488">'
     +'<span>기간</span>'
     +'<select onchange="mgSetRange(\'fromY\',this.value)" style="'+sels+'">'+yOpt(state.mgFrom.y)+'</select>'
@@ -1397,7 +1399,6 @@ function renderMgmtDash(c){
     +(session.role==='admin' ? '<span style="margin-left:8px">분원</span><select onchange="mgSetBranch(this.value)" style="'+sels+'"><option value="all" '+((!state.mgBranch||state.mgBranch==='all')?'selected':'')+'>전체</option>'+(db.branches||[]).map(b=>'<option value="'+b.id+'" '+(state.mgBranch===b.id?'selected':'')+'>'+esc(b.name)+'</option>').join('')+'</select>' : '')
     +(capped ? '<span style="color:#a9a2b6;font-weight:600;margin-left:6px">· 최대 12개월까지 표시</span>' : '')
     +'</div>';
-  html+=nwCompareHtml();
   html+='<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">'
     +'<div style="'+card+'"><h3 style="'+h3s+'">재원 추이</h3><div style="'+css+'">월별 재원 수</div>'+mgSvgLine(trend,p=>p.reg,{color:'#2a78d6',unit:(mgScope()?100:500)})+'</div>'
     +'<div style="'+card+'"><h3 style="'+h3s+'">퇴원율 추이</h3><div style="'+css+'">월별 퇴원율(%) · 낮을수록 좋음</div>'+mgSvgLine(trend,p=>Math.round(p.rate*10)/10,{color:'#d03b3b',floor:6,fmt:v=>v.toFixed(1)+'%'})+'</div>'
