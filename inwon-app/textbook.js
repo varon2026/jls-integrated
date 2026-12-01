@@ -190,6 +190,39 @@ function tbCount(t){
 }
 
 /* ── 화면 ──────────────────────────────────────────────────────── */
+/* ── 교재 PDF (학생용) ────────────────────────────────────────────────────────
+   PDF 는 레포(공개)가 아니라 Supabase Storage 의 비공개 폴더 'textbook-pdf' 에 둔다(sql/textbook_pdf.sql).
+   공개 레포에 넣으면 로그인 없이 누구나 내려받을 수 있어서다. 버튼을 누르면 1분짜리 임시 주소를 만들어 연다.
+   · 교재명과 파일이름은 '글자·숫자만 남기고' 비교한다(tbPdfKey) — 대괄호·빗금·괄호·공백이 달라도 같은 교재로 본다.
+     (Storage 파일이름에는 [ ] / 같은 글자를 못 쓰는 경우가 있어서, 이름을 정확히 맞추라고 하면 거의 못 맞춘다.)
+   · 폴더가 아직 없거나 읽을 수 없으면 버튼만 안 뜨고 나머지 화면은 그대로다(본사 계정에는 안내가 뜬다). */
+const TB_PDF = { bucket:'textbook-pdf', files:new Map(), loadedAt:0, err:'' };
+function tbPdfKey(n){ return String(n||'').normalize('NFC').replace(/\.pdf$/i,'').toLowerCase().replace(/[^0-9a-z\u3131-\u318e\uac00-\ud7a3\u3400-\u9fff]/g,''); }
+async function tbPdfLoad(){
+  if(TB_PDF.loadedAt && Date.now()-TB_PDF.loadedAt < 5*60*1000) return;     // 5분 안에는 다시 안 물어본다
+  try{
+    const m=new Map(); let off=0;
+    for(;;){
+      const { data, error } = await sb.storage.from(TB_PDF.bucket).list('', { limit:1000, offset:off, sortBy:{column:'name',order:'asc'} });
+      if(error) throw error;
+      (data||[]).forEach(f=>{ if(f && /\.pdf$/i.test(f.name)) m.set(tbPdfKey(f.name), f.name); });
+      if(!data || data.length<1000) break; off+=1000;
+    }
+    TB_PDF.files=m; TB_PDF.err='';
+  }catch(e){ console.warn('교재 PDF 폴더를 읽지 못함', e); TB_PDF.files=new Map(); TB_PDF.err=String((e&&e.message)||e||'오류'); }
+  TB_PDF.loadedAt=Date.now();
+}
+function tbPdfHas(name){ return TB_PDF.files.has(tbPdfKey(name)); }
+async function tbPdfOpen(li,bi){
+  const t=tbCur(); if(!t) return; const it=t.levels[li].items[bi]; const real=TB_PDF.files.get(tbPdfKey(it.n));
+  if(!real){ toast('이 교재의 PDF 가 아직 없어요','err'); return; }
+  const w=window.open('', '_blank');     // 팝업 차단을 피하려고 클릭하는 순간 먼저 창을 연다
+  try{
+    const { data, error } = await sb.storage.from(TB_PDF.bucket).createSignedUrl(real, 60);
+    if(error||!data||!data.signedUrl) throw (error||new Error('주소를 못 만들었어요'));
+    if(w) w.location.href=data.signedUrl; else window.location.href=data.signedUrl;
+  }catch(e){ if(w) w.close(); console.error('교재 PDF 열기 실패', e); toast('PDF 를 열지 못했어요 — 잠시 뒤 다시 눌러 주세요','err'); }
+}
 function tbCss(){
   if(document.getElementById('tbCss')) return;
   const s=document.createElement('style'); s.id='tbCss';
@@ -221,6 +254,8 @@ function tbCss(){
   .tb-ck.y:after{content:'';position:absolute;left:5.5px;top:1.5px;width:5px;height:10px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
   .tb-ck.ro{cursor:default}
   .tb-ck.off{opacity:.35;cursor:not-allowed}
+  .tb-pdf{display:inline-block;font-size:11px;font-weight:800;color:var(--brand);background:var(--brand-soft);border-radius:6px;padding:1px 8px;margin-left:8px;cursor:pointer;user-select:none}
+  .tb-pdf:hover{background:#e4daf8}
   .tb-ext{font-size:11px;background:var(--warn-soft);color:#c9761f;border-radius:5px;padding:1px 6px;margin-left:6px}
   .tb-chg{font-size:11px;background:var(--brand-soft);color:var(--brand);border-radius:5px;padding:1px 6px;margin-left:6px}
   .tb-neg{font-size:12px;color:var(--neg);cursor:pointer}
@@ -248,6 +283,7 @@ async function renderTextbookInner(){
   crumbs([{label:'교재리스트'}]);
   el('content').innerHTML='<div style="padding:40px;color:var(--ink-3)">불러오는 중…</div>';
   await tbLoad(brId, semId);
+  await tbPdfLoad();
   TB.model = tbBuild(brId, semId);
   const M=TB.model;
   const isT = session.role==='teacher';
@@ -267,6 +303,7 @@ async function renderTextbookInner(){
       <div style="color:var(--brand)">현재 교재리스트는 기본으로 세팅되어 있으니, 각 분원에 맞게 설정을 꼭 해야 합니다.</div>
       <div>선생님들은 본인 교재가 잘 맞게 들어왔으면 <span style="color:var(--brand)">받은 것으로 체크</span>해 주세요.</div></div>`;
   if(TB.missing) html += `<div class="tb-warn tb-bad"><b>교재리스트 표가 아직 만들어지지 않았습니다.</b> Supabase → SQL Editor 에서 <b>sql/textbook_list.sql</b> 을 한 번 실행한 뒤 새로고침해 주세요. (그 전에는 목록은 보이지만 체크·수정은 저장되지 않습니다)</div>`;
+  if(session.role==='admin' && TB_PDF.err) html += `<div class="tb-warn">교재 PDF 폴더를 읽지 못했습니다(PDF 버튼이 안 뜹니다). Supabase → SQL Editor 에서 <b>sql/textbook_pdf.sql</b> 을 한 번 실행했는지 확인해 주세요. <span style="color:var(--ink-3)">${esc(TB_PDF.err)}</span></div>`;
   if(tbIsMgr() && M.unreadable.length){
     const u=M.unreadable.slice(0,4).map(x=>`${esc(x.teacher)} · ${esc(x.cn)}`).join(' / ');
     html += `<div class="tb-warn">레벨을 못 읽은 반 ${M.unreadable.length}개 — 교재리스트에서 빠져 있습니다. 예: ${u}${M.unreadable.length>4?' …':''}</div>`;
@@ -332,7 +369,7 @@ function tbPaint(){
       if(k.mismatch) ex = isT ? `<span class="tb-neg" onclick="tbToggle(${li},${bi},'m')">받은 것과 달라요 ✕</span>` : '<span class="tb-neg">받은 것과 달라요</span>';
       else if(isT && k.delivered && !k.received) ex=`<span class="tb-neg" style="color:var(--ink-3)" onclick="tbToggle(${li},${bi},'m')">받은 것과 달라요</span>`;
       else if(isT && !k.delivered) ex='<span style="font-size:12px;color:var(--ink-3)">아직 배부 전</span>';
-      h += `<tr><td>${nameCell}${it.x?'<span class="tb-ext">외부교재</span>':''}</td><td class="a">${esc(it.a)}</td><td class="s">${dCk}</td><td class="s">${rCk}</td><td>${ex}</td></tr>`;
+      h += `<tr><td>${nameCell}${it.x?'<span class="tb-ext">외부교재</span>':''}${tbPdfHas(it.n)?`<span class="tb-pdf" title="학생용 PDF 열기" onclick="tbPdfOpen(${li},${bi})">PDF</span>`:''}</td><td class="a">${esc(it.a)}</td><td class="s">${dCk}</td><td class="s">${rCk}</td><td>${ex}</td></tr>`;
     });
     h += '</table>';
   });
