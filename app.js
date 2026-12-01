@@ -1714,6 +1714,7 @@ const JH_CSS='<style>'
 +'.jh-sb:hover{color:#8570e0;background:#f6f3fc}'
 +'.jh-sb.on{color:#8570e0}'
 +'.jh-sb[data-why]{cursor:help}'
++'.jh-star{color:#d4739a;font-weight:800;margin-left:2px;cursor:help;border-bottom:1px dotted #d4739a}'
 +'.jh-t .grp th span[data-why]{cursor:help;border-bottom:1px dotted #ddd5ef;padding-bottom:1px}'
 +'.jh-sb i{font-style:normal;font-size:9px;margin-left:3px;vertical-align:1px}'
 +'.jh-go{color:inherit;text-decoration:none;border-bottom:1px dashed transparent;cursor:pointer}'
@@ -1847,7 +1848,7 @@ function jhDonutRow(title, o, idx, cls){
     + '<span class="jhd-ar">→</span>'
     + st('att','응시',o.att,'명',' '+pcv(o.att,o.book))
     + '<span class="jhd-dv"></span>'
-    + st('enr','등록',o.enr,'명','','enr')
+    + st('enr','등록',(o.directN? (o.enr+o.directN)+'<span class="jh-star" data-why="'+esc(o.directWhy||'')+'">*</span>' : o.enr),'명','','enr')
     + st('wait','대기 중',o.wait,'명','','wait')
     + st('notenr','미등록',o.notenr,'명','','notenr')
     + '<div class="jhd-st'+(jhShaky(o)?' shaky':'')+'" data-k="rate"'
@@ -2005,6 +2006,8 @@ function renderJeonhyeongDash(c){
   const days=jhDays(semId).filter(x=>inScope[x.branch_id]);
   const briefs=days.filter(x=>x.is_briefing).sort((a,b)=> edDs(a.exam_date)<edDs(b.exam_date)?-1:1);
   const S=jhCount(rows, semId);
+  const DIR=jhDirectRecs(rows, semId, inScope);
+  if(DIR.length){ S.directN=DIR.length; S.directWhy=jhDirectWhy(DIR, S.enr+DIR.length, brs.length>1); }
   const isBrief=r=> jhTrack(r.branchId,r.date,semId).brief;
   const SB=jhCount(rows.filter(isBrief), semId), SI=jhCount(rows.filter(r=>!isBrief(r)), semId);
 
@@ -2038,28 +2041,11 @@ function renderJeonhyeongDash(c){
     +'<div class="jh-conv"><span class="t">등록 전환</span>'
       +'<span class="d">결과 확정 <b>'+S.decided+'명</b> = 등록 <b>'+S.enr+'</b>'
       +' · 대기 <b>'+S.wait+'</b> · 미등록 <b>'+S.notenr+'</b>'
-      +(jhShaky(S)?' <em>결과 미입력 '+S.open+'명이 남아 있어 아직 확정 수치가 아닙니다</em>':'')+'</span>'
+      +(jhShaky(S)?' <em>결과 미입력 '+S.open+'명이 남아 있어 아직 확정 수치가 아닙니다</em>':'')
+      +(S.directN?'<br><span style="font-size:11.5px;color:#a9a2b6">＊ 등록 '+(S.enr+S.directN)+'에는 레벨테스트 없이 등록한 '+S.directN+'명이 포함돼 있어요. 전환율은 레벨테스트를 거친 학생만 계산해요.</span>':'')+'</span>'
       +'<span class="big'+(jhShaky(S)?' shaky':'')+'"'
       +(jhShaky(S)?' data-why="결과 미입력 '+S.open+'명이 남아 있습니다. 이 학생들의 등록·대기·미등록이 정해지면 전환율이 크게 달라집니다."':'')+'>'
       +(S.rate==null?'—':S.rate+'%')+'</span></div></div>';
-  /* 신규 명단 대조 — 전형은 '레벨테스트 예약'에서 출발하는 표라서, 시험 없이 바로 등록한 학생(예: 초1·형제 등록)은 어디에도 안 잡힌다.
-     그 학생을 등록 숫자에 섞으면 예약→응시→등록 흐름과 전환율이 틀어지므로, 흐름은 그대로 두고 신규 명단 전체 인원과
-     맞춰 보는 줄을 따로 둔다(탕정 겨울: 신규 명단 137 = 전형 등록 136 + 레벨테스트 없이 등록 1). */
-  {
-    const used=new Set(); rows.forEach(r=>{ const rc=jhRecOf({code:r.code||'',name:r.name||'',branchId:r.branchId,school:r.school||'',grade:r.grade||'',phone:r.phone||''}, semId); if(rc) used.add(rc.id); });
-    const newRecs=(db.semesterRecords||[]).filter(x=> x.semesterId===semId && inScope[x.branchId] && x.status==='active'
-      && (x.kind||'regular')!=='exam' && (x.origin==='new'||x.origin==='return'));
-    const direct=newRecs.filter(x=>!used.has(x.id));
-    if(newRecs.length){
-      const nm=direct.slice(0,12).map(x=>{ const st=getStudent(x.studentId)||{};
-        return esc(st.name||'?')+'<small style="color:#a9a2b6;font-weight:600"> '+esc([st.school,gradeTxt(st.grade)].filter(Boolean).join(' '))+(brs.length>1?' · '+esc(bName(x.branchId)):'')+'</small>'; }).join(' · ')
-        +(direct.length>12?' 외 '+(direct.length-12)+'명':'');
-      html+='<div class="jh-card" style="padding:13px 20px"><div class="jh-conv" style="border:0;padding:0"><span class="t">신규 명단 대조</span>'
-        +'<span class="d">'+esc(semNm)+' 신규 명단 <b>'+newRecs.length+'명</b> = 레벨테스트를 거친 <b>'+(newRecs.length-direct.length)+'명</b>'
-        +' + 레벨테스트 없이 등록 <b>'+direct.length+'명</b>'
-        +(direct.length?'<br><span style="font-size:12px;color:#7b7488">'+nm+'</span>':'')+'</span></div></div>';
-    }
-  }
 
   /* ---- 분원별 ----
      설명회를 한 분원을 먼저 묶고, 개별전형만 한 분원은 아래로 내린다.
@@ -2086,7 +2072,8 @@ function renderJeonhyeongDash(c){
       +'<td>'+z(s2.absent)+'</td>'
       +'<td class="sep">'+(s2.fail?hit(brId,'fail',s2.fail):'<span class="z">·</span>')+'</td>'
       +'<td>'+(s2.open?'<span class="flag'+(s2.open>=10?' hi':'')+'">'+s2.open+'</span>':'<span class="z">·</span>')+'</td>'
-      +'<td class="sep">'+(s2.enrFix?hit(brId,'enr','<span class="v-enr">'+s2.enrFix+'</span>'):'<span class="z">·</span>')+'</td>'
+      +'<td class="sep">'+((s2.enrFix||s2.directN)?hit(brId,'enr','<span class="v-enr">'+((s2.enrFix||0)+(s2.directN||0))+'</span>')
+          +(s2.directN?'<span class="jh-star" data-why="'+esc(s2.directWhy||'')+'">*</span>':''):'<span class="z">·</span>')+'</td>'
       +(showMiss?'<td>'+(s2.enrMiss?hit(brId,'miss','<span class="miss">'+s2.enrMiss+'</span>'):'<span class="z">·</span>')+'</td>':'')
       +'<td>'+(s2.wait?hit(brId,'wait','<span class="v-wait">'+s2.wait+'</span>'):'<span class="z">·</span>')+'</td>'
       +'<td>'+(s2.notenr?hit(brId,'notenr','<span class="v-notenr">'+s2.notenr+'</span>'):'<span class="z">·</span>')+'</td>'
@@ -2097,7 +2084,9 @@ function renderJeonhyeongDash(c){
   };
   const brData=b=>{
     const rs=rows.filter(r=>r.branchId===b.id), bl=(byBr[b.id]||[]);
-    return { b:b, rs:rs, bl:bl, t:jhCount(rs, semId) };
+    const t=jhCount(rs, semId), dl=DIR.filter(x=>x.branchId===b.id);
+    if(dl.length){ t.directN=dl.length; t.directWhy=jhDirectWhy(dl, t.enrFix+t.enrMiss+t.enrBad+dl.length, false); }
+    return { b:b, rs:rs, bl:bl, t:t };
   };
   const all=brs.map(brData).filter(x=> x.rs.length || x.bl.length);
   /* 정렬 — 기본은 예약 많은 순.
@@ -2423,6 +2412,23 @@ function jhRenderList(){
   h+='</tbody></table></div>';
   h+=jhPager(pg, pgN, sorted.length, from, page.length);
   wrap.innerHTML=h;
+}
+/* 레벨테스트 없이 바로 등록한 신규생 — 이 학기 신규·복귀 명단에는 있는데 전형 학생(예약) 중 아무도 가리키지 않는 사람.
+   전형은 예약에서 출발하는 표라서 이런 학생은 어디에도 안 잡힌다. 등록 숫자에 '*'로 더해 보여 신규 명단 인원과 맞춘다
+   (예약→응시→등록→전환율 흐름은 그대로 둔다 — 시험을 안 본 학생이 섞이면 흐름이 어긋난다). */
+function jhDirectRecs(rows, semId, inScope){
+  const used=new Set();
+  rows.forEach(r=>{ const rc=jhRecOf({code:r.code||'',name:r.name||'',branchId:r.branchId,school:r.school||'',grade:r.grade||'',phone:r.phone||''}, semId); if(rc) used.add(rc.id); });
+  return (db.semesterRecords||[]).filter(x=> x.semesterId===semId && inScope[x.branchId] && x.status==='active'
+    && (x.kind||'regular')!=='exam' && (x.origin==='new'||x.origin==='return') && !used.has(x.id));
+}
+function jhDirectWhy(list, total, multiBr){
+  if(!list.length) return '';
+  const nm=list.slice(0,10).map(x=>{ const st=getStudent(x.studentId)||{};
+    return (st.name||'?')+'('+[st.school,gradeTxt(st.grade)].filter(Boolean).join(' ')+(multiBr?' · '+bName(x.branchId):'')+')'; }).join(', ')
+    +(list.length>10?' 외 '+(list.length-10)+'명':'');
+  return '등록 '+total+'명 = 레벨테스트를 거친 '+(total-list.length)+'명 + 레벨테스트 없이 등록 '+list.length+'명 · '+nm
+    +' · 신규 명단 인원과 같은 숫자예요. 등록률·결과 확정은 레벨테스트를 거친 학생 기준이에요.';
 }
 /* 전형 학생 명단 엑셀 — 두 장.
    ① 전형 학생: 지금 조건(분원·검색·상태 버튼)에 맞는 학생 전부 + 그 학생이 연결된 학기 신규 명단의 회원코드·반.
