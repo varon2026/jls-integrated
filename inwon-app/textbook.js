@@ -203,7 +203,8 @@ function tbCount(t){
      (Storage 파일이름에는 [ ] / 같은 글자를 못 쓰는 경우가 있어서, 이름을 정확히 맞추라고 하면 거의 못 맞춘다.)
    · 폴더가 아직 없거나 읽을 수 없으면 버튼만 안 뜨고 나머지 화면은 그대로다(본사 계정에는 안내가 뜬다). */
 const TB_PDF = { bucket:'textbook-pdf', files:new Map(), loadedAt:0, err:'' };
-function tbPdfKey(n){ return String(n||'').normalize('NFC').replace(/\.pdf$/i,'').toLowerCase().replace(/[^0-9a-z\u3131-\u318e\uac00-\ud7a3\u3400-\u9fff]/g,''); }
+/* 파일이름 끝의 .pdf 는 몇 번 붙어 있어도 뗀다 — 올릴 때 이름에 .pdf 를 직접 쓰면 '….pdf.pdf' 가 돼서 연결이 안 됐다(2026-12-01 Art & Architecture) */
+function tbPdfKey(n){ return String(n||'').normalize('NFC').replace(/(\.pdf)+$/i,'').toLowerCase().replace(/[^0-9a-z\u3131-\u318e\uac00-\ud7a3\u3400-\u9fff]/g,''); }
 async function tbPdfLoad(){
   if(TB_PDF.loadedAt && Date.now()-TB_PDF.loadedAt < 5*60*1000) return;     // 5분 안에는 다시 안 물어본다
   try{
