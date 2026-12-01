@@ -1200,17 +1200,21 @@ function nwSemStart(semId){
   const m=String(semId||'').match(/sem_(\d+)_(\w+)/); if(!m) return null;
   const mo={spring:3,summer:6,fall:9,winter:12}[m[2]]; return mo?new Date(+m[1],mo-1,1):null;
 }
-function nwCount(branchId, semId, lv, mode){
+function nwCount(branchId, semId, lv, mode, kind){
   const recs=recordsOf(branchId, semId);
   if(!recs.length) return null;                                   // 자료 없음
   const st=nwSemStart(semId);
   let n=0;
+  const wd=kind==='wd';
   recs.forEach(r=>{
-    if(enrollMonth(r)==null || r.transferIn) return;
+    if(wd){ if(r.transfer || !(r.status==='withdraw'||(r.status==='active'&&r.withdrawDate))) return; }   // 인원현황 학기 전체 퇴원과 같은 기준(전출 제외)
+    else if(enrollMonth(r)==null || r.transferIn) return;
     if(lv==='chess' && !isChess(r.className)) return;
     if(lv==='ace' && isChess(r.className)) return;
     if(mode==='d30'){
-      const m=String(r.enrollDate||'').match(/(\d{4})-(\d{1,2})-(\d{1,2})/); if(!m||!st) return;
+      let dt=r.enrollDate;
+      if(wd){ dt=r.withdrawDate; if(!dt){ const mv=(db.studentMovements||[]).find(m=>m.studentId===r.studentId&&m.branchId===r.branchId&&m.semesterId===r.semesterId&&m.type==='withdraw'); dt=mv&&mv.date; } }   // 퇴원일 없으면 이동이력 날짜
+      const m=String(dt||'').match(/(\d{4})-(\d{1,2})-(\d{1,2})/); if(!m||!st) return;
       const days=Math.round((new Date(+m[1],+m[2]-1,+m[3])-st)/86400000);
       if(days>30) return;                                          // 개강 전(전달 말)은 개강일로 본다
     }
@@ -1219,29 +1223,31 @@ function nwCount(branchId, semId, lv, mode){
   return n;
 }
 function nwSet(k,v){ state[k]=v; render(); }
-function nwPill(d,p,big){
+function nwPill(d,p,big,inv){
   if(d==null) return '<span class="nw-pl na">자료 없음</span>';
-  const cls=d>0?'up':(d<0?'dn':'fl'), ar=d>0?'▲':(d<0?'▼':'■');
+  const cls=d===0?'fl':((d>0)!==!!inv?'up':'dn'), ar=d>0?'▲':(d<0?'▼':'■');
   return '<span class="nw-pl '+cls+(big?' big':'')+'">'+ar+' '+Math.abs(d)+(p!=null?' <small>('+(p>0?'+':'')+p+'%)</small>':'')+'</span>';
 }
-function nwCompareHtml(){
-  if(session.role!=='admin') return '';
+/* 신규생·퇴원생 비교를 나란히 — 퇴원은 늘어나면 나쁜 것이라 증감 색을 반대로(늘면 분홍) */
+function nwCompareHtml(){ if(session.role!=='admin') return ''; return nwBlock('new')+nwBlock('wd'); }
+function nwBlock(kind){
+  const wd=kind==='wd', K=wd?'Wd':'', W=wd?'퇴원생':'신규생';
   const cur=state.semId, prev=prevSemId(cur), ly=nwPrevYearSem(cur);
-  const lv=state.nwLv||'all', mode=state.nwMode||'all';
+  const lv=state['nwLv'+K]||'all', mode=state['nwMode'+K]||'all';
   const brs=mgBranchList();
-  const rows=brs.map(b=>({b, c:nwCount(b.id,cur,lv,mode), p:nwCount(b.id,prev,lv,mode), y:nwCount(b.id,ly,lv,mode)}));
+  const rows=brs.map(b=>({b, c:nwCount(b.id,cur,lv,mode,kind), p:nwCount(b.id,prev,lv,mode,kind), y:nwCount(b.id,ly,lv,mode,kind)}));
   const sum=k=>{ const v=rows.map(r=>r[k]).filter(x=>x!=null); return v.length?v.reduce((a,x)=>a+x,0):null; };
   const T={c:sum('c'), p:sum('p'), y:sum('y')};
   const dlt=(a,b)=> (a==null||b==null) ? null : a-b;
   const pct=(a,b)=> (a==null||!b) ? null : Math.round((a-b)/b*100);
-  const pill=(a,b,big)=> nwPill(dlt(a,b), pct(a,b), big);
+  const pill=(a,b,big)=> nwPill(dlt(a,b), pct(a,b), big, wd);
   const isCur=cur===currentSemester().id;
   const seg=(key,val,lab,now)=>'<span class="'+(now===val?'on':'')+'" onclick="nwSet(\''+key+'\',\''+val+'\')">'+lab+'</span>';
   const nm=id=>id?esc(semNameFromId(id)):'';
-  let h='<div class="nw-card"><div class="nw-hd"><h3>신규생 비교</h3><div class="nw-sub">'+nm(cur)+' · 신규+복귀 (전입 제외) · 인원 현황의 신입과 같은 기준</div>'
-    +'<div class="nw-tg"><div class="nw-seg">'+seg('nwMode','all','학기 전체',mode)+seg('nwMode','d30','개강 후 30일',mode)+'</div>'
-    +'<div class="nw-seg">'+seg('nwLv','all','전체',lv)+seg('nwLv','chess','CHESS',lv)+seg('nwLv','ace','ACE',lv)+'</div></div></div>';
-  h+='<div class="nw-hero"><div class="nw-main"><div class="l">'+nm(cur)+' 신규생'+(isCur?' <i>진행 중</i>':'')+'</div><div class="n">'+(T.c==null?'—':T.c)+'<small>명</small></div></div>'
+  let h='<div class="nw-card"><div class="nw-hd"><h3>'+W+' 비교</h3><div class="nw-sub">'+nm(cur)+' · '+(wd?'순수 퇴원 (전출 제외) · 인원 현황의 퇴원과 같은 기준':'신규+복귀 (전입 제외) · 인원 현황의 신입과 같은 기준')+'</div>'
+    +'<div class="nw-tg"><div class="nw-seg">'+seg('nwMode'+K,'all','학기 전체',mode)+seg('nwMode'+K,'d30','개강 후 30일',mode)+'</div>'
+    +'<div class="nw-seg">'+seg('nwLv'+K,'all','전체',lv)+seg('nwLv'+K,'chess','CHESS',lv)+seg('nwLv'+K,'ace','ACE',lv)+'</div></div></div>';
+  h+='<div class="nw-hero"><div class="nw-main"><div class="l">'+nm(cur)+' '+W+(isCur?' <i>진행 중</i>':'')+'</div><div class="n">'+(T.c==null?'—':T.c)+'<small>명</small></div></div>'
     +'<div class="nw-side"><div class="s"><div class="l">작년 같은 학기('+nm(ly)+') '+(T.y==null?'자료 없음':T.y+'명')+' 대비</div>'+pill(T.c,T.y,true)+'</div>'
     +'<div class="s"><div class="l">직전 학기('+nm(prev)+') '+(T.p==null?'자료 없음':T.p+'명')+' 대비</div>'+pill(T.c,T.p,true)+'</div></div></div>';
   if(brs.length>1){
@@ -1251,7 +1257,7 @@ function nwCompareHtml(){
   h+='<div class="nw-tw"><table class="nw-t"><thead><tr><th>분원</th><th class="cn">이번 학기<span>'+nm(cur)+'</span></th><th>직전 학기<span>'+nm(prev)+'</span></th><th>작년 같은 학기<span>'+nm(ly)+'</span></th><th>직전 대비</th><th>작년 대비</th></tr></thead><tbody>'
     +rows.map(r=>'<tr><td>'+esc(r.b.name)+'</td><td class="cn">'+(r.c==null?'—':r.c)+'</td><td>'+(r.p==null?'—':r.p)+'</td><td>'+(r.y==null?'—':r.y)+'</td><td>'+pill(r.c,r.p)+'</td><td>'+pill(r.c,r.y)+'</td></tr>').join('')
     +'<tr class="sum"><td>합계</td><td class="cn">'+(T.c==null?'—':T.c)+'</td><td>'+(T.p==null?'—':T.p)+'</td><td>'+(T.y==null?'—':T.y)+'</td><td>'+pill(T.c,T.p)+'</td><td>'+pill(T.c,T.y)+'</td></tr></tbody></table></div>';
-  h+='<div class="nw-note">'+(mode==='d30'?'개강일(그 학기 첫 달 1일)부터 30일 안에 입학한 학생만 세어 세 학기를 같은 조건으로 비교합니다. ':'이번 학기는 명단이 아직 다 올라오지 않았다면 작게 보일 수 있어요. ')
+  h+='<div class="nw-note">'+(mode==='d30'?'개강일(그 학기 첫 달 1일)부터 30일 안에 '+(wd?'퇴원한':'입학한')+' 학생만 세어 세 학기를 같은 조건으로 비교합니다. ':'이번 학기는 명단이 아직 다 올라오지 않았다면 작게 보일 수 있어요. ')
     +'자료 없음 = 그 학기 명단이 아직 없는 분원(새로 연 분원이거나 업로드 전)</div></div>';
   return h;
 }
