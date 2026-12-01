@@ -2042,6 +2042,24 @@ function renderJeonhyeongDash(c){
       +'<span class="big'+(jhShaky(S)?' shaky':'')+'"'
       +(jhShaky(S)?' data-why="결과 미입력 '+S.open+'명이 남아 있습니다. 이 학생들의 등록·대기·미등록이 정해지면 전환율이 크게 달라집니다."':'')+'>'
       +(S.rate==null?'—':S.rate+'%')+'</span></div></div>';
+  /* 신규 명단 대조 — 전형은 '레벨테스트 예약'에서 출발하는 표라서, 시험 없이 바로 등록한 학생(예: 초1·형제 등록)은 어디에도 안 잡힌다.
+     그 학생을 등록 숫자에 섞으면 예약→응시→등록 흐름과 전환율이 틀어지므로, 흐름은 그대로 두고 신규 명단 전체 인원과
+     맞춰 보는 줄을 따로 둔다(탕정 겨울: 신규 명단 137 = 전형 등록 136 + 레벨테스트 없이 등록 1). */
+  {
+    const used=new Set(); rows.forEach(r=>{ const rc=jhRecOf({code:r.code||'',name:r.name||'',branchId:r.branchId,school:r.school||'',grade:r.grade||'',phone:r.phone||''}, semId); if(rc) used.add(rc.id); });
+    const newRecs=(db.semesterRecords||[]).filter(x=> x.semesterId===semId && inScope[x.branchId] && x.status==='active'
+      && (x.kind||'regular')!=='exam' && (x.origin==='new'||x.origin==='return'));
+    const direct=newRecs.filter(x=>!used.has(x.id));
+    if(newRecs.length){
+      const nm=direct.slice(0,12).map(x=>{ const st=getStudent(x.studentId)||{};
+        return esc(st.name||'?')+'<small style="color:#a9a2b6;font-weight:600"> '+esc([st.school,gradeTxt(st.grade)].filter(Boolean).join(' '))+(brs.length>1?' · '+esc(bName(x.branchId)):'')+'</small>'; }).join(' · ')
+        +(direct.length>12?' 외 '+(direct.length-12)+'명':'');
+      html+='<div class="jh-card" style="padding:13px 20px"><div class="jh-conv" style="border:0;padding:0"><span class="t">신규 명단 대조</span>'
+        +'<span class="d">'+esc(semNm)+' 신규 명단 <b>'+newRecs.length+'명</b> = 레벨테스트를 거친 <b>'+(newRecs.length-direct.length)+'명</b>'
+        +' + 레벨테스트 없이 등록 <b>'+direct.length+'명</b>'
+        +(direct.length?'<br><span style="font-size:12px;color:#7b7488">'+nm+'</span>':'')+'</span></div></div>';
+    }
+  }
 
   /* ---- 분원별 ----
      설명회를 한 분원을 먼저 묶고, 개별전형만 한 분원은 아래로 내린다.
