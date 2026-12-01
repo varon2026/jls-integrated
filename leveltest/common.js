@@ -294,7 +294,7 @@ const TRANS_ANSWER_KEY = [
 
 const PAPER_FILE_MAP = {
   "E6": "PDF/[JLS Academic Achievement Assessment] E6.pdf",
-  "M(일반형)": "PDF/[JLS Academic Achievement Assessment] M1.pdf",
+  "M(일반형)": "PDF/[JLS Academic Achievement Assessment] M.pdf",
   "M1(수능형)": "PDF/ACE 신규모집 M1(고1수능) 문제지_중1.pdf",
   "M2(수능형)": "PDF/ACE 신규모집 M2(고1수능) 문제지_중2.pdf",
   "M3(고1형)": "PDF/ACE 신규모집 M3(고1수능) 문제지_중3.pdf",
@@ -547,8 +547,8 @@ function openSelectedPaper() {
 
   const PAPER_FILE_MAP = {
     "E6": "PDF/[JLS Academic Achievement Assessment] E6.pdf",
-    "M1(일반형)": "PDF/[JLS Academic Achievement Assessment] M1.pdf",
-    "M2(일반형)": "PDF/[JLS Academic Achievement Assessment] M1.pdf",
+    "M1(일반형)": "PDF/[JLS Academic Achievement Assessment] M.pdf",
+    "M2(일반형)": "PDF/[JLS Academic Achievement Assessment] M.pdf",
     "M1(수능형)": "PDF/ACE 신규모집 M1(고1수능) 문제지_중1.pdf",
     "M2(수능형)": "PDF/ACE 신규모집 M2(고1수능) 문제지_중2.pdf",
     "M3(고1형)": "PDF/ACE 신규모집 M3(고1수능) 문제지_중3.pdf",
@@ -2968,8 +2968,8 @@ function updatePaperButtons() {
 
   const PAPER_FILE_MAP = {
     "E6": "PDF/[JLS Academic Achievement Assessment] E6.pdf",
-    "M1(일반형)": "PDF/[JLS Academic Achievement Assessment] M1.pdf",
-    "M2(일반형)": "PDF/[JLS Academic Achievement Assessment] M1.pdf",
+    "M1(일반형)": "PDF/[JLS Academic Achievement Assessment] M.pdf",
+    "M2(일반형)": "PDF/[JLS Academic Achievement Assessment] M.pdf",
     "M1(수능형)": "PDF/ACE 신규모집 M1(고1수능) 문제지_중1.pdf",
     "M2(수능형)": "PDF/ACE 신규모집 M2(고1수능) 문제지_중2.pdf",
     "M3(고1형)": "PDF/ACE 신규모집 M3(고1수능) 문제지_중3.pdf",
