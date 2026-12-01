@@ -324,7 +324,8 @@ function initSupabase(){
    target 을 따로 받는 이유: 자동 새로고침은 받는 동안 화면이 쓰는 db 를 건드리면 안 되기 때문. */
 async function fetchAllTables(target, missing){
   const PAGE = 1000;
-  for(const t of TABLES){
+  /* 표를 하나씩 순서대로 받으면 대기 시간이 전부 더해진다 — 동시에 받고 다 올 때까지 기다린다(통합관리 app.js 와 같은 방식) */
+  await Promise.all(TABLES.map(async t=>{
     let all = [];
     let from = 0;
     let gone = false;
@@ -346,7 +347,7 @@ async function fetchAllTables(target, missing){
       STUDENT_PHONE_COL = all.length>0 && Object.prototype.hasOwnProperty.call(all[0],'parent_phone');
     }
     target[t.key] = gone ? [] : all.map(t.fromRow);
-  }
+  }));
 }
 /* 불러온 데이터 후처리 — 처음 불러올 때와 자동 새로고침 때 똑같이 적용해야 화면이 안 달라진다 */
 function postProcessLoadedDB(d){

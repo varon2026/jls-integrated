@@ -99,7 +99,9 @@ function initSupabase(){ if(sb) return sb; sb = supabase.createClient(SUPABASE_U
 async function loadDB(){
   initSupabase(); db = { branches:[],users:[],semesters:[],students:[],semesterRecords:[],studentMovements:[] };
   const PAGE=1000;
-  for(const t of TABLES){
+  /* 표 8개를 하나씩 순서대로 받으면 대기 시간이 전부 더해진다 — 동시에 받고 다 올 때까지 기다린다.
+     (한 표 안의 1000줄씩 끊어 받기는 몇 번째 쪽이 마지막인지 모르니 순서대로 둔다) */
+  await Promise.all(TABLES.map(async t=>{
     let all=[], from=0;
     while(true){
       const { data, error } = await sb.from(t.table).select('*').range(from, from+PAGE-1);
@@ -109,7 +111,7 @@ async function loadDB(){
     }
     if(t.key==='students') STUDENT_PHONE_COL = all.length>0 && Object.prototype.hasOwnProperty.call(all[0],'parent_phone');
     db[t.key]=all.map(t.fromRow);
-  }
+  }));
 }
 let STUDENT_PHONE_COL = false;   // students 표에 parent_phone 칸이 있는지 (sql/student_parent_phone.sql)
 /* 전화번호 비교 — '010-1234-5678' '01012345678' '1012345678'(앞 0 빠짐) 을 같은 번호로 보고, 칸에 여러 번호가 적혀 있으면 전부 꺼낸다.
