@@ -252,7 +252,9 @@ function tbCss(){
   .tb-seg{display:inline-flex;margin-left:10px;background:#f5f2fb;border-radius:9px;padding:2px;vertical-align:middle}
   .tb-seg span{font-size:12px;font-weight:700;color:#8a82a0;padding:3px 11px;border-radius:7px;cursor:pointer;user-select:none}
   .tb-seg.ro span{cursor:default}
-  .tb-seg span.on{background:#fff;color:var(--brand);box-shadow:0 1px 3px rgba(139,110,232,.2)}
+  /* 지금 저장돼 있는 안은 연보라 면 + 진한 보라 글씨로 확실히 보이게(운영자 요청). 직접 수정 상태는 분홍빛으로 구분 */
+  .tb-seg span.on{background:#e4daf8;color:#5b3fc4;box-shadow:inset 0 0 0 1.5px #b9a4ee}
+  .tb-seg span.on.cu{background:#fdecf1;color:#c2476b;box-shadow:inset 0 0 0 1.5px #f3bfcf;cursor:default}
   .tb-lv .tb-mini{font-size:12px;color:var(--brand);background:var(--brand-soft);border:1px solid #cebef4;border-radius:7px;padding:3px 10px;cursor:pointer;margin-left:6px}
   .tb-tbl{width:100%;border-collapse:collapse;font-size:13.5px}
   .tb-tbl th{font-size:11.5px;font-weight:600;color:var(--ink-3);text-align:left;padding:7px 4px;border-bottom:1px solid var(--line-2)}
@@ -386,21 +388,21 @@ function tbPaint(){
   if(isT) h += '<div style="margin-top:22px;font-size:12px;color:var(--ink-3)">교재 목록은 분원 관리자만 고칠 수 있어요. 목록이 다르면 [받은 것과 달라요]를 눌러 주세요.</div>';
   body.innerHTML = h + wrapEnd;
 }
-/* [기본안 | 옵션안] 버튼 — 분원·본사만 누를 수 있고, 담임은 지금 어느 안인지 보기만 한다 */
+/* [기존안 | 옵션안] 버튼 — 분원·본사만 누를 수 있고, 담임은 지금 어느 안인지 보기만 한다 */
 function tbPlanSeg(L, li, mgr){
   const b=(m,lab)=>`<span class="${L.mode===m?'on':''}"${mgr?` onclick="tbPlan(${li},'${m}')"`:''}>${lab}</span>`;
-  return `<span class="tb-seg${mgr?'':' ro'}" title="${mgr?'교재 구성을 바로 바꿉니다':'학원에서 정한 교재 구성'}">${b('base','기본안')}${b('opt','옵션안')}</span>`;
+  return `<span class="tb-seg${mgr?'':' ro'}" title="${mgr?'교재 구성을 바로 바꿉니다':'학원에서 정한 교재 구성'}">${b('base','기존안')}${b('opt','옵션안')}${L.mode==='custom'?'<span class="on cu" title="분원에서 교재를 직접 고친 상태 — 기존안·옵션안 어느 쪽과도 다릅니다">직접 수정</span>':''}</span>`;
 }
 async function tbPlan(li, mode){
   if(!tbIsMgr()) return;
   const t=tbCur(); if(!t) return; const L=t.levels[li];
   if(L.mode===mode) return;
-  if(L.mode==='custom' && !confirm('이 레벨은 분원에서 직접 고친 목록이 있습니다.\n'+(mode==='opt'?'옵션안':'기본안')+'으로 바꾸면 직접 고친 내용이 사라집니다. 바꿀까요?')) return;
+  if(L.mode==='custom' && !confirm('이 레벨은 분원에서 직접 고친 목록이 있습니다.\n'+(mode==='opt'?'옵션안':'기존안')+'으로 바꾸면 직접 고친 내용이 사라집니다. 바꿀까요?')) return;
   const items = mode==='opt' ? tbOption(L.lk) : tbBase(L.lk);
   const ok = await tbSaveLevel(tbBranchId(), state.semId, L.lk, items.map(i=>({n:i.n,a:i.a||''})));
   if(!ok) return;
   TB.model=tbBuild(tbBranchId(), state.semId); tbPaint();
-  toast((mode==='opt'?'옵션안':'기본안')+'으로 바꿨습니다');
+  toast((mode==='opt'?'옵션안':'기존안')+'으로 바꿨습니다');
 }
 function tbCur(){ const t=TB.model.teachers.find(x=>x.key===TB.sel); return t; }
 function tbToggle(li,bi,w){
