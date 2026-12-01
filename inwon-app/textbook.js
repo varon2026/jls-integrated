@@ -60,6 +60,7 @@ function tbAllBaseNames(){
   Object.values(TB_BASE.ace).forEach(t=>Object.values(t).forEach(a=>a.forEach(i=>s.add(i.n))));
   /* 드롭다운 후보에 있는 이름도 '기본 목록'으로 본다 — 안 그러면 활용교재를 골랐는데 외부교재 표시가 붙는다 */
   Object.values(TB_CHOICES).forEach(f=>Object.values(f).forEach(a=>a.forEach(n=>s.add(n))));
+  Object.values(TB_OPTION).forEach(a=>a.forEach(i=>s.add(i.n)));      // 옵션안 교재도 외부교재로 안 보이게
   s.add('활용없음');
   return (_tbAllNames=s);
 }
@@ -76,6 +77,9 @@ function tbChoices(lk, area){
 /* 몰입교재는 여름·겨울학기에만 나간다(운영자). 봄·가을학기엔 목록에서 뺀다. */
 function tbHasImmersion(semId){ return /summer|winter/.test(String(semId||'')); }
 /* 이 분원·학기·레벨의 교재 목록: 분원이 고친 게 있으면 그것, 없으면 기본 */
+/* 옵션안 — 이 레벨에 옵션안이 있는지, 지금 목록이 옵션안과 같은지(같으면 '옵션안'으로 본다) */
+function tbOption(lk){ return (typeof TB_OPTION!=='undefined' && TB_OPTION[lk]) || null; }
+const tbSig=a=>JSON.stringify((a||[]).map(i=>[i.n,i.a||'']));
 function tbItems(brId, semId, lk){
   const o = TB.levels.get(brId+'|'+semId+'|'+lk);
   /* 분원이 저장해 둔 목록이 기본과 똑같으면 '수정'이 아니다 — 기본 목록을 나중에 그 내용으로 고쳤을 때
@@ -84,7 +88,9 @@ function tbItems(brId, semId, lk){
   const arr = ((o&&!same)?o:tbBase(lk)).map(i=>({n:i.n, a:i.a||''})).filter(i=> i.a!=='몰입' || tbHasImmersion(semId));
   const known = tbAllBaseNames();
   arr.forEach(i=>{ i.none = (i.n===TB_NONE); i.x = !i.none && !known.has(i.n); });     // 기본 목록에 없는 이름 = 외부교재
-  return {items:arr, changed:!!o && !same};
+  const opt=tbOption(lk), isOpt = !!(opt && o && tbSig(o)===tbSig(opt));
+  /* mode: base(기본안) · opt(옵션안) · custom(분원이 직접 고친 목록) */
+  return {items:arr, changed:!!o && !same && !isOpt, mode: same||!o ? 'base' : (isOpt ? 'opt' : 'custom'), hasOpt:!!opt};
 }
 
 /* ── 서버 읽기 · 쓰기 ──────────────────────────────────────────── */
@@ -163,7 +169,7 @@ function tbBuild(brId, semId){
     });
     const levels=[...lvMap.values()].sort((a,b)=> banLvRank(a.lk.split('|')[0]) - banLvRank(b.lk.split('|')[0]) || a.lk.localeCompare(b.lk));
     levels.forEach(L=>{
-      const r=tbItems(brId, semId, L.lk); L.items=r.items; L.changed=r.changed;
+      const r=tbItems(brId, semId, L.lk); L.items=r.items; L.changed=r.changed; L.mode=r.mode; L.hasOpt=r.hasOpt;
       L.students=L.classes.reduce((s,c)=>s+c.n,0);
       L.grade=tbGradeOf(L.classes);
     });
@@ -243,6 +249,10 @@ function tbCss(){
   .tb-lv{margin-top:26px;display:flex;justify-content:space-between;align-items:baseline;border-bottom:2px solid #cebef4;padding-bottom:6px;gap:10px;flex-wrap:wrap}
   .tb-lv b{font-size:14.5px;color:var(--brand);font-weight:800}
   .tb-lv small{color:var(--ink-3);margin-left:8px;font-size:12px}
+  .tb-seg{display:inline-flex;margin-left:10px;background:#f5f2fb;border-radius:9px;padding:2px;vertical-align:middle}
+  .tb-seg span{font-size:12px;font-weight:700;color:#8a82a0;padding:3px 11px;border-radius:7px;cursor:pointer;user-select:none}
+  .tb-seg.ro span{cursor:default}
+  .tb-seg span.on{background:#fff;color:var(--brand);box-shadow:0 1px 3px rgba(139,110,232,.2)}
   .tb-lv .tb-mini{font-size:12px;color:var(--brand);background:var(--brand-soft);border:1px solid #cebef4;border-radius:7px;padding:3px 10px;cursor:pointer;margin-left:6px}
   .tb-tbl{width:100%;border-collapse:collapse;font-size:13.5px}
   .tb-tbl th{font-size:11.5px;font-weight:600;color:var(--ink-3);text-align:left;padding:7px 4px;border-bottom:1px solid var(--line-2)}
@@ -344,7 +354,7 @@ function tbPaint(){
       ${isT?'<div style="font-size:12.5px;color:var(--ink-3);margin-top:4px">학원에서 준 교재가 실제로 받은 것과 맞으면 체크해 주세요.</div>':''}</div>
       <div style="text-align:right"><span style="font-size:12.5px;color:var(--ink-3)">수령 확인 ${c.got} / ${c.all}</span><div class="tb-bar"><div style="width:${pct}%"></div></div></div></div>`;
   t.levels.forEach((L,li)=>{
-    h += `<div class="tb-lv"><div><b>${esc(L.label)}</b><small>${L.grade?esc(L.grade)+' · ':''}반 ${L.classes.length}개 · 학생 ${L.students}명${L.changed?'<span class="tb-chg">분원 수정</span>':''}</small></div>
+    h += `<div class="tb-lv"><div><b>${esc(L.label)}</b>${L.hasOpt?tbPlanSeg(L,li,mgr):''}<small>${L.grade?esc(L.grade)+' · ':''}반 ${L.classes.length}개 · 학생 ${L.students}명${L.changed?'<span class="tb-chg">분원 수정</span>':''}</small></div>
       <div>${mgr?`<span class="tb-mini" onclick="tbBulk(${li},'d')">전부 배부</span><span class="tb-mini" onclick="tbEdit(${li})">교재 목록 수정</span>`:`<span class="tb-mini" onclick="tbBulk(${li},'r')">이 레벨 전부 받았어요</span>`}</div></div>
       <div style="font-size:12px;color:var(--ink-3);margin:6px 0 2px">${L.classes.map(x=>esc(tbClassLine(x,brId))).join('  ·  ')}</div>`;
     if(!L.items.length){ h+=`<div style="padding:14px 4px;color:var(--ink-3);font-size:13px">이 레벨은 기본 교재 목록이 없습니다.${mgr?' [교재 목록 수정]에서 넣어 주세요.':' 분원 관리자에게 문의해 주세요.'}</div>`; return; }
@@ -375,6 +385,22 @@ function tbPaint(){
   });
   if(isT) h += '<div style="margin-top:22px;font-size:12px;color:var(--ink-3)">교재 목록은 분원 관리자만 고칠 수 있어요. 목록이 다르면 [받은 것과 달라요]를 눌러 주세요.</div>';
   body.innerHTML = h + wrapEnd;
+}
+/* [기본안 | 옵션안] 버튼 — 분원·본사만 누를 수 있고, 담임은 지금 어느 안인지 보기만 한다 */
+function tbPlanSeg(L, li, mgr){
+  const b=(m,lab)=>`<span class="${L.mode===m?'on':''}"${mgr?` onclick="tbPlan(${li},'${m}')"`:''}>${lab}</span>`;
+  return `<span class="tb-seg${mgr?'':' ro'}" title="${mgr?'교재 구성을 바로 바꿉니다':'학원에서 정한 교재 구성'}">${b('base','기본안')}${b('opt','옵션안')}</span>`;
+}
+async function tbPlan(li, mode){
+  if(!tbIsMgr()) return;
+  const t=tbCur(); if(!t) return; const L=t.levels[li];
+  if(L.mode===mode) return;
+  if(L.mode==='custom' && !confirm('이 레벨은 분원에서 직접 고친 목록이 있습니다.\n'+(mode==='opt'?'옵션안':'기본안')+'으로 바꾸면 직접 고친 내용이 사라집니다. 바꿀까요?')) return;
+  const items = mode==='opt' ? tbOption(L.lk) : tbBase(L.lk);
+  const ok = await tbSaveLevel(tbBranchId(), state.semId, L.lk, items.map(i=>({n:i.n,a:i.a||''})));
+  if(!ok) return;
+  TB.model=tbBuild(tbBranchId(), state.semId); tbPaint();
+  toast((mode==='opt'?'옵션안':'기본안')+'으로 바꿨습니다');
 }
 function tbCur(){ const t=TB.model.teachers.find(x=>x.key===TB.sel); return t; }
 function tbToggle(li,bi,w){
