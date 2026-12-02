@@ -1495,8 +1495,8 @@ function aceMoveCandidates(branchId, semId){
 }
 /* 진급 숫자 — 대시보드 카드와 'ACE 진급생' 화면이 같은 기준을 쓴다(둘이 다르게 세서 숫자가 어긋났다).
    · 진급 = 담임이 '진급여부 선택'에서 '진급'으로 확정한 학생(aceMoveStatusOf). 반이 에이스로 바뀐 것(moved)과는 따로다.
-   · 진급률 = 진급 ÷ (대상자 − 퇴원). 이미 퇴원한 학생은 진급할 수 없으니 분모에서 뺀다
-     (예전엔 퇴원 5명이 분모에 있어 62÷67=92.5% 로 나왔다).
+   · 진급률 = 진급 ÷ 대상자 전체(퇴원 포함). 퇴원한 학생도 '진급하지 못한 학생'으로 반영된다(운영자 2026-12-02:
+     "진급률은 퇴원을 반영해야 됨"). 서수원 겨울 62÷67 = 92.5%. 한때 분모에서 퇴원을 뺐다가(62÷62=100%) 되돌렸다.
    · 진급/진급 안함/선택 전/퇴원 넷을 합치면 항상 대상자 전체가 된다.
    담임이 고른 값(ACE_MOVE_OUTCOMES)은 loadAceMoveOutcomes 로 불러온 뒤에만 맞다 — 안 불러왔으면 loaded=false. */
 function aceMoveStats(branchId, semId){ return aceMoveStatsOf(aceMoveCandidates(branchId, semId), semId); }
@@ -1506,19 +1506,21 @@ function aceMoveStatsOf(list, semId){
   const loaded = ACE_MOVE_OUTCOMES_SEM===cohortSemId && ACE_MOVE_OUTCOMES_OK;
   const cnt = {promote:0, hold:0, undecided:0, withdraw:0};
   let wdTested=0, wdNoExam=0, holdTested=0;
+  const wdTestedList=[], wdNoExamList=[];   // 퇴원 칸에 마우스를 올리면 누군지 보여주려고 명단도 같이 돌려준다
+  const who = x=>{ const st=getStudent(x.rec.studentId)||{}; return [st.name||'', st.school||'', x.rec.teacher||''].filter(Boolean).join(' · '); };
   list.forEach(x=>{
     const st = aceMoveStatusOf(x);
     cnt[st]++;
     const tested = aceMoveTested(x.rec.studentId);
-    if(st==='withdraw'){ if(tested) wdTested++; else wdNoExam++; }
+    if(st==='withdraw'){ if(tested){ wdTested++; wdTestedList.push(who(x)); } else { wdNoExam++; wdNoExamList.push(who(x)); } }
     if(st==='hold' && tested) holdTested++;
   });
-  const total = list.length, live = total - cnt.withdraw;
+  const total = list.length;
   return {total, loaded,
     promoted:cnt.promote, held:cnt.hold, heldTested:holdTested, waiting:cnt.undecided,
-    withdrawn:cnt.withdraw, withdrawTested:wdTested, withdrawNoExam:wdNoExam,
+    withdrawn:cnt.withdraw, withdrawTested:wdTested, withdrawNoExam:wdNoExam, wdTestedList, wdNoExamList,
     early: list.filter(x=>x.early).length, moved: list.filter(x=>x.moved).length,
-    rate: live ? Math.round(cnt.promote/live*1000)/10 : 0};
+    rate: total ? Math.round(cnt.promote/total*1000)/10 : 0};
 }
 
 /* 담임별 집계 */
@@ -2089,7 +2091,24 @@ function kpiCard(label, value, opts={}){
   } else if(opts.badgesHtml){
     badges = `<div class="kpi-ca">${opts.badgesHtml}</div>`;
   }
-  return `<div class="kpi${cls}"><div class="kl">${esc(label)}</div><div class="kv">${v}</div>${badges}</div>`;
+  /* opts.pop = 문자열 배열 — 칸에 마우스를 올리면 그 명단을 말풍선으로 띄운다(ACE 진급생의 퇴원 칸: 누가 나갔는지 보려고). */
+  const pop = (opts.pop && opts.pop.length) ? ` data-pop="${esc(JSON.stringify(opts.pop))}" onmouseenter="aceNamePopShow(this)" onmouseleave="aceNamePopHide()" style="cursor:help"` : '';
+  return `<div class="kpi${cls}"${pop}><div class="kl">${esc(label)}</div><div class="kv">${v}</div>${badges}</div>`;
+}
+function aceNamePopHide(){ const d=document.getElementById('aceNamePop'); if(d) d.remove(); }
+function aceNamePopShow(elm){
+  aceNamePopHide();
+  let arr=[]; try{ arr=JSON.parse(elm.getAttribute('data-pop')||'[]'); }catch(e){}
+  if(!arr.length) return;
+  const MAX=30, shown=arr.slice(0,MAX);
+  const d=document.createElement('div'); d.id='aceNamePop';
+  d.style.cssText='position:fixed;z-index:9999;background:#fff;border:1px solid #e2dcf2;border-radius:12px;box-shadow:0 8px 28px rgba(80,70,120,.18);padding:10px 14px;font-size:12.5px;line-height:1.75;color:#3a3742;max-width:360px;pointer-events:none';
+  d.innerHTML = shown.map(t=>`<div>${esc(t)}</div>`).join('') + (arr.length>MAX?`<div style="color:#a9a2b6">외 ${arr.length-MAX}명</div>`:'');
+  document.body.appendChild(d);
+  const r=elm.getBoundingClientRect(), pw=d.offsetWidth, ph=d.offsetHeight;
+  let x=Math.min(Math.max(8, r.left), window.innerWidth-pw-8), y=r.bottom+8;
+  if(y+ph>window.innerHeight-8) y=Math.max(8, r.top-ph-8);
+  d.style.left=x+'px'; d.style.top=y+'px';
 }
 
 /* 상담 5단계 막대 (카드 안) */
@@ -2793,8 +2812,10 @@ function renderBranchDashboard(){
       ${aceMoveSeasonOn(semId) ? (()=>{ const mv=aceMoveStats(branchId, semId);
         /* 숫자는 'ACE 진급생' 화면과 같다 — 진급 = 담임이 확정한 학생. 담임이 고른 값을 아직 못 불러왔으면 … 로 두고, 불러오면 다시 그린다. */
         if(!mv.loaded) return kpiCard('진급 (체스→에이스)', ACE_MOVE_OUTCOMES_OK?'…':'—', {badgesHtml:`<span class="ca-wait">${ACE_MOVE_OUTCOMES_OK?'불러오는 중':'진급 기록을 못 불러왔어요'}</span>`});
+        /* 대시보드에는 '가을학기 초5 총 몇 명 중 퇴원 몇 명, 진급 몇 명, 진급률'만 보여준다(운영자 2026-12-02).
+           얼리버드·선택 전·진급 안함은 뺐다 — 겨울학기엔 얼리버드라는 말이 맞지 않고, 선택 전은 담임 화면에서 볼 일이다. */
         return kpiCard('진급 (체스→에이스)', mv.promoted, {unit:'명',
-          badgesHtml:`<span class="ca-early" title="가을학기 때 이미 에이스 반으로 옮긴 학생">얼리버드 ${mv.early}</span><span class="ca-wait" title="담임이 진급여부를 아직 안 고른 학생">선택 전 ${mv.waiting}</span>${mv.held?`<span class="ca-wait">진급 안함 ${mv.held}</span>`:''}${mv.withdrawn?`<span class="status-badge withdraw">퇴원 ${mv.withdrawn}</span>`:''}`}); })() : ''}
+          badgesHtml:`<span class="ca-wait" title="가을학기 기준 초등5 체스 학생 전체(퇴원 포함)">초5 ${mv.total}명 중</span><span class="status-badge withdraw">퇴원 ${mv.withdrawn}</span><span class="ca-ace">진급률 ${mv.rate}%</span>`}); })() : ''}
     </div>
     ${stuSearchPanelHTML()}
     <div class="sect-head"><h3>전체 상담률</h3>
@@ -3122,7 +3143,7 @@ function renderAceMoveBody(){
   const levels=[...new Set(ACE_MOVE_FULLLIST.map(x=>x.fallRec.classLabel||x.fallRec.className).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ko'));
 
   /* 숫자 정리(2026-12-02) — 대시보드 카드(aceMoveStats)와 같은 기준으로 세고, 넷(진급/진급 안함/선택 전/퇴원)을 합치면 대상자 전체가 되게 했다.
-     예전엔 '시험 보고 퇴원'한 학생이 어느 칸에도 없어서 62+4+0=66 ≠ 67 이었다. 진급률은 퇴원생을 분모에서 뺀다. */
+     예전엔 '시험 보고 퇴원'한 학생이 어느 칸에도 없어서 62+4+0=66 ≠ 67 이었다. 진급률은 퇴원생도 분모에 넣는다(퇴원을 반영). 퇴원 칸에 마우스를 올리면 누군지 뜬다. */
   const mv = aceMoveStatsOf(ACE_MOVE_FULLLIST, semId);
   const total = mv.total, promoted = mv.promoted, rate = mv.rate;
   const heldAll = mv.held, heldTested = mv.heldTested, undecided = mv.waiting;
@@ -3135,12 +3156,12 @@ function renderAceMoveBody(){
     </div>
     <div class="kpi-row c7">
       ${kpiCard('진급 대상자', total, {unit:'명', badgesHtml:`<span class="ca-wait">퇴원 ${mv.withdrawn}명 포함</span>`})}
-      ${kpiCard('전체 진급률', rate, {unit:'%', badgesHtml:`<span class="ca-wait">퇴원 ${mv.withdrawn}명 뺀 ${total-mv.withdrawn}명 기준</span>`})}
+      ${kpiCard('전체 진급률', rate, {unit:'%', badgesHtml:`<span class="ca-wait">퇴원 포함 ${total}명 기준</span>`})}
       ${kpiCard('진급으로 선택', promoted, {unit:'명'})}
       ${kpiCard('진급 안함', heldAll, {unit:'명', badgesHtml:`<span class="ca-wait">시험 본 학생 ${heldTested}</span>`})}
       ${kpiCard('선택 전', undecided, {unit:'명'})}
-      ${kpiCard('진급시험 안보고 퇴원', withdrawNoExam, {unit:'명'})}
-      ${kpiCard('진급시험 보고 퇴원', withdrawTested, {unit:'명'})}
+      ${kpiCard('진급시험 안보고 퇴원', withdrawNoExam, {unit:'명', pop:mv.wdNoExamList})}
+      ${kpiCard('진급시험 보고 퇴원', withdrawTested, {unit:'명', pop:mv.wdTestedList})}
     </div>`;
 
   if(ACE_MOVE_FULLLIST.length===0){
