@@ -5604,6 +5604,7 @@ async function doImportRoster(rows, idx, file, branchId, semId, opts){
     if(autoSem){ semId = ensureSemester(autoSem); }
     let added=0, updated=0, excluded=0, examAdded=0;
     let adoptedTmp=0;   // 레벨테스트 임시코드 → 진짜 회원코드로 붙인 학생 수
+    const adoptedPairs=[];   // [{from:'임시-…', to:'U…'}] — 저장이 끝난 뒤 점수·재시험 기록의 회원코드도 같이 옮긴다
     let phoneSkipped=0;   // 연락처가 파일에 있었는데 저장할 칸이 아직 없어서 건너뛴 수
     let engSkipped=0;   // 영어이름이 파일에 있었는데 저장할 칸이 아직 없어서 건너뛴 수
     // ★ 업로드 되돌리기용 추적 — 이 업로드가 새로 만든/덮어쓴 것을 기록
@@ -5687,7 +5688,7 @@ async function doImportRoster(rows, idx, file, branchId, semId, opts){
           const bySchool = cand.filter(x=> (x.school||'')===school);
           if(bySchool.length) cand = bySchool;
         }
-        if(cand.length===1){ stu=cand[0]; stu.code=code; if(school) stu.school=school; adoptedTmp++; }
+        if(cand.length===1){ adoptedPairs.push({from:cand[0].code, to:code}); stu=cand[0]; stu.code=code; if(school) stu.school=school; adoptedTmp++; }
       }
       if(!stu){ stu={id:uid('st'),code,name,school,grade}; db.students.push(stu); addedStuIds.add(stu.id); }
       else {
@@ -5776,12 +5777,30 @@ async function doImportRoster(rows, idx, file, branchId, semId, opts){
       state.addSemesterMode = false; // 배너 해제
       /* 명단에 올라온 신규생 중 레벨테스트 '대기'로 남아 있던 예약을 등록완료로 맞춘다 */
       const ltN = await ltSyncEnrolledBulk(branchId, semId);
+      if(adoptedPairs.length) await migrateCodeKeyedRows(adoptedPairs);
       toast(`✅ ${semName}에 저장 · 정규 신규 ${added}, 갱신 ${updated}${examAdded?`, 내신반 ${examAdded}`:''}${excluded?`, 제외 ${excluded}`:''}${adoptedTmp?`, 회원코드 연결 ${adoptedTmp}`:''}${ltN?`, 레벨테스트 등록완료 ${ltN}`:''}${engSkipped?` · 영어이름은 저장 준비(sql/student_english_name.sql)가 안 돼 건너뜀`:''}${phoneSkipped?` · 연락처는 저장 준비(sql/student_parent_phone.sql)가 안 돼 건너뜀`:''}`,'ok');
     } else {
       toast('❌ 저장 실패 — 다시 업로드해 주세요','err');
     }
     buildShell();
     render();
+}
+
+/* 임시코드 → 진짜 회원코드로 바뀐 학생의 점수·재시험·시상 기록을 새 코드로 옮긴다.
+   시험 점수(exam_scores)·재시험 예약 등은 학생 줄이 아니라 '회원코드 글자'로 붙어 있어서, 학생의 코드만 바꾸면 그 학생의 점수가
+   통째로 끊겼다(2026 가을 운정2 내신모의고사 하윤우 — 점수는 '임시-7QVCYA' 로 남고 학생은 U002824993 으로 바뀌어 점수가 안 보임).
+   저장이 끝난 뒤에만 옮긴다(저장이 실패하면 학생은 여전히 임시코드인데 점수만 옮겨 가면 안 되므로).
+   표가 없거나(optional) 새 코드로 이미 기록이 있어 겹치면 그 표만 건너뛰고 콘솔에만 남긴다 — 업로드 자체는 막지 않는다. */
+async function migrateCodeKeyedRows(pairs){
+  const TBL=['exam_scores','retest_schedule','naesin_overrides','exam_roster_removals','award_entries','retest_items','retest_actions'];
+  for(const p of pairs){
+    for(const t of TBL){
+      try{
+        const { error } = await sb.from(t).update({student_code:p.to}).eq('student_code',p.from);
+        if(error) console.warn('회원코드 옮기기 건너뜀', t, p.from, '→', p.to, error.message||error);
+      }catch(e){ console.warn('회원코드 옮기기 실패', t, e); }
+    }
+  }
 }
 
 /* ── 퇴원생 엑셀 일괄 업로드 ─────────────────────────────────────────────
