@@ -2925,7 +2925,8 @@ function renderAceE5(b){
   const src=aceE5Src();
   b.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
       <div class="lt-back" style="margin-bottom:0" onclick="wonmuGo('hub')">‹ 시험으로</div>
-      <a href="${src}" target="_blank" rel="noopener" style="font-size:12.5px;font-weight:700;color:var(--wink2);text-decoration:none">새 탭으로 열기 ↗</a>
+      <span style="display:flex;gap:14px;align-items:center"><a href="javascript:void(0)" onclick="var f=this.closest('#wonmuBody,body').querySelector('iframe');if(f&&confirm('이 창을 새로고침할까요?')){try{f.contentWindow.location.reload()}catch(e){f.src=f.src}}" style="font-size:12.5px;font-weight:700;color:var(--wink2);text-decoration:none">\u21BB 새로고침</a>
+      <a href="${src}" target="_blank" rel="noopener" style="font-size:12.5px;font-weight:700;color:var(--wink2);text-decoration:none">새 탭으로 열기 ↗</a></span>
     </div>
     <iframe src="${src}" title="초등5 ACE 진급시험" allow="clipboard-write"
       style="width:100%;height:calc(100vh - 190px);min-height:600px;border:none;background:transparent"></iframe>`;
@@ -4162,19 +4163,27 @@ async function csSubmit(resId){
    브라우저 전체를 새로고침하면 로그인·화면 위치까지 처음으로 돌아가니, 그 창의 iframe 만 다시 읽는다.
    창을 만드는 곳(openGuide·openOt·openExam·ltOverlay)마다 따로 넣지 않고, 창이 생길 때 한 번에 붙인다 — 새 창을 만들어도 자동으로 붙는다. */
 function ovReload(btn){
-  const ov=btn.closest('.lt-overlay'); const fr=ov&&ov.querySelector('iframe'); if(!fr) return;
+  const box=btn.closest('.lt-overlay,.iw-fs,.bk-fs'); const fr=box&&box.querySelector('iframe'); if(!fr) return;
   if(!confirm('이 창을 새로고침할까요?\n저장하지 않은 입력은 사라집니다.')) return;
   try{ fr.contentWindow.location.reload(); }catch(e){ fr.src=fr.src; }
 }
-function ovAddReload(ov){
-  const bar=ov.querySelector('.lt-ov-bar'); if(!bar || bar.querySelector('.lt-ov-reload')) return;
-  const b=document.createElement('button'); b.className='lt-ov-close lt-ov-reload'; b.type='button'; b.textContent='\u21BB 새로고침';
+/* 상단바 종류 셋: 오버레이(.lt-ov-bar) · 인원현황·시상관리·교재리스트(.iw-fs-bar) · 교재관리·운영비·거래업체(.bk-fs-bar).
+   인원현황 쪽은 로그인을 sessionStorage 로 넘기고 현재 화면은 주소 뒤 #/… 에 들어 있어서, iframe 만 다시 읽어도 로그인과 보던 화면이 그대로다. */
+function ovAddReload(bar){
+  if(bar.querySelector('.ov-reload')) return;
+  const back=bar.querySelector('button');
+  const b=document.createElement('button'); b.type='button'; b.className=(back?back.className:'lt-ov-close')+' ov-reload'; b.textContent='\u21BB 새로고침';
   b.title='이 창만 다시 불러옵니다 (방금 올린 파일·고친 내용 반영)'; b.onclick=function(){ ovReload(b); };
-  const open=bar.querySelector('.lt-ov-open');
+  const open=bar.querySelector('.lt-ov-open,.iw-fs-open,.bk-fs-open');
   if(open) bar.insertBefore(b, open); else { b.style.marginLeft='auto'; bar.appendChild(b); }
 }
-new MutationObserver(function(){ document.querySelectorAll('.lt-overlay').forEach(ovAddReload); })
-  .observe(document.body,{childList:true});
+let _ovRaf=0;
+new MutationObserver(function(){
+  if(_ovRaf) return;
+  _ovRaf=requestAnimationFrame(function(){ _ovRaf=0;
+    document.querySelectorAll('.lt-ov-bar,.iw-fs-bar,.bk-fs-bar').forEach(function(bar){ if(bar.parentElement && bar.parentElement.querySelector(':scope > iframe')) ovAddReload(bar); });
+  });
+}).observe(document.body,{childList:true,subtree:true});
 
 /* ---------- 시험채점 전체화면 오버레이 (grader.html을 iframe으로 꽉 차게) ---------- */
 function openExam(){
