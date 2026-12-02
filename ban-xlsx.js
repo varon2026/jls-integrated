@@ -41,7 +41,8 @@ function banBuildWorkbook(ExcelJS, d){
   d.bus.forEach(b=> b.classes.forEach(c=>{ if(c.chess) gChess += c.students.length; else gAce += c.students.length; }));
   ws.mergeCells(row, 1, row, span); put(row, 1, d.title, { size:16, bold:true, color:C.title, h:'left', border:false }); ws.getRow(row).height = 30; row++;
   ws.mergeCells(row, 1, row, span);
-  put(row, 1, `전체  CHESS ${gChess}명  ·  ACE ${gAce}명  ·  총 ${gChess + gAce}명`, { size:12, bold:true, h:'left', border:false }); ws.getRow(row).height = 22; row++;
+  const totalRow = row;                                      // 전체 인원 줄 — 부를 다 쓴 뒤 '계' 칸을 가리키는 함수로 채운다
+  put(row, 1, '', { size:12, bold:true, h:'left', border:false }); ws.getRow(row).height = 22; row++;
   /* 색 안내 — 칸에 직접 칠해 보여준다 */
   put(row, 1, '색 안내', { bold:true, size:9, color:C.labelInk, fill:C.label });
   ws.mergeCells(row, 2, row, 3); put(row, 2, 'CHESS 반', { bold:true, color:C.lvChessInk, fill:C.lvChess });
@@ -49,6 +50,7 @@ function banBuildWorkbook(ExcelJS, d){
   ws.mergeCells(row, 6, row, 7); put(row, 6, '신규·복귀생', { bold:true, fill:C.isNew });
   ws.getRow(row).height = 20; row += 2;
 
+  const allChess = [], allAce = [];
   d.bus.forEach(b=>{
     const cls = b.classes;
     /* 부 제목 띠 */
@@ -82,19 +84,35 @@ function banBuildWorkbook(ExcelJS, d){
       ws.getRow(row).height = 18; row++;
     }
     /* 반마다 인원 */
+    /* 계 — 숫자를 박아 넣지 않고 그 반 이름 칸을 세는 함수(COUNTIF "?*" = 글자가 든 칸 수).
+       그래서 엑셀에서 이름을 지우거나 넣으면 계가 따라 바뀐다. 파일을 열기 전 미리보기에서도 보이게 결과값(result)을 같이 적어 둔다. */
+    const first = row - ROWS, last = row - 1;               // 이 부의 학생 줄 범위
     put(row, 1, '계', { bold:true, fill:C.sum });
-    let bChess = 0, bAce = 0;
+    let bChess = 0, bAce = 0; const refChess = [], refAce = [];
     cls.forEach((c, k)=>{
       const n = c.students.length; if(c.chess) bChess += n; else bAce += n;
-      const c0 = 2 + k * 2; ws.mergeCells(row, c0, row, c0 + 1); put(row, c0, n, { bold:true, fill:C.sum });
+      const c0 = 2 + k * 2, L = ws.getColumn(c0).letter;
+      ws.mergeCells(row, c0, row, c0 + 1);
+      put(row, c0, { formula:`COUNTIF(${L}${first}:${L}${last},"?*")`, result:n }, { bold:true, fill:C.sum });
       ws.getCell(row, c0 + 1).border = border; ws.getCell(row, c0 + 1).fill = fillOf(C.sum);
+      (c.chess ? refChess : refAce).push(`${L}${row}`);
     });
     ws.getRow(row).height = 20; row++;
-    /* 부 인원 줄 */
+    /* 부 인원 줄 — 위 '계' 칸을 더하는 함수 */
+    const sumOf = (refs)=> refs.length ? `SUM(${refs.join(',')})` : '0';
     ws.mergeCells(row, 1, row, Math.max(1 + cls.length * 2, 8));
-    put(row, 1, `CHESS ${bChess}명  ·  ACE ${bAce}명  ·  총 ${bChess + bAce}명`, { bold:true, h:'left', border:false });
+    put(row, 1, { formula:`"CHESS "&${sumOf(refChess)}&"명  ·  ACE "&${sumOf(refAce)}&"명  ·  총 "&(${sumOf(refChess)}+${sumOf(refAce)})&"명"`,
+                  result:`CHESS ${bChess}명  ·  ACE ${bAce}명  ·  총 ${bChess + bAce}명` }, { bold:true, h:'left', border:false });
     ws.getRow(row).height = 20; row += 2;
+    allChess.push(...refChess); allAce.push(...refAce);
+    b._refChess = refChess; b._refAce = refAce;
   });
+  /* 맨 위 전체 인원 줄 — 모든 부의 '계' 칸을 더하는 함수 */
+  {
+    const so = (refs)=> refs.length ? `SUM(${refs.join(',')})` : '0';
+    put(totalRow, 1, { formula:`"전체  CHESS "&${so(allChess)}&"명  ·  ACE "&${so(allAce)}&"명  ·  총 "&(${so(allChess)}+${so(allAce)})&"명"`,
+                       result:`전체  CHESS ${gChess}명  ·  ACE ${gAce}명  ·  총 ${gChess + gAce}명` }, { size:12, bold:true, h:'left', border:false });
+  }
 
   /* 열 너비 — 번호 칸은 좁게, 이름·학교학년은 한 줄에 들어가게 */
   ws.getColumn(1).width = 7;
@@ -111,16 +129,21 @@ function banBuildWorkbook(ExcelJS, d){
     x.alignment = { horizontal:'center', vertical:'middle' }; x.border = border;
   });
   let rr = 4, tc = 0, ta = 0, tn = 0;
+  const firstSum = rr, ref = (refs)=> refs.length ? `SUM(${refs.map(a=>"'반배정표'!"+a).join(',')})` : '0';
   d.bus.forEach(b=>{
     let ch = 0, ac = 0; b.classes.forEach(c=>{ if(c.chess) ch += c.students.length; else ac += c.students.length; });
     tc += ch; ta += ac; tn += b.classes.length;
-    [b.label.replace(/ — .*$/, ''), b.classes.length, ch, ac, ch + ac].forEach((v, i)=>{
+    /* CHESS·ACE·총은 반배정표의 '계' 칸을 가리키는 함수 — 이름을 고치면 요약도 따라 바뀐다 */
+    [b.label.replace(/ — .*$/, ''), b.classes.length,
+     { formula: ref(b._refChess), result: ch }, { formula: ref(b._refAce), result: ac }, { formula:`C${rr}+D${rr}`, result: ch + ac }].forEach((v, i)=>{
       const x = s2.getCell(rr, i + 1); x.value = v; x.border = border; x.alignment = { horizontal: i === 0 ? 'left' : 'center', vertical:'middle' };
       x.font = { color:{ argb:C.ink }, bold: i === 4 };
     });
     rr++;
   });
-  [ '전체', tn, tc, ta, tc + ta ].forEach((v, i)=>{
+  const lastSum = rr - 1;
+  [ '전체', { formula:`SUM(B${firstSum}:B${lastSum})`, result:tn }, { formula:`SUM(C${firstSum}:C${lastSum})`, result:tc },
+    { formula:`SUM(D${firstSum}:D${lastSum})`, result:ta }, { formula:`SUM(E${firstSum}:E${lastSum})`, result:tc + ta } ].forEach((v, i)=>{
     const x = s2.getCell(rr, i + 1); x.value = v; x.border = border; x.fill = fillOf('FFD9CCF5'); x.font = { bold:true, color:{ argb:C.ink } };
     x.alignment = { horizontal: i === 0 ? 'left' : 'center', vertical:'middle' };
   });
