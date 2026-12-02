@@ -232,11 +232,16 @@ function tbPdfAsciiCount(){
   const m=new Map(); tbAllBaseNames().forEach(n=>{ const k=tbPdfAscii(n); m.set(k,(m.get(k)||0)+1); });
   return (_tbAsciiCount=m);
 }
+/* 기본편·심화편은 같은 영문 이름에 둘 다 있을 수 있어서(운영자 지적 — 같은 레벨 워크북이 기본편/심화편 두 가지), 영문으로 바꿔 구분한다:
+   기본편 → Gibon, 심화편 → Simhwa. 파일 이름에 이 말을 넣으면 한글 없이도 둘이 따로 연결된다. */
+const TB_PDF_HAN={'기본편':' Gibon ','심화편':' Simhwa '};
+function tbPdfRoman(n){ let t=String(n||''); Object.keys(TB_PDF_HAN).forEach(k=>{ t=t.split(k).join(TB_PDF_HAN[k]); }); return tbPdfAscii(t); }
 function tbPdfFile(name){
   const al=(typeof TB_PDF_ALIAS!=='undefined' && TB_PDF_ALIAS[name]) ? TB_PDF.files.get(tbPdfKey(TB_PDF_ALIAS[name])) : null;
   if(al) return al;
   const full=TB_PDF.files.get(tbPdfKey(name)); if(full) return full;
   if(TB_HAN.test(name||'')){
+    const rm=TB_PDF.files.get(tbPdfRoman(name)); if(rm) return rm;      // …Workbook Gibon.pdf / …Workbook Simhwa.pdf
     const ak=tbPdfAscii(name);
     if(ak.length>=5 && tbPdfAsciiCount().get(ak)===1) return TB_PDF.files.get(ak)||null;
   }
