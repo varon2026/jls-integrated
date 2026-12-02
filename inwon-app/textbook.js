@@ -203,10 +203,11 @@ function tbCount(t){
      (Storage 파일이름에는 [ ] / 같은 글자를 못 쓰는 경우가 있어서, 이름을 정확히 맞추라고 하면 거의 못 맞춘다.)
    · 폴더가 아직 없거나 읽을 수 없으면 버튼만 안 뜨고 나머지 화면은 그대로다(본사 계정에는 안내가 뜬다). */
 const TB_PDF = { bucket:'textbook-pdf', files:new Map(), loadedAt:0, err:'' };
-/* 파일이름 끝의 .pdf 는 몇 번 붙어 있어도 뗀다 — 올릴 때 이름에 .pdf 를 직접 쓰면 '….pdf.pdf' 가 돼서 연결이 안 됐다(2026-12-01 Art & Architecture) */
-function tbPdfKey(n){ return String(n||'').normalize('NFC').replace(/(\.pdf)+$/i,'').toLowerCase().replace(/[^0-9a-z\u3131-\u318e\uac00-\ud7a3\u3400-\u9fff]/g,''); }
-async function tbPdfLoad(){
-  if(TB_PDF.loadedAt && Date.now()-TB_PDF.loadedAt < 5*60*1000) return;     // 5분 안에는 다시 안 물어본다
+/* 교재명의 '&' 는 Storage 파일이름에 못 써서 분원이 'and' 로 바꿔 올린다(Health and Hobbies) — 비교할 때 낱말 'and' 는 없는 걸로 본다. 예전엔 'and' 가 글자로 남아 같은 교재가 안 이어졌다(2026-12-02).
+   파일이름 끝의 .pdf 는 몇 번 붙어 있어도 뗀다 — 올릴 때 이름에 .pdf 를 직접 쓰면 '….pdf.pdf' 가 돼서 연결이 안 됐다(2026-12-01 Art & Architecture) */
+function tbPdfKey(n){ return String(n||'').normalize('NFC').replace(/(\.pdf)+$/i,'').toLowerCase().replace(/\band\b/g,' ').replace(/[^0-9a-z\u3131-\u318e\uac00-\ud7a3\u3400-\u9fff]/g,''); }
+async function tbPdfLoad(force){
+  if(!force && TB_PDF.loadedAt && Date.now()-TB_PDF.loadedAt < 5*60*1000) return;     // 5분 안에는 다시 안 물어본다
   try{
     const m=new Map(); let off=0;
     for(;;){
@@ -246,6 +247,15 @@ function tbPdfFile(name){
     if(ak.length>=5 && tbPdfAsciiCount().get(ak)===1) return TB_PDF.files.get(ak)||null;
   }
   return null;
+}
+/* 'PDF 새로고침' 버튼 — 파일을 올린 직후 5분을 기다리지 않고 바로 다시 읽는다(운영자: 올릴 때마다 Ctrl+Shift+R 은 너무 번거롭다) */
+async function tbPdfRefresh(btn){
+  if(btn){ btn.disabled=true; btn.textContent='읽는 중…'; }
+  await tbPdfLoad(true);
+  if(TB_PDF.err) toast('PDF 폴더를 읽지 못했어요','err');
+  else toast('PDF '+TB_PDF.files.size+'개 확인 — 버튼을 새로 맞췄어요','ok');
+  if(typeof tbPaint==='function' && TB.model) tbPaint();
+  if(btn){ btn.disabled=false; btn.textContent='PDF 새로고침'; }
 }
 function tbPdfHas(name){ return !!tbPdfFile(name); }
 async function tbPdfOpen(li,bi){
@@ -338,6 +348,7 @@ async function renderTextbookInner(){
   let html = `<div class="page-head" style="display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap">
       <div><h2>${isT?'내 교재':'교재리스트'}</h2><div class="sub">${esc(b.name||'')} · ${esc(sem)} · 전체명단의 반 이름으로 자동 정리</div></div>
       <div style="margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap">${brSel}${termSel}
+      ${tbIsMgr()?'<button class="btn sm" onclick="tbPdfRefresh(this)" title="방금 Storage에 올린 PDF를 바로 반영">PDF 새로고침</button>':''}
       ${tbIsMgr()?'<button class="btn sm" onclick="tbExport()">엑셀 내보내기</button>':''}
       ${isT?'<button class="btn sm" onclick="tbExport()">내 교재 엑셀</button>':''}</div></div>`;
   html += `<div style="background:var(--brand-soft);border:1.5px solid #cebef4;border-radius:12px;padding:14px 18px;margin:0 0 16px;color:var(--ink);font-size:14px;line-height:1.7;font-weight:700">
