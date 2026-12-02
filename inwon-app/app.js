@@ -1468,8 +1468,12 @@ function aceMoveCandidates(branchId, semId){
       && (r.kind||'regular')!=='exam' && r.status==='withdraw' && relevantSemIds.includes(r.semesterId));
     const withdrawn = !!withdrawRec;
     const dispRec = (curRec && curRec.status==='active') ? curRec : fallRec;
-    const early = !withdrawn && !isChess(dispRec.className);
-    return {rec:dispRec, fallRec, curRec:(withdrawRec||curRec), withdrawn, early,
+    /* moved = 지금 에이스 반에 있다(겨울에 정식으로 진급한 학생 + 가을에 미리 간 학생 둘 다).
+       early = 코호트인 가을학기 때 이미 에이스 반이었다 = 진짜 얼리버드(2026 여름→가을 조기 이관, B레벨 조기 이관).
+       예전엔 둘을 한 값(early)으로 써서, 겨울에 정식 진급한 학생까지 전부 '얼리버드'로 보였다(서수원 겨울 62명). */
+    const moved = !withdrawn && !isChess(dispRec.className);
+    const early = !withdrawn && !isChess(fallRec.className);
+    return {rec:dispRec, fallRec, curRec:(withdrawRec||curRec), withdrawn, moved, early,
       prevClassName: prevMap.get(fallRec.studentId)?.className||null,
       prevClassLabel: prevMap.get(fallRec.studentId)?.classLabel||null};
   });
@@ -1482,20 +1486,39 @@ function aceMoveCandidates(branchId, semId){
       const cur = db.semesterRecords.find(r=>r.studentId===prev.studentId && r.semesterId===semId
         && r.branchId===linkedTo && r.status!=='withdraw' && (r.kind||'regular')!=='exam');
       if(cur && !isChess(cur.className)){
-        list.push({rec:cur, fallRec:prev, withdrawn:false, early:true,
+        list.push({rec:cur, fallRec:prev, withdrawn:false, moved:true, early:true,
           prevClassName:prev.className, prevClassLabel:prev.classLabel, movedBranch:true});
       }
     });
   }
   return list;
 }
-function aceMoveStats(branchId, semId){
-  const list = aceMoveCandidates(branchId, semId);
-  const early = list.filter(x=>x.early).length;
-  const withdrawn = list.filter(x=>x.withdrawn).length;
-  const total = list.length;
-  const waiting = total - early - withdrawn;
-  return {total, early, withdrawn, waiting, rate: total? Math.round(early/total*1000)/10 : 0};
+/* 진급 숫자 — 대시보드 카드와 'ACE 진급생' 화면이 같은 기준을 쓴다(둘이 다르게 세서 숫자가 어긋났다).
+   · 진급 = 담임이 '진급여부 선택'에서 '진급'으로 확정한 학생(aceMoveStatusOf). 반이 에이스로 바뀐 것(moved)과는 따로다.
+   · 진급률 = 진급 ÷ (대상자 − 퇴원). 이미 퇴원한 학생은 진급할 수 없으니 분모에서 뺀다
+     (예전엔 퇴원 5명이 분모에 있어 62÷67=92.5% 로 나왔다).
+   · 진급/진급 안함/선택 전/퇴원 넷을 합치면 항상 대상자 전체가 된다.
+   담임이 고른 값(ACE_MOVE_OUTCOMES)은 loadAceMoveOutcomes 로 불러온 뒤에만 맞다 — 안 불러왔으면 loaded=false. */
+function aceMoveStats(branchId, semId){ return aceMoveStatsOf(aceMoveCandidates(branchId, semId), semId); }
+/* 명단(list)을 받아 세는 쪽 — 담임 화면은 '내 반' 학생만 든 명단(ACE_MOVE_FULLLIST)을 넘기고, 대시보드는 분원 전체를 넘긴다. */
+function aceMoveStatsOf(list, semId){
+  const cohortSemId = aceMoveCohortSemId(semId);
+  const loaded = ACE_MOVE_OUTCOMES_SEM===cohortSemId && ACE_MOVE_OUTCOMES_OK;
+  const cnt = {promote:0, hold:0, undecided:0, withdraw:0};
+  let wdTested=0, wdNoExam=0, holdTested=0;
+  list.forEach(x=>{
+    const st = aceMoveStatusOf(x);
+    cnt[st]++;
+    const tested = aceMoveTested(x.rec.studentId);
+    if(st==='withdraw'){ if(tested) wdTested++; else wdNoExam++; }
+    if(st==='hold' && tested) holdTested++;
+  });
+  const total = list.length, live = total - cnt.withdraw;
+  return {total, loaded,
+    promoted:cnt.promote, held:cnt.hold, heldTested:holdTested, waiting:cnt.undecided,
+    withdrawn:cnt.withdraw, withdrawTested:wdTested, withdrawNoExam:wdNoExam,
+    early: list.filter(x=>x.early).length, moved: list.filter(x=>x.moved).length,
+    rate: live ? Math.round(cnt.promote/live*1000)/10 : 0};
 }
 
 /* 담임별 집계 */
@@ -2735,9 +2758,18 @@ function activeBranchId(){
   return state.viewBranchId || (session.role==='branch' ? session.branchId : null);
 }
 
+let ACE_MOVE_OUTCOMES_LOADING=false;
 function renderBranchDashboard(){
   const branchId = session.branchId;
   state.viewBranchId = branchId;
+  /* 진급 카드는 담임이 '진급여부 선택'으로 확정한 값을 쓴다 — 대시보드에서도 한 번 불러와 다시 그린다(실패해도 SEM 이 정해져서 반복하지 않는다) */
+  if(aceMoveSeasonOn(state.semId) && !ACE_MOVE_OUTCOMES_LOADING && ACE_MOVE_OUTCOMES_SEM!==aceMoveCohortSemId(state.semId)){
+    ACE_MOVE_OUTCOMES_LOADING=true;
+    Promise.all([loadAceExamResults(aceMoveCohortSemId(state.semId)), loadAceMoveOutcomes(aceMoveCohortSemId(state.semId))]).finally(()=>{
+      ACE_MOVE_OUTCOMES_LOADING=false;
+      const p=parseRoute().parts; if((p[0]||'branch')==='branch' && !p[1]) render();
+    });
+  }
   const b = getBranch(branchId);
   const semId = state.semId;
   crumbs([{label:`${b.name} Dashboard`}]);
@@ -2759,8 +2791,10 @@ function renderBranchDashboard(){
       ${kpiCard('전출', hc.transfer, {unit:'명', ca:hc.ca.transfer})}
       ${kpiCard('현 재원생', hc.active, {unit:'명', accent:true, ca:hc.ca.active})}
       ${aceMoveSeasonOn(semId) ? (()=>{ const mv=aceMoveStats(branchId, semId);
-        return kpiCard('진급 (체스→에이스)', mv.total, {unit:'명',
-          badgesHtml:`<span class="ca-early">얼리버드 ${mv.early}</span><span class="ca-wait">대상 ${mv.waiting}</span>${mv.withdrawn?`<span class="status-badge withdraw">퇴원 ${mv.withdrawn}</span>`:''}`}); })() : ''}
+        /* 숫자는 'ACE 진급생' 화면과 같다 — 진급 = 담임이 확정한 학생. 담임이 고른 값을 아직 못 불러왔으면 … 로 두고, 불러오면 다시 그린다. */
+        if(!mv.loaded) return kpiCard('진급 (체스→에이스)', ACE_MOVE_OUTCOMES_OK?'…':'—', {badgesHtml:`<span class="ca-wait">${ACE_MOVE_OUTCOMES_OK?'불러오는 중':'진급 기록을 못 불러왔어요'}</span>`});
+        return kpiCard('진급 (체스→에이스)', mv.promoted, {unit:'명',
+          badgesHtml:`<span class="ca-early" title="가을학기 때 이미 에이스 반으로 옮긴 학생">얼리버드 ${mv.early}</span><span class="ca-wait" title="담임이 진급여부를 아직 안 고른 학생">선택 전 ${mv.waiting}</span>${mv.held?`<span class="ca-wait">진급 안함 ${mv.held}</span>`:''}${mv.withdrawn?`<span class="status-badge withdraw">퇴원 ${mv.withdrawn}</span>`:''}`}); })() : ''}
     </div>
     ${stuSearchPanelHTML()}
     <div class="sect-head"><h3>전체 상담률</h3>
@@ -3087,33 +3121,26 @@ function renderAceMoveBody(){
   const teachers=[...new Set(ACE_MOVE_FULLLIST.map(x=>x.rec.teacher).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ko'));
   const levels=[...new Set(ACE_MOVE_FULLLIST.map(x=>x.fallRec.classLabel||x.fallRec.className).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ko'));
 
-  const withdrawNoExam = ACE_MOVE_FULLLIST.filter(x=>aceMoveStatusOf(x)==='withdraw' && !aceMoveTested(x.rec.studentId)).length;
-  /* 원래는 '반이 아직 체스인지'(x.early)로만 셌는데, 그러면 '진급여부 선택'에서
-     진급/진급 안함을 눌러도 이 숫자가 꿈쩍 안 했다 — 반 이동 여부와 상관없는
-     계산이었기 때문. 버튼으로 직접 조작 가능한 숫자가 되게, '진급 안함으로
-     표시해 둔 학생'(aceMoveStatusOf==='hold') 기준으로 바꿨다. */
-  const testedNotPromoted = ACE_MOVE_FULLLIST.filter(x=>!x.withdrawn && aceMoveTested(x.rec.studentId) && aceMoveStatusOf(x)==='hold').length;
-  const promoted = ACE_MOVE_FULLLIST.filter(x=>!x.withdrawn && aceMoveStatusOf(x)==='promote').length;
-  const total = ACE_MOVE_FULLLIST.length;
-  /* 전체 이관율 — "얼리버드로 반 이미 바뀐 애" 비율(x.early)로 계산했더니,
-     이관테스트를 아직 아무도 안 본 시점에도 얼리버드 수만큼 이관율이 떠서
-     "이관테스트 본 뒤의 비율인데 테스트 전인데 왜 0이 아니냐"는 지적을
-     받았다. 이관율은 담임이 '진급여부 선택'에서 실제로 '진급'으로 확정한
-     학생(promoted) 기준으로 바꿨다 — 테스트 전엔 0%, 담임이 진급을 확정할
-     때마다 올라간다. */
-  const rate = total? Math.round(promoted/total*1000)/10 : 0;
+  /* 숫자 정리(2026-12-02) — 대시보드 카드(aceMoveStats)와 같은 기준으로 세고, 넷(진급/진급 안함/선택 전/퇴원)을 합치면 대상자 전체가 되게 했다.
+     예전엔 '시험 보고 퇴원'한 학생이 어느 칸에도 없어서 62+4+0=66 ≠ 67 이었다. 진급률은 퇴원생을 분모에서 뺀다. */
+  const mv = aceMoveStatsOf(ACE_MOVE_FULLLIST, semId);
+  const total = mv.total, promoted = mv.promoted, rate = mv.rate;
+  const heldAll = mv.held, heldTested = mv.heldTested, undecided = mv.waiting;
+  const withdrawNoExam = mv.withdrawNoExam, withdrawTested = mv.withdrawTested;
 
   let html = `
     <div class="page-head">
       <h2>ACE 진급생</h2>
       <div class="sub">${isTeacherView?'내 반 · ':esc(getBranch(branchId).name)+' · '}초5 · 체스 → 에이스 진급 대상자 · ${esc(aceSemName(semId))}${cohortSemId!==semId?' (가을 '+esc(aceSemName(cohortSemId))+' 명단 기준)':''}</div>
     </div>
-    <div class="kpi-row c5">
-      ${kpiCard('진급 대상자', total, {unit:'명'})}
-      ${kpiCard('전체 진급률', rate, {unit:'%'})}
+    <div class="kpi-row c7">
+      ${kpiCard('진급 대상자', total, {unit:'명', badgesHtml:`<span class="ca-wait">퇴원 ${mv.withdrawn}명 포함</span>`})}
+      ${kpiCard('전체 진급률', rate, {unit:'%', badgesHtml:`<span class="ca-wait">퇴원 ${mv.withdrawn}명 뺀 ${total-mv.withdrawn}명 기준</span>`})}
       ${kpiCard('진급으로 선택', promoted, {unit:'명'})}
+      ${kpiCard('진급 안함', heldAll, {unit:'명', badgesHtml:`<span class="ca-wait">시험 본 학생 ${heldTested}</span>`})}
+      ${kpiCard('선택 전', undecided, {unit:'명'})}
       ${kpiCard('진급시험 안보고 퇴원', withdrawNoExam, {unit:'명'})}
-      ${kpiCard('진급시험 보고 진급 안함', testedNotPromoted, {unit:'명'})}
+      ${kpiCard('진급시험 보고 퇴원', withdrawTested, {unit:'명'})}
     </div>`;
 
   if(ACE_MOVE_FULLLIST.length===0){
@@ -3135,7 +3162,7 @@ function renderAceMoveBody(){
     </div>
     <div id="acemv-results">${aceMoveResultsHtml(isTeacherView, branchId, cohortSemId)}</div>`;
 
-  const earlyList = ACE_MOVE_FULLLIST.filter(x=>x.early);
+  const earlyList = ACE_MOVE_FULLLIST.filter(x=>x.moved);   // 진급 이력 = 지금 에이스 반에 있는 학생(얼리버드·겨울 진급 모두)
   if(earlyList.length){
     const hrows = earlyList.map(x=>{
       const r=x.rec, st=getStudent(r.studentId);
