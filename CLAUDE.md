@@ -780,6 +780,12 @@ python3 -I tools/at_report_make.py 성적.xlsx --title "2026 겨울학기 AT시�
 - **성적 일괄**: DT·내신은 레벨마다, AT 는 시험지(variant)마다 시트 한 장 — 같은 레벨 반들을 합치고 분원·담임·이름 순. 분원 계정은 자기 분원, 본사는 위 '다운로드 분원' 선택을 따릅니다. 한 명도 채점 안 된 레벨·시험지는 시트에서 뺍니다.
 - 가짜 데이터(1·2·3차 재시험 학생 포함)로 계산과 엑셀 모양은 확인했지만 실제 Supabase 데이터로는 아직 못 봤습니다.
 
+### 회원코드가 바뀌면 점수도 따라가야 한다 (2026-12-02)
+
+시험 점수(`exam_scores`)·재시험 예약·시상·내신 예외 등은 **학생 줄(id)이 아니라 '회원코드 글자'로** 붙어 있습니다(`student_code`). 학생의 코드만 바꾸면 그 학생의 점수가 통째로 끊겨 '답안이 사라진' 것처럼 보입니다. 지금은 코드가 바뀌는 세 곳에서 저장이 성공한 뒤 `migrateCodeKeyedRows()`(`inwon-app/app.js`)가 아래 표의 `student_code` 를 새 코드로 옮깁니다: `exam_scores`·`retest_schedule`·`naesin_overrides`·`exam_roster_removals`·`award_entries`·`retest_items`·`retest_actions`. 세 곳 = ① 전체명단 업로드의 임시코드 → 진짜 코드 연결(`importRoster`) ② 학생 정보 수정(`saveStudentInfo`) ③ 신규생 수정(`saveEditStudent`). 겹치거나 표가 없으면 그 표만 건너뛰고 콘솔에만 남깁니다. **아직 안 옮기는 것**: 교재(`bk_*` — 별도 시스템), `ace_e5_exam_results`, `at_cards`, 레벨테스트 예약의 `student_code`.
+- 2026-12-02 사고: 전우성(서수원 상촌초 ↔ 남동탄 청림초)·허지원(장안 송림초 ↔ 남동탄 청림초)처럼 **다른 분원의 동명이인과 회원코드가 섞여** 한 줄로 합쳐지거나 코드가 서로 바뀌었습니다. 어떤 경로로 학생 줄의 코드가 남의 코드로 바뀌었는지는 **끝내 못 찾았습니다**(업로드 코드로는 안 바뀌는 구조 — 수동 수정 또는 이전 업로드 가능성). 12/1 합치기(`dup_map_*`)는 **회원코드만 보고** 합쳐서 이 두 건을 같은 사람으로 오해했고, `backup_students_dup*_20261201` 에서 떼어 내 복구했습니다. 합치기 전에는 이름·학교도 같은지 보세요.
+- **점수가 안 보이거나 엉뚱한 학교로 나오면** 먼저 `exam_scores` 에 있는데 `students` 에 같은 코드가 없는 학생을 찾으세요: `select e.student_code, count(*) from exam_scores e left join students s on upper(btrim(s.code))=upper(btrim(e.student_code)) where s.id is null group by 1;`
+
 ## 9. 지금 하던 일 (이어서 하실 것)
 
 **CHESS 신규 레벨테스트 시험지 전면 교체**

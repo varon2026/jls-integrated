@@ -5201,6 +5201,7 @@ function saveEditStudent(recId){
   // 회원코드 중복 체크(자기 자신 제외)
   if(code!==s.code && db.students.some(x=>codeKey(x.code)===codeKey(code) && x.id!==s.id)){
     toast('이미 사용 중인 회원코드입니다','err'); return; }
+  const oldCode=s.code;   // 회원코드를 고치면 점수 등도 새 코드로 옮긴다(migrateCodeKeyedRows)
   s.name=name; s.code=code;
   s.school=el('edSchool').value.trim(); s.grade=el('edGrade').value.trim();
   const inClass=el('edClass').value.trim()||'미배정';
@@ -5208,7 +5209,9 @@ function saveEditStudent(recId){
   rec.classLabel=classLabel(inClass)||inClass;  // 원본 형식이면 깔끔한 라벨로 자동 변환
   rec.teacher=el('edTeacher').value.trim()||'미배정';
   rec.enrollDate=el('edDate').value;
-  saveDB(); closeModal(); toast('수정 완료','ok'); render();
+  const pSave=saveDB();
+  if(codeKey(oldCode)!==codeKey(code)) Promise.resolve(pSave).then(ok=>{ if(ok) migrateCodeKeyedRows([{from:oldCode,to:code}]); });
+  closeModal(); toast('수정 완료','ok'); render();
 }
 /* 수동 등록 학생 삭제 — 학기레코드 + 이동이력 제거 (상담이력은 보존) */
 function confirmDeleteStudent(recId){
@@ -5786,7 +5789,7 @@ async function doImportRoster(rows, idx, file, branchId, semId, opts){
     render();
 }
 
-/* 임시코드 → 진짜 회원코드로 바뀐 학생의 점수·재시험·시상 기록을 새 코드로 옮긴다.
+/* 학생의 회원코드가 바뀌었을 때(임시코드 → 진짜 코드 연결, 학생 정보 수정 화면에서 코드 고침) 점수·재시험·시상 기록을 새 코드로 옮긴다.
    시험 점수(exam_scores)·재시험 예약 등은 학생 줄이 아니라 '회원코드 글자'로 붙어 있어서, 학생의 코드만 바꾸면 그 학생의 점수가
    통째로 끊겼다(2026 가을 운정2 내신모의고사 하윤우 — 점수는 '임시-7QVCYA' 로 남고 학생은 U002824993 으로 바뀌어 점수가 안 보임).
    저장이 끝난 뒤에만 옮긴다(저장이 실패하면 학생은 여전히 임시코드인데 점수만 옮겨 가면 안 되므로).
@@ -6880,9 +6883,12 @@ function saveStudentInfo(studentId){
   const dup = code!==s.code && db.students.some(x=>x.id!==studentId && codeKey(x.code)===codeKey(code));
   const doSave = ()=>{
     closeModal();
+    const oldCode=s.code;   // 회원코드를 고치면 점수 등 '코드 글자'로 붙은 기록도 따라가야 한다(migrateCodeKeyedRows)
     s.name=name; s.code=code; s.school=school; s.grade=grade;
     showSaving('저장 중…');
-    saveDB().then(ok=>{ hideSaving(); toast(ok?'학생 정보 저장됨':'저장 실패, 다시 시도하세요', ok?'ok':'err');
+    saveDB().then(async ok=>{
+      if(ok && codeKey(oldCode)!==codeKey(code)) await migrateCodeKeyedRows([{from:oldCode,to:code}]);
+      hideSaving(); toast(ok?'학생 정보 저장됨':'저장 실패, 다시 시도하세요', ok?'ok':'err');
       if(ok){ render(); renderSiPicked(studentId); } });
   };
   if(dup){
