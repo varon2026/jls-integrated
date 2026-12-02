@@ -1123,19 +1123,8 @@ function renderBanDash(c){
   const brId=banScope();
   const brName=(db.branches.find(b=>b.id===brId)||{}).name||'분원';
   // 부 → 반(className) → 학생들
-  const recs=db.semesterRecords.filter(r=>r.branchId===brId && r.semesterId===semId && r.status==='active' && (r.kind||'regular')!=='exam');
-  const buMap=new Map();   // buLabel → {order, classes:Map(className→{level,teacher,room,students[]})}
-  recs.forEach(r=>{
-    /* 부를 못 읽어도 버리지 않는다 — 예전엔 여기서 return 해버려서 그 반 학생 전원이
-       반배정표에서 통째로 사라졌고, 총원만 조용히 줄었다. 이제 '부 미지정'으로 모아 보여준다. */
-    const bu=banBu(r.className, brId) || {order:999, label:BAN_NOBU};
-    if(!buMap.has(bu.label)) buMap.set(bu.label,{order:bu.order, classes:new Map()});
-    const grp=buMap.get(bu.label);
-    if(!grp.classes.has(r.className)) grp.classes.set(r.className,{level:banLevel(r.className),label:banLevelLabel(r.className),chess:banIsChess(banLevel(r.className)),teacher:banTeacher(r.teacher),room:banRoom(r.className),students:[]});
-    const st=getStudent(r.studentId)||{};
-    grp.classes.get(r.className).students.push({name:st.name||'?', sg:banSchoolGrade({...st, grade:(r.grade||st.grade)}), isNew:(r.origin==='new'||r.origin==='return')});
-  });
-  const bus=[...buMap.entries()].sort((a,b)=>a[1].order-b[1].order);
+  const bus=banCollect(brId, semId);
+  const recs={ length: bus.reduce((n,[,g])=> n+[...g.classes.values()].reduce((m,c)=>m+c.students.length,0), 0) };   // 아래 '재원 N명' 표시용
   const brSel = session.role==='admin' ? '<span style="font-size:12.5px;font-weight:800;color:#a9a2b6;margin-right:6px">분원</span><select onchange="banSetBranch(this.value)" style="font:inherit;font-weight:700;font-size:13px;border:1px solid #ece8f5;border-radius:9px;padding:6px 10px;background:#fff;color:#2f3138;cursor:pointer">'+db.branches.map(b=>'<option value="'+b.id+'" '+(b.id===brId?'selected':'')+'>'+esc(b.name)+'</option>').join('')+'</select>' : '';
   let gChess=0,gAce=0,gTot=0;
   let h='<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px">'
@@ -1175,15 +1164,45 @@ function renderBanDash(c){
   c.innerHTML=h;
 }
 function banIsChess(lv){ return /^(IS|DS|LS|MS)/.test(String(lv||'').toUpperCase()); }
-function downloadBanXlsx(){
+/* 반배정표 자료 — 부(시간대) → 반 → 학생. 화면(renderBanDash·renderBanTable)과 엑셀(downloadBanXlsx)이 같이 쓴다.
+   (예전엔 화면마다 같은 묶음 코드가 따로 들어 있었다 — 한쪽만 고치면 화면과 엑셀 숫자가 달라질 수 있어 한 곳으로 모았다.) */
+function banCollect(brId, semId){
+  const recs=db.semesterRecords.filter(r=>r.branchId===brId && r.semesterId===semId && r.status==='active' && (r.kind||'regular')!=='exam');
+  const buMap=new Map();   // buLabel → {order, classes:Map(className→{level,label,chess,teacher,room,students[]})}
+  recs.forEach(r=>{
+    /* 부를 못 읽어도 버리지 않는다 — 예전엔 여기서 return 해버려서 그 반 학생 전원이
+       반배정표에서 통째로 사라졌고, 총원만 조용히 줄었다. 이제 '부 미지정'으로 모아 보여준다. */
+    const bu=banBu(r.className, brId) || {order:999, label:BAN_NOBU};
+    if(!buMap.has(bu.label)) buMap.set(bu.label,{order:bu.order, classes:new Map()});
+    const grp=buMap.get(bu.label);
+    if(!grp.classes.has(r.className)) grp.classes.set(r.className,{level:banLevel(r.className),label:banLevelLabel(r.className),chess:banIsChess(banLevel(r.className)),teacher:banTeacher(r.teacher),room:banRoom(r.className),students:[]});
+    const st=getStudent(r.studentId)||{};
+    grp.classes.get(r.className).students.push({name:st.name||'?', sg:banSchoolGrade({...st, grade:(r.grade||st.grade)}), isNew:(r.origin==='new'||r.origin==='return')});
+  });
+  return [...buMap.entries()].sort((a,b)=>a[1].order-b[1].order);
+}
+/* 반배정표 → 엑셀 — 시트 한 장에 부를 쌓고 화면과 같은 색(CHESS 파랑·ACE 보라·신규 연두). 만드는 쪽은 ban-xlsx.js */
+async function downloadBanXlsx(){
   try{
-    const tables=document.querySelectorAll('#banArea table');
-    if(!tables.length){ toast&&toast('내보낼 표가 없어요','err'); return; }
-    const wb=XLSX.utils.book_new();
-    tables.forEach((t,i)=>{ const ws=XLSX.utils.table_to_sheet(t); XLSX.utils.book_append_sheet(wb, ws, (i+1)+'부'); });
-    const brName=(db.branches.find(b=>b.id===banScope())||{}).name||'분원';
-    XLSX.writeFile(wb, brName+'_반배정표_'+(semName(state.semId)||'')+'.xlsx');
-  }catch(e){ console.error(e); toast&&toast('엑셀 생성 실패','err'); }
+    if(typeof ExcelJS==='undefined' || typeof banBuildWorkbook!=='function'){ toast('엑셀 도구를 불러오지 못했습니다. 새로고침(Ctrl+Shift+R) 후 다시 눌러 주세요','err'); return; }
+    const brId=banScope(), semId=state.semId;
+    const bus=banCollect(brId, semId);
+    if(!bus.length){ toast('내보낼 표가 없어요','err'); return; }
+    const brName=(db.branches.find(b=>b.id===brId)||{}).name||'분원';
+    const sn=(db.semesters.find(s=>s.id===semId)||{}).name||'';
+    const d={ title: brName+' 반배정표'+(sn?' · '+sn:''), bus: bus.map(([label,grp])=>({
+      label, noBu: label===BAN_NOBU,
+      classes: [...grp.classes.entries()].sort((a,b)=> (banLvRank(a[1].level)-banLvRank(b[1].level)) || String(a[1].label).localeCompare(String(b[1].label))).map(x=>x[1])
+    })) };
+    const wb=banBuildWorkbook(ExcelJS, d);
+    const buf=await wb.xlsx.writeBuffer();
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+    a.download=brName+'_반배정표'+(sn?'_'+sn:'')+'.xlsx';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+    toast('엑셀을 다운로드했습니다','ok');
+  }catch(e){ console.error(e); toast('엑셀 생성 실패','err'); }
 }
 /* ---- 경영 분석: 학기→달력월 매핑 + 기간 필터 (기존 monthlyClosing 재사용) ---- */
 function mgScope(){ if(session.role!=='admin') return session.branchId; return (state.mgBranch && state.mgBranch!=='all') ? state.mgBranch : null; }
