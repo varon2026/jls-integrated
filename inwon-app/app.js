@@ -4409,6 +4409,13 @@ function applyClassMoves(groups, branchId, semId, months, recs, keyOf, makeGroup
    변경된 반: 변경월은 둘 다 담당하되 그 달을 변경일 기준으로 날짜 쪼갬.
    - 변경 전 담임: 변경월 이전 달들 + 변경월의 (1일~변경일 전날) 구간
    - 변경 후 담임: 변경월의 (변경일~말일) 구간 + 변경월 이후 달들 */
+/* 어떤 날짜에 그 반에 실제로 있던 학생 수 — 입학일이 그날 이후면 아직 안 왔고, 퇴원일이 그날 이전이면 이미 나간 학생.
+   퇴원일이 그날과 같으면 아직 이전 담임 반이었으니 센다(신규·퇴원 칸의 변경일 기준과 같다). 날짜 칸에 'null' 글자가 저장된 행이 있어 날짜 모양만 인정한다. */
+function presentOn(recs, date){
+  const dt = v => { const m = String(v||'').match(/\d{4}-\d{2}-\d{2}/); return m ? m[0] : ''; };
+  const d = dt(date);
+  return recs.filter(r=>{ const e = dt(r.enrollDate), w = dt(r.withdrawDate); return (!e || e <= d) && (!w || w >= d); }).length;
+}
 function teacherGroupsWithChanges(branchId, semId, recs, months){
   /* 담임 변경 이력 정리
      ① 같은 사람인데 표기만 다른 건은 버린다.
@@ -4487,8 +4494,12 @@ function teacherGroupsWithChanges(branchId, semId, recs, months){
       mark(g.notOwnedStart, months.filter(m=> !ownStart.includes(m)), classRecs);
 
       // 담임이 바뀐 달 — 받은 달 / 넘긴 달 둘 다 노랗게
-      if(sg.date) markChange(g, sg.startM, `${sg.date} · ${segs[i-1].teacher} 선생님에게서 ${clsLabel} ${classRecs.length}명 인계받음`);
-      if(nx && nx.date) markChange(g, eM, `${nx.date} · ${nx.teacher} 선생님에게 ${clsLabel} ${classRecs.length}명 넘김`);
+      /* 말풍선의 인원은 '변경일 그날 그 반에 실제로 있던 학생'이다(presentOn).
+         예전엔 그 반의 이번 학기 기록 전부(classRecs.length)를 세서, 변경일 전에 이미 나간 학생과
+         변경일 뒤에 나간 학생까지 들어갔다. 정원 15명 반이 '17명 인계받음'으로 적혔다
+         (2026 가을 서수원 Mark — 9월에 퇴원한 2명이 섞여 있었다). 계산에는 안 쓰이는 글자일 뿐이다. */
+      if(sg.date) markChange(g, sg.startM, `${sg.date} · ${segs[i-1].teacher} 선생님에게서 ${clsLabel} ${presentOn(classRecs, sg.date)}명 인계받음`);
+      if(nx && nx.date) markChange(g, eM, `${nx.date} · ${nx.teacher} 선생님에게 ${clsLabel} ${presentOn(classRecs, nx.date)}명 넘김`);
 
       // 날짜 쪼갬 — 넘겨받은 달(뒷부분) / 넘겨준 달(앞부분)
       if(sg.startM!=null && sg.startD>1 && months.includes(sg.startM))
