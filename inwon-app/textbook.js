@@ -219,9 +219,32 @@ async function tbPdfLoad(){
   }catch(e){ console.warn('교재 PDF 폴더를 읽지 못함', e); TB_PDF.files=new Map(); TB_PDF.err=String((e&&e.message)||e||'오류'); }
   TB_PDF.loadedAt=Date.now();
 }
-function tbPdfHas(name){ return TB_PDF.files.has(tbPdfKey(name)); }
+/* 한글이 든 교재명의 PDF — Supabase Storage 는 파일이름의 한글을 받지 않는다('File name is invalid', 2026-12-02).
+   그래서 파일은 영문 이름으로 올리고, 아래 순서로 같은 교재를 찾는다.
+   ① TB_PDF_ALIAS(textbook-data.js)에 적어 둔 영문 별칭 — 한글만으로 된 이름(몰입교재 한끝영…)용
+   ② 한글을 뺀 영문·숫자만으로 비교. 예) 'GRAMMAR MAP Basic A-2 Workbook 기본편' ↔ 파일 'GRAMMAR MAP Basic A-2 Workbook.pdf'.
+      단 영문 부분이 5글자 이상이고 **다른 교재와 겹치지 않을 때만** 쓴다(겹치면 엉뚱한 교재에 붙는다 — 예: '절대 秀능맵 독해 유형 1' 과 '듣기 유형 1' 은 둘 다 '1'). */
+const TB_HAN=/[\u3131-\u318e\uac00-\ud7a3\u3400-\u9fff]/;
+function tbPdfAscii(n){ return String(n||'').normalize('NFC').replace(/(\.pdf)+$/i,'').toLowerCase().replace(/[^0-9a-z]/g,''); }
+let _tbAsciiCount=null;
+function tbPdfAsciiCount(){
+  if(_tbAsciiCount) return _tbAsciiCount;
+  const m=new Map(); tbAllBaseNames().forEach(n=>{ const k=tbPdfAscii(n); m.set(k,(m.get(k)||0)+1); });
+  return (_tbAsciiCount=m);
+}
+function tbPdfFile(name){
+  const al=(typeof TB_PDF_ALIAS!=='undefined' && TB_PDF_ALIAS[name]) ? TB_PDF.files.get(tbPdfKey(TB_PDF_ALIAS[name])) : null;
+  if(al) return al;
+  const full=TB_PDF.files.get(tbPdfKey(name)); if(full) return full;
+  if(TB_HAN.test(name||'')){
+    const ak=tbPdfAscii(name);
+    if(ak.length>=5 && tbPdfAsciiCount().get(ak)===1) return TB_PDF.files.get(ak)||null;
+  }
+  return null;
+}
+function tbPdfHas(name){ return !!tbPdfFile(name); }
 async function tbPdfOpen(li,bi){
-  const t=tbCur(); if(!t) return; const it=t.levels[li].items[bi]; const real=TB_PDF.files.get(tbPdfKey(it.n));
+  const t=tbCur(); if(!t) return; const it=t.levels[li].items[bi]; const real=tbPdfFile(it.n);
   if(!real){ toast('이 교재의 PDF 가 아직 없어요','err'); return; }
   const w=window.open('', '_blank');     // 팝업 차단을 피하려고 클릭하는 순간 먼저 창을 연다
   try{

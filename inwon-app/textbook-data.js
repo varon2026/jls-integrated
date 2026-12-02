@@ -15,3 +15,12 @@ const TB_OPTION={
   "PA2|3":[{"n":"Science & Technology (Explorer)","a":"활용"},{"n":"(NEW)Total English Map Intermediate B-1","a":"독해"},{"n":"(NEW)Total English Map Intermediate B-2","a":"독해"},{"n":"(NEW)Total English Map Intermediate B-3","a":"독해"},{"n":"NEW GRAMMAR MAP Basic A","a":"문법"},{"n":"NEW GRAMMAR MAP Basic A Workbook 기본편","a":"문법"},{"n":"지내수 (NEW)Total English Map Intermediate B1-B3","a":"해설"},{"n":"몰입교재 한끝영 Basic","a":"몰입"}],
   "PA2|4":[{"n":"Social Issues (Explorer)","a":"활용"},{"n":"(NEW)Total English Map Intermediate B-4","a":"독해"},{"n":"(NEW)Total English Map Intermediate B-5","a":"독해"},{"n":"(NEW)Total English Map Intermediate B-6","a":"독해"},{"n":"NEW GRAMMAR MAP Basic B","a":"문법"},{"n":"NEW GRAMMAR MAP Basic B Workbook 기본편","a":"문법"},{"n":"지내수 (NEW)Total English Map Intermediate B4-B6","a":"해설"},{"n":"몰입교재 한끝영 Basic","a":"몰입"}]
 };
+
+/* 교재 PDF 영문 별칭 — Supabase Storage 가 파일이름의 한글을 못 받아서, 한글로만 구분되는 교재는 영문 이름으로 올린다.
+   값 = 올릴 파일이름(.pdf 는 빼고). 글자·숫자만 같으면 인식(대소문자·공백·하이픈 무시). 목록에 없는 한글 교재는 영문 부분만으로 찾는다(textbook.js tbPdfFile). */
+const TB_PDF_ALIAS={
+  "몰입교재 한끝영 Basic":"Hankkeut Basic",
+  "몰입교재 한끝영 Basic / Inter":"Hankkeut Basic Inter",
+  "몰입교재 한끝영 Inter":"Hankkeut Inter",
+  "몰입교재 구문돼지":"Gumun Dwaeji"
+};

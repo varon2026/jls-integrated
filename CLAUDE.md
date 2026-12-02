@@ -761,6 +761,7 @@ python3 -I tools/at_report_make.py 성적.xlsx --title "2026 겨울학기 AT시�
 교재명 옆 `PDF` 버튼 → 학생용 교재 PDF 를 새 탭에서 엽니다(`inwon-app/textbook.js` 의 `tbPdfLoad`·`tbPdfOpen`, 담임·분원·본사 모두). **학생용만** 넣습니다(교사용 해설은 안 넣기로 함). 지금은 **ACE 먼저**(128권, CHESS 는 나중).
 - ⚠️ **PDF 는 레포에 넣지 마세요.** 레포가 공개(public)라 로그인 없이 누구나 받을 수 있고 검색에도 잡힙니다(교재는 저작권 자료일 가능성). Supabase Storage 비공개 폴더 `textbook-pdf` 에 두고(`sql/textbook_pdf.sql` — **처음 한 번 실행**), 버튼을 누를 때 **1분짜리 임시 주소**를 만들어 엽니다. 이 시스템의 로그인은 Supabase 자체 로그인이 아니라서 '로그인한 사람만'을 서버가 확인할 수는 없습니다 — 홈페이지 키를 아는 사람은 이론상 열 수 있음(다른 표와 같은 수준).
 - **교재명 ↔ 파일이름은 글자·숫자만 남기고 비교합니다**(`tbPdfKey`): 대괄호·빗금·괄호·공백·대소문자가 달라도 같은 교재. 그래서 `[New] Travel & Communication (Foundation)` ↔ `New Travel & Communication (Foundation).pdf`. 같은 교재가 여러 레벨에 나와도 파일은 하나. `몰입교재 한끝영 Basic / Inter` 는 `/` 를 못 쓰니 `몰입교재 한끝영 Basic Inter.pdf` 한 파일로.
+- **파일이름에 한글을 쓸 수 없습니다**(Supabase Storage 가 `File name is invalid` 로 거부, 2026-12-02). 한글이 든 교재는 ① `TB_PDF_ALIAS`(`textbook-data.js`)의 영문 별칭 또는 ② **영문·숫자 부분만 같으면** 연결됩니다(`tbPdfFile`) — 단 영문 부분이 5글자 이상이고 다른 교재와 겹치지 않을 때만(겹치면 엉뚱한 교재에 붙으므로). 예) `GRAMMAR MAP Basic A-2 Workbook 기본편` ↔ `GRAMMAR MAP Basic A-2 Workbook.pdf`, `몰입교재 한끝영 Basic` ↔ `Hankkeut Basic.pdf`. 겹치는 고등·수능 교재 29권(`절대 秀능맵 독해 유형 1` 등)은 아직 연결 방법이 없습니다 — 필요하면 별칭을 더하세요.
 - 올리는 법: Supabase → Storage → `textbook-pdf` → Upload. 폴더가 없거나 못 읽으면 버튼만 안 뜨고 본사 화면 맨 위에 안내가 뜹니다. 폴더 목록은 5분마다만 새로 읽습니다.
 - 아직 실제 Supabase 로는 못 해 봄(가짜 목록으로 이름 맞추기만 확인). 한글·`&` 가 든 파일이름을 Storage 가 받아주는지는 올려 봐야 압니다.
 
