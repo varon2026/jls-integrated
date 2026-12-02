@@ -1323,6 +1323,7 @@ function renderAnswerView(){
           ${Object.keys(BRANCHES).map(id=>`<option value="${id}" ${id===BRANCH?'selected':''}>${esc(BRANCHES[id])}</option>`).join('')}
         </select></span>`:''}
       <button class="btn mini" onclick="exportScoresBulk()">${(EXAM==='DT'||EXAM==='AT'||EXAM==='내신모의고사')?`📥 ${EXAM} 큐앱 엑셀 일괄 다운로드`:`📊 ${EXAM} 성적 엑셀 일괄 다운로드`}</button>
+      ${(EXAM==='DT'||EXAM==='AT'||EXAM==='내신모의고사')?`<button class="btn mini" onclick="exportScoresBulk('score')">📊 ${EXAM} 성적 엑셀 일괄 다운로드</button>`:''}
       <span class="hint">정답키가 등록된 레벨만 · 미응시 노랑 · 재시험 초록</span>
     </div>
     <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px">
@@ -2112,6 +2113,10 @@ const XL_GREEN ='FFE4F6EE';   // 재시험
 const XL_HEAD  ='FFF0EBFE';   // 헤더
 const XL_LINE  ='FFECE8F5';
 function _meta(r){return [r.branchName||'', r.name||'', r.school||'', gradeKey(r.grade)||'', r.code||''];}
+/* 2026-12-02 — 운영자: "담임선생님 명이 안 들어가 있음" — DT·AT 성적 엑셀에 담임 칸을 넣는다(6번째 칸, 회원코드 바로 뒤).
+   5번째 칸까지는 예전 그대로라 틀 고정(xSplit 5)과 읽는 습관이 안 바뀐다. 담임은 명단 기록(r.teacher) 그대로. */
+function _metaT(r){return _meta(r).concat([r.teacher||'']);}
+const XL_HI_HEAD='FFC9B5F8';   // 점수·총점 칸 머리글 — 일반 머리글(XL_HEAD)보다 진하게
 function _latest(idx,k,r){const cur=idx[k];const rn=+(r.round||1),cn=cur?+(cur.round||1):-1;if(!cur||rn>cn||(rn===cn&&String(r.graded_at||'')>String(cur.graded_at||'')))idx[k]=r;}
 function _sheetName(base){return String(base||'sheet').replace(/[\\/?*\[\]:]/g,' ').trim().slice(0,28)||'sheet';}
 function _uniqSheet(sheets,base){let n=_sheetName(base),i=2;while(sheets.some(s=>s.name===n)){n=_sheetName(base).slice(0,25)+'_'+i;i++;}return n;}
@@ -2127,7 +2132,10 @@ function computeParts(responses,ans){
   const tg=parts.reduce((s,p)=>s+got[p],0),tp=parts.reduce((s,p)=>s+pt[p],0);
   return {parts,got,score:tp>0?Math.round(tg/tp*1000)/10:0};
 }
-/* DT·내신 한 레벨 → 시트 {name,header,rows(cells,fill)} */
+/* DT·내신 한 레벨 → 시트 {name,header,rows(cells,fill)}
+   2026-12-02 — 운영자: DT 는 '최종 / 1차 / 2차'가 따로 있어서 보기 힘들다 → '최종' 칸을 없애고
+   1차 점수·2차 점수…를 맨 끝에 나란히 둔다. 한 번에 통과한 학생도 1차 점수에 점수가 들어간다
+   (예전엔 최종 칸에만 있고 1차 칸은 재시험 본 학생만 채워졌다). 점수 칸 머리글은 진한 색(hi). */
 function dtSheetFor(code,key,recs,idx){
   const ans=(key.answers||[]).slice().sort((a,b)=>a.n-b.n);
   const parts=[...new Set(ans.map(a=>a.part||'전체'))];
@@ -2139,20 +2147,19 @@ function dtSheetFor(code,key,recs,idx){
     const isRe=(+(rec.round||1)>1)||(Array.isArray(rec.prev_scores)&&rec.prev_scores.length>0);
     return {r,none:false,cp,attempts,isRe};
   });
-  const anyRe=built.some(b=>b.isRe);
-  const maxR=anyRe?Math.max(...built.filter(b=>b.isRe).map(b=>b.attempts.length)):0;
-  const header=['분원명','학생명','학교','학년','회원코드',...parts.map(p=>p+' 점수'),'최종'];
-  for(let i=0;i<maxR;i++)header.push((i+1)+'차');
+  const maxR=Math.max(1,...built.filter(b=>!b.none).map(b=>b.attempts.length));
+  const header=['분원명','학생명','학교','학년','회원코드','담임',...parts.map(p=>p+' 점수')];
+  const hi=[];
+  for(let i=0;i<maxR;i++){header.push((i+1)+'차 점수');hi.push(header.length);}
   const rows=built.map(b=>{
-    const cells=_meta(b.r);
+    const cells=_metaT(b.r);
     if(b.none){while(cells.length<header.length)cells.push('');return {cells,fill:XL_YELLOW};}
     parts.forEach(p=>cells.push(b.cp.got[p]));
-    cells.push(b.cp.score);
-    for(let i=0;i<maxR;i++)cells.push(b.isRe&&b.attempts[i]!=null?b.attempts[i]:'');
+    for(let i=0;i<maxR;i++)cells.push(b.attempts[i]!=null?b.attempts[i]:'');
     return {cells,fill:b.isRe?XL_GREEN:null};
   });
-  const widths=[11,12,15,7,13,...parts.map(()=>10),9,...Array(maxR).fill(7)];
-  return {name:code,header,rows,widths};
+  const widths=[11,12,15,7,13,14,...parts.map(()=>10),...Array(maxR).fill(9)];
+  return {name:code,header,rows,widths,hi};
 }
 /* DT 한 레벨(code) → 큐앱 업로드용 시트. exportDtQappExcel()(반 하나)과
    exportScoresBulk()(일괄)가 둘 다 이 함수 하나만 쓴다.
@@ -2216,31 +2223,34 @@ function atSheetFor(variant,recs,idx){
     const isRe=!!((dRec&&(+(dRec.round||1)>1||(Array.isArray(dRec.prev_scores)&&dRec.prev_scores.length)))||(gRec&&(+(gRec.round||1)>1||(Array.isArray(gRec.prev_scores)&&gRec.prev_scores.length))));
     return {r,d,g,none:!(d||g),dArr,gArr,isRe};
   });
-  const anyRe=built.some(b=>b.isRe);
-  const maxR=anyRe?Math.max(...built.filter(b=>b.isRe).map(b=>Math.max(b.dArr.length,b.gArr.length))):0;
-  const header=['분원명','학생명','학교','학년','회원코드'];
-  if(hasD)header.push('독해');if(hasG)header.push('문법');header.push('총점');
+  /* 2026-12-02 — 운영자: '총점'(H열)을 없애고 맨 끝에 1차 총점·2차 총점·3차 총점…을 나란히. 예전엔 재시험 본 학생만
+     끝에 점수가 있어서 한 번에 통과한 학생의 총점이 한눈에 안 들어왔다 → 모든 학생이 1차 총점부터 채운다.
+     자기 시험 횟수보다 뒤 칸은 빈칸(재시험 안 본 차수를 앞 차수 점수로 채우면 본 것처럼 보인다). 총점 머리글은 진한 색(hi). */
+  const maxR=Math.max(1,...built.filter(b=>!b.none).map(b=>Math.max(b.dArr.length,b.gArr.length)));
+  const header=['분원명','학생명','학교','학년','회원코드','담임'];
+  if(hasD)header.push('독해');if(hasG)header.push('문법');
   if(hasD)dSubs.forEach(s=>header.push('독해-'+s));
   if(hasG)gSubs.forEach(s=>header.push('문법-'+s));
-  for(let i=0;i<maxR;i++)header.push((i+1)+'차 총점');
+  const hi=[];
+  for(let i=0;i<maxR;i++){header.push((i+1)+'차 총점');hi.push(header.length);}
   const rows=built.map(b=>{
-    const cells=_meta(b.r);
+    const cells=_metaT(b.r);
     if(b.none){while(cells.length<header.length)cells.push('');return {cells,fill:XL_YELLOW};}
-    const dsc=b.d?b.d.got:null,gsc=b.g?b.g.got:null,tot=Math.round(((dsc||0)+(gsc||0))*10)/10;
+    const dsc=b.d?b.d.got:null,gsc=b.g?b.g.got:null;
     if(hasD)cells.push(dsc==null?'':dsc);
     if(hasG)cells.push(gsc==null?'':gsc);
-    cells.push(tot);
     if(hasD)dSubs.forEach(s=>cells.push(b.d?(b.d.subG[s]||0):''));
     if(hasG)gSubs.forEach(s=>cells.push(b.g?(b.g.subG[s]||0):''));
+    const nAtt=Math.max(b.dArr.length,b.gArr.length);
     for(let i=0;i<maxR;i++){
-      if(!b.isRe){cells.push('');continue;}
+      if(i>=nAtt){cells.push('');continue;}
       const dv=b.dArr[i]!=null?b.dArr[i]:(b.dArr.length?b.dArr[b.dArr.length-1]:0);
       const gv=b.gArr[i]!=null?b.gArr[i]:(b.gArr.length?b.gArr[b.gArr.length-1]:0);
       cells.push(Math.round((dv+gv)*10)/10);
     }
     return {cells,fill:b.isRe?XL_GREEN:null};
   });
-  return {name:variant,header,rows};
+  return {name:variant,header,rows,widths:[11,12,15,7,13,14],hi};
 }
 /* 2026-10-30 — 운영자: "시트명이 이지랄이면 뭔레벨인지 바로 확인이 어렵잖아" — 일괄
    다운로드 시트 이름이 반 이름표 그대로(시간대·요일·강의실 알파벳)라 레벨이 안 보였다.
@@ -2501,10 +2511,10 @@ async function writeXlsxColored(sheets,filename){
     /* 큐앱 시트처럼 헤더에 줄바꿈(\n)이 들어간 경우 — wrapText 없으면 엑셀에서 줄바꿈이
        한 줄로 뭉개져 보인다. 헤더 높이도 같이 늘려야 가려지지 않는다. */
     if(sh.header.some(h=>String(h).includes('\n')))ws.getRow(1).height=60;
-    for(let ci=1;ci<=sh.header.length;ci++){const c=ws.getRow(1).getCell(ci);c.font={bold:true,size:11};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:XL_HEAD}};c.alignment={horizontal:'center',vertical:'middle',wrapText:true};c.border=border;}
+    for(let ci=1;ci<=sh.header.length;ci++){const c=ws.getRow(1).getCell(ci);const hiC=(sh.hi||[]).indexOf(ci)>=0;c.font=hiC?{bold:true,size:11,color:{argb:'FF3B2A7A'}}:{bold:true,size:11};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:hiC?XL_HI_HEAD:XL_HEAD}};c.alignment={horizontal:'center',vertical:'middle',wrapText:true};c.border=border;}
     sh.rows.forEach(r=>{
       const row=ws.addRow(r.cells);
-      for(let ci=1;ci<=sh.header.length;ci++){const c=row.getCell(ci);c.border=border;c.alignment={horizontal:ci===2||ci===3?'left':'center',vertical:'middle'};
+      for(let ci=1;ci<=sh.header.length;ci++){const c=row.getCell(ci);c.border=border;c.alignment={horizontal:ci===2||ci===3?'left':'center',vertical:'middle'};if((sh.hi||[]).indexOf(ci)>=0)c.font={bold:true};
         /* r.cellFill: 특정 칸만 색칠(예: DT 큐앱의 PASS/STAY/JUMP). 없으면 기존처럼 r.fill(줄 전체)만 본다. */
         const cf=r.cellFill&&r.cellFill[ci];
         if(cf)c.fill={type:'pattern',pattern:'solid',fgColor:{argb:cf}};
@@ -2529,7 +2539,7 @@ async function exportScoresXlsx(){
       const variant=CURVARIANT;if(!variant||!keyOfVariant(variant)){toast('시험지(정답키)를 선택하세요',false);return;}
       const data=await fetchAll('exam_scores','*',q=>q.eq('test_type','AT').eq('key_name',variant).eq('semester',semName(SEM)));
       const idx={};data.forEach(r=>_latest(idx,r.student_code+'|'+r.key_name+'|'+r.section,r));
-      const sh=atSheetFor(variant,studs,idx);sh.name=_sheetName(cls.levelCode+'_'+vLabel(variant,cls.levelCode));sh.widths=[11,12,15,7,13];
+      const sh=atSheetFor(variant,studs,idx);sh.name=_sheetName(cls.levelCode+'_'+vLabel(variant,cls.levelCode));
       await writeXlsxColored([sh],`${EXAM}_${cls.levelCode}_${vLabel(variant,cls.levelCode)}_${semName(SEM)}`);
     }else if(EXAM==='내신모의고사'){
       const code=cls.levelCode;
@@ -2547,10 +2557,59 @@ async function exportScoresXlsx(){
     toast('성적 엑셀 다운로드 완료 ✓');
   }catch(e){console.error(e);toast('엑셀 생성 실패: '+(e.message||e),false);}
 }
+/* 성적 일괄 — 레벨(시험지)마다 시트 한 장, 학생은 분원·담임·이름 순. 미응시 노랑 · 재시험 초록 · 점수 머리글 진한 색은 반별 성적 엑셀과 같다. */
+async function exportScoresBulkSheets(brDl){
+  toast('전체 성적 엑셀 만드는 중… 잠시만요');
+  try{
+    const sheets=[];
+    const sortS=(a,b)=>(a.branchName+'|'+(a.teacher||'')+'|'+a.name).localeCompare(b.branchName+'|'+(b.teacher||'')+'|'+b.name,'ko');
+    if(EXAM==='AT'){
+      const data=await fetchAll('exam_scores','*',q=>q.eq('test_type','AT').eq('semester',semName(SEM)));
+      const idx={};data.forEach(r=>_latest(idx,r.student_code+'|'+r.key_name+'|'+r.section,r));
+      /* 같은 시험지(variant)를 보는 반들을 한 시트로 합친다. 시트 이름은 '레벨_시험지'. */
+      const byV=new Map();
+      classesForExam(brDl).forEach(cls=>{variantsForBase(cls.levelCode).forEach(v=>{
+        if(!keyOfVariant(v))return;
+        if(!byV.has(v))byV.set(v,{base:cls.levelCode,recs:[]});
+        cls.recs.forEach(r=>{if(!byV.get(v).recs.includes(r))byV.get(v).recs.push(r);});
+      });});
+      [...byV.entries()].sort((a,b)=>a[0].localeCompare(b[0],'ko')).forEach(([v,o])=>{
+        const studs=o.recs.slice().sort(sortS);
+        if(!studs.some(r=>idx[r.code+'|'+v+'|독해']||idx[r.code+'|'+v+'|문법']))return;   // 한 명도 채점 안 된 시험지는 뺀다
+        const sh=atSheetFor(v,studs,idx);sh.name=_uniqSheet(sheets,o.base+'_'+vLabel(v,o.base));sheets.push(sh);
+      });
+    }else if(EXAM==='내신모의고사'){
+      const data=await fetchAll('exam_scores','*',q=>q.eq('test_type','내신모의고사').eq('semester',semName(SEM)));
+      const idx={};data.forEach(r=>_latest(idx,r.student_code+'|'+r.key_name+'|'+r.section,r));
+      levelsForExam(brDl).forEach(l=>{
+        const studs=l.recs.slice().sort(sortS);
+        if(!studs.some(r=>idx[r.code+'|'+l.code+'|지필평가']||idx[r.code+'|'+l.code+'|듣기평가']||idx[r.code+'|'+l.code+'|수행평가']))return;
+        const sh=naesinSheetFor(l.code,studs,idx);sh.name=_uniqSheet(sheets,l.code);sheets.push(sh);
+      });
+    }else{
+      const data=await fetchAll('exam_scores','*',q=>q.eq('test_type',EXAM).eq('semester',semName(SEM)));
+      levelsForExam(brDl).forEach(l=>{
+        const key=keyOfLevel(l.code);if(!key)return;
+        const idx={};data.forEach(r=>{if(r.key_id===key.id)_latest(idx,r.student_code+'|'+key.id,r);});
+        const studs=l.recs.slice().sort(sortS);
+        if(!studs.some(r=>idx[r.code+'|'+key.id]))return;
+        const sh=dtSheetFor(l.code,key,studs,idx);sh.name=_uniqSheet(sheets,l.code);sheets.push(sh);
+      });
+    }
+    if(!sheets.length){toast('내보낼 채점 데이터가 없어요 (정답키·채점 여부 확인)',false);return;}
+    const br=brDl?(BRANCHES[brDl]||'분원'):'전체';
+    await writeXlsxColored(sheets,`${EXAM}_학생성적_${semName(SEM)}_${br}`);
+    toast(`성적 엑셀 다운로드 완료 ✓ (${sheets.length}개 시트)`);
+  }catch(e){console.error(e);toast('엑셀 생성 실패: '+(e.message||e),false);}
+}
 /* 현재 시험종류·분원범위 전체 일괄 내보내기 (레벨/시험지별 시트) */
-async function exportScoresBulk(){
+async function exportScoresBulk(mode){
   if(typeof ExcelJS==='undefined'){toast('엑셀 모듈 로딩 중이에요. 잠시 후 다시 눌러주세요',false);return;}
   const dlSel=$('dlBranch');const brDl=(ROLE==='admin')?(dlSel?dlSel.value:'') : BRANCH;   // 분원계정은 자기 분원 고정
+  /* 2026-12-02 — 운영자: 반마다 들어가서 성적 엑셀을 받아야 해서 불편 → 큐앱 일괄 버튼 옆에 '성적 일괄' 버튼.
+     mode==='score' 이면 큐앱 시트가 아니라 반별 [성적 엑셀↓] 과 같은 성적 시트를 레벨(시험지)마다 한 장씩, 반 구분 없이 모아서 낸다
+     (담임·분원 칸이 있어서 한 시트에 여러 반이 섞여도 구분된다). */
+  if(mode==='score')return exportScoresBulkSheets(brDl);
   toast('전체 성적 엑셀 만드는 중… 잠시만요');
   try{
     const sheets=[];
