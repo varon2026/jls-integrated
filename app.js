@@ -4157,6 +4157,25 @@ async function csSubmit(resId){
     at, kind:csKind, staff:(session&&(session.teacherName||session.username))||null, memo });
   if(ok){ toast('상담 기록을 남겼습니다 ✓'); openCounselFor(resId); renderWonmuBody(); }
 }
+/* ---------- 전체화면 창(.lt-overlay) 상단바에 '새로고침' 자동으로 붙이기 (2026-12-02 운영자 요청) ----------
+   신입생 안내·진급 OT·시험채점·레벨테스트처럼 버튼을 눌러 새 창으로 뜨는 화면은 주소창이 없어서 새로고침을 못 눌렀다.
+   브라우저 전체를 새로고침하면 로그인·화면 위치까지 처음으로 돌아가니, 그 창의 iframe 만 다시 읽는다.
+   창을 만드는 곳(openGuide·openOt·openExam·ltOverlay)마다 따로 넣지 않고, 창이 생길 때 한 번에 붙인다 — 새 창을 만들어도 자동으로 붙는다. */
+function ovReload(btn){
+  const ov=btn.closest('.lt-overlay'); const fr=ov&&ov.querySelector('iframe'); if(!fr) return;
+  if(!confirm('이 창을 새로고침할까요?\n저장하지 않은 입력은 사라집니다.')) return;
+  try{ fr.contentWindow.location.reload(); }catch(e){ fr.src=fr.src; }
+}
+function ovAddReload(ov){
+  const bar=ov.querySelector('.lt-ov-bar'); if(!bar || bar.querySelector('.lt-ov-reload')) return;
+  const b=document.createElement('button'); b.className='lt-ov-close lt-ov-reload'; b.type='button'; b.textContent='\u21BB 새로고침';
+  b.title='이 창만 다시 불러옵니다 (방금 올린 파일·고친 내용 반영)'; b.onclick=function(){ ovReload(b); };
+  const open=bar.querySelector('.lt-ov-open');
+  if(open) bar.insertBefore(b, open); else { b.style.marginLeft='auto'; bar.appendChild(b); }
+}
+new MutationObserver(function(){ document.querySelectorAll('.lt-overlay').forEach(ovAddReload); })
+  .observe(document.body,{childList:true});
+
 /* ---------- 시험채점 전체화면 오버레이 (grader.html을 iframe으로 꽉 차게) ---------- */
 function openExam(){
   const _gq='sem='+encodeURIComponent(state.semId||'')+'&role='+encodeURIComponent(session.role||'')+'&branch='+encodeURIComponent(session.branchId||'')+'&user='+encodeURIComponent(session.teacherName||session.username||'')+'&v='+Date.now();
