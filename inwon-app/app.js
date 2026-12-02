@@ -3947,15 +3947,113 @@ function downloadRosterXlsx(branchId){
   const semNm = (db.semesters.find(s=>s.id===semId)||{}).name || '';
   saveXlsx(ws, `${b.name||'분원'}_${tabLabel}명단_${semNm}.xlsx`, tabLabel);
 }
-/* 인원마감표 → 엑셀 (화면에 보이는 표 그대로 내보내기 — 병합 헤더/CHESS·ACE 포함) */
-function downloadClosingXlsx(branchId){
-  const tbl = document.querySelector('#content table.rank-table');
+/* ── 인원마감표 읽기·검산·엑셀 ───────────────────────────────────────────────
+   화면 표(DOM)를 칸 단위로 읽어(rowspan·colspan 반영) 두 곳에서 같이 쓴다.
+     ① 화면 맨 위 '검산' 줄 — 줄(선생님·레벨·학년)을 세로로 더한 값이 맨 밑 합계와 같은지
+     ② 엑셀 — closing-xlsx.js 가 이 읽은 자료로 색·가운데 정렬·% 모양을 입혀 만든다
+   예전엔 엑셀이 화면 표를 SheetJS 로 그대로 옮겨서 색도 없고 '2.6%' 가 0.026 으로 나왔다(2026-12-02 운영자 지적). */
+function closingGrid(tbl){
+  const occ = [], rows = []; let ncols = 0;
+  [...tbl.querySelectorAll('tr')].forEach((tr, r)=>{
+    occ[r] = occ[r] || []; let c = 0; const cells = [];
+    [...tr.children].forEach(td=>{
+      while(occ[r][c]) c++;
+      const rs = td.rowSpan || 1, cs = td.colSpan || 1;
+      for(let i = 0; i < rs; i++){ occ[r+i] = occ[r+i] || []; for(let j = 0; j < cs; j++) occ[r+i][c+j] = true; }
+      cells.push({ c, rs, cs, text:(td.textContent||'').replace(/\s+/g,' ').trim(), el:td });
+      c += cs;
+    });
+    ncols = Math.max(ncols, c); rows.push({ tr, cells });
+  });
+  return { rows, ncols };
+}
+function closingRead(tbl){
+  const g = closingGrid(tbl);
+  const rows = g.rows.map(row=>{
+    const tr = row.tr; let kind = 'plain', label = '';
+    if(tr.parentElement && tr.parentElement.tagName === 'THEAD') kind = 'head';
+    else if(tr.classList.contains('closing-total')) kind = tr.classList.contains('clos-ca') ? 'footCA' : 'footMain';
+    else if(tr.classList.contains('clos-main')) kind = 'main';
+    else if(tr.classList.contains('clos-ca')) kind = 'ca';
+    if(kind === 'ca' || kind === 'footCA'){ const t = tr.querySelector('.clos-catag'); label = t ? t.textContent.trim() : ''; }
+    row.cells.forEach(cl=>{
+      const st = cl.el.getAttribute('style') || '';
+      cl.moved = cl.el.classList.contains('cell-split') || /ffe4a3/i.test(st);   // 화면의 노란 칸
+      cl.title = cl.el.getAttribute('title') || '';
+    });
+    return { kind, label, cells:row.cells };
+  });
+  const colTop = [], colSub = [];
+  rows.filter(r=>r.kind==='head').forEach((hr, hi)=> hr.cells.forEach(cl=>{
+    for(let k = 0; k < cl.cs; k++){ const c = cl.c + k; if(hi === 0 || cl.rs > 1) colTop[c] = cl.text; if(hi >= 1 || cl.rs > 1) colSub[c] = cl.text; }
+  }));
+  const ncols = g.ncols;
+  const labelCols = Math.max(2, colSub.indexOf('월초'));
+  /* 검산 — 줄들을 세로로 더한 값 vs 맨 밑 합계. 퇴원율(%)은 더할 수 없어서 뺀다. */
+  const NUM = new Set(['월초','신규','전입','퇴원','전출','총신규','총전입','총퇴원','총전출','현재']);
+  const valAt = (row, c)=>{ const cl = row.cells.find(x=> x.c <= c && c < x.c + x.cs); const n = parseFloat(String(cl ? cl.text : '').replace(/[^0-9.\-]/g,'')); return isNaN(n) ? 0 : n; };
+  const items = [];
+  const footMain = rows.findIndex(r=>r.kind==='footMain');
+  const applicable = colSub.includes('월초') && footMain >= 0 && rows.some(r=>r.kind==='main');
+  const compare = (part, bodyIdx, footIdx)=>{
+    if(footIdx < 0 || !bodyIdx.length) return;
+    for(let c = labelCols; c < ncols; c++){
+      if(!NUM.has(colSub[c])) continue;
+      const sum = bodyIdx.reduce((a,i)=> a + valAt(rows[i], c), 0), total = valAt(rows[footIdx], c);
+      if(sum !== total) items.push({ part, month:colTop[c]||'', item:colSub[c], sum, total, r:footIdx, c, el:(rows[footIdx].cells.find(x=>x.c===c)||{}).el });
+    }
+  };
+  if(applicable){
+    const idxOf = (kind, label)=> rows.map((r,i)=> (r.kind===kind && (label==null || r.label===label)) ? i : -1).filter(i=>i>=0);
+    compare('합계', idxOf('main'), footMain);
+    ['CHESS','ACE'].forEach(lb=> compare(lb, idxOf('ca', lb), idxOf('footCA', lb)[0] ?? -1));
+  }
+  return { rows, ncols, colTop, colSub, labelCols, hasCA: rows.some(r=>r.kind==='ca'), check:{ applicable, items } };
+}
+/* 화면 맨 위 검산 줄 — 어긋나면 어느 칸이 얼마나 다른지 보여주고 맨 밑 합계 칸을 붉게 칠한다 */
+function closingCheckBanner(){
+  const tbl = document.querySelector('#content table.closing-table'); if(!tbl) return;
+  const old = document.getElementById('closingCheckBox'); if(old) old.remove();
+  let d; try{ d = closingRead(tbl); }catch(e){ console.warn('인원마감표 검산 실패', e); return; }
+  if(!d.check.applicable) return;
+  const it = d.check.items, box = document.createElement('div'); box.id = 'closingCheckBox';
+  if(!it.length){
+    box.style.cssText = 'margin:0 0 12px;padding:9px 14px;border-radius:10px;background:#eaf6ef;color:#1e7b4f;font-size:12.5px;font-weight:700';
+    box.textContent = '✔ 검산: 줄을 세로로 더한 값이 맨 밑 합계와 모두 일치합니다';
+  } else {
+    box.style.cssText = 'margin:0 0 12px;padding:11px 14px;border-radius:10px;background:#fff1f0;border:1px solid #f3b8b3;color:#b42318;font-size:12.5px;line-height:1.7';
+    box.innerHTML = '<b>⚠ 검산: 줄을 세로로 더한 값이 맨 밑 합계와 다른 칸이 ' + it.length + '개 있습니다</b> (맨 밑 합계 칸을 붉게 칠했습니다)<br>'
+      + it.slice(0, 12).map(x=> esc(x.part) + ' · ' + esc(x.month) + ' ' + esc(x.item) + ' : 줄 합 <b>' + x.sum + '</b> ↔ 맨 밑 <b>' + x.total + '</b> (차이 ' + (x.total - x.sum) + ')').join('<br>')
+      + (it.length > 12 ? '<br>… 외 ' + (it.length - 12) + '개' : '');
+    it.forEach(x=>{ if(x.el){ x.el.style.background = '#ffd6d6'; x.el.style.color = '#b42318'; x.el.style.fontWeight = '800'; } });
+  }
+  const wrap = tbl.closest('.closing-wrap') || tbl; wrap.parentNode.insertBefore(box, wrap);
+}
+/* 인원마감표 → 엑셀 (색·가운데 정렬·% 모양 + 줄 합계 검산) — 만드는 쪽은 closing-xlsx.js */
+async function downloadClosingXlsx(branchId){
+  const tbl = document.querySelector('#content table.closing-table, #content table.rank-table');
   if(!tbl){ toast('표를 찾지 못했습니다','err'); return; }
-  const ws = XLSX.utils.table_to_sheet(tbl);
-  const b = getBranch(branchId)||{};
-  const semNm = (db.semesters.find(s=>s.id===state.semId)||{}).name || '';
-  const tabLabel = {teacher:'강사별', level:'레벨별', grade:'학년별', daily:'일별'}[state.closingTab||'teacher'] || '';
-  saveXlsx(ws, `${b.name||'분원'}_인원마감표_${tabLabel}_${semNm}.xlsx`, '인원마감표');
+  if(typeof ExcelJS === 'undefined' || typeof closingBuildWorkbook !== 'function'){ toast('엑셀 도구를 불러오지 못했습니다. 새로고침(Ctrl+Shift+R) 후 다시 눌러 주세요','err'); return; }
+  try{
+    const d = closingRead(tbl);
+    const b = getBranch(branchId)||{};
+    const semNm = (db.semesters.find(s=>s.id===state.semId)||{}).name || '';
+    const tabLabel = {teacher:'강사별', level:'레벨별', grade:'학년별', daily:'일별'}[state.closingTab||'teacher'] || '';
+    d.title = `${b.name||'분원'} 인원마감표 · ${tabLabel} · ${semNm}`;
+    d.notes = d.check.applicable ? [
+      '월초+신규 = 그 달 시작 인원 + 그 달 신규 · 한 달 퇴원율 = 그 달 퇴원 ÷ (월초 + 그 달 신규 + 그 달 전입)',
+      '학기퇴원율 = 학기 총퇴원 ÷ (학기초 + 총신규 + 총전입) — 이번 학기에 전체의 몇 %가 빠졌는지 · 월평균퇴원율 = 월별 퇴원율의 평균 — 한 달에 평균 몇 % 빠지는지',
+      '전출은 퇴원에서 빼고 분모에는 넣습니다 · 노란 칸 = 그 달에 담임이 바뀌었거나 반이동으로 월초가 달라진 칸(칸에 마우스를 올린 설명은 엑셀 메모로 들어 있습니다)'
+    ] : [];
+    const wb = closingBuildWorkbook(ExcelJS, d);
+    const buf = await wb.xlsx.writeBuffer();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([buf], { type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+    a.download = `${b.name||'분원'}_인원마감표_${tabLabel}_${semNm}.xlsx`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href), 2000);
+    toast(d.check.applicable && d.check.items.length ? ('엑셀을 받았습니다 — 검산에서 어긋난 칸 '+d.check.items.length+'개가 있어요(검산 시트 확인)') : '엑셀을 다운로드했습니다', d.check.applicable && d.check.items.length ? 'err' : 'ok');
+  }catch(e){ console.error(e); toast('엑셀을 만들지 못했습니다','err'); }
 }
 
 /* ============================================================================
@@ -4235,6 +4333,7 @@ function renderClosing(branchId){
     </div>`;
   el('content').innerHTML = html;
   el('content').style.maxWidth = 'none';   // 인원마감표는 화면 폭 전체 사용 (현재 열까지 스크롤 없이)
+  closingCheckBanner();
 }
 
 /* ── 반 이동을 그룹의 '월초'에 반영 (강사별·레벨별 공용) ──────────────────────

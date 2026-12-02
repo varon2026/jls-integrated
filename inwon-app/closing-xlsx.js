@@ -1,0 +1,136 @@
+/* ============================================================================
+   인원마감표 엑셀 만들기 (ExcelJS)
+   ----------------------------------------------------------------------------
+   예전엔 화면 표를 SheetJS 의 table_to_sheet 로 그대로 옮겼다. 그러면 색·정렬이 하나도 없고,
+   '2.6%' 같은 글자가 0.026 이라는 소수로 바뀌어 받는 사람이 읽기 힘들었다(2026-12-02 운영자 지적).
+   그래서 이렇게 바꿨다.
+     · 모든 칸 가운데 정렬, 머리글·합계 줄에 색(파스텔)
+     · 퇴원율은 숫자로 넣고 '0.0%' 모양을 붙인다 → 엑셀에서 2.6% 로 보이고 계산에도 쓸 수 있다
+     · 맨 밑 합계가 선생님(줄) 합을 세로로 더한 값과 다르면 그 칸을 붉게 칠하고 '검산' 시트에 적는다
+   화면 표(DOM)를 읽는 일은 inwon-app/app.js 의 closingRead 가 하고, 여기는 읽은 자료(d)로
+   엑셀만 만든다 — 브라우저 없이 node 에서도 돌려 볼 수 있게 ExcelJS 를 인자로 받는다.
+   ============================================================================ */
+function closingBuildWorkbook(ExcelJS, d){
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('인원마감표', { views:[{ showGridLines:false }] });
+  const C = { ink:'FF2A2440', head:'FFE9E1FA', headB:'FFF1EBFC', headTerm:'FFDCEBFA', cur:'FFEFEAFB', curBody:'FFF8F6FD',
+              main:'FFF3EEFD', chess:'FFEAF3FC', ace:'FFE8F5EE',
+              footMain:'FFD9CCF5', footChess:'FFC9DFF5', footAce:'FFC6E8D6', warn:'FFFFD6D6', move:'FFFFE4A3', line:'FFD6CCEF' };
+  const thin = { style:'thin', color:{ argb:C.line } };
+  const border = { top:thin, left:thin, bottom:thin, right:thin };
+  const R0 = d.check && d.check.applicable ? 4 : 3;         // 표가 시작하는 엑셀 줄 (위에 제목·검산 줄)
+  const ncols = d.ncols;
+
+  /* 제목 줄 */
+  ws.mergeCells(1, 1, 1, Math.max(ncols, 8));
+  const t = ws.getCell(1, 1); t.value = d.title;
+  t.font = { bold:true, size:15, color:{ argb:'FF4B3A8F' } }; t.alignment = { horizontal:'left', vertical:'middle' };
+  ws.getRow(1).height = 28;
+  if(d.check && d.check.applicable){
+    const n = d.check.items.length;
+    ws.mergeCells(2, 1, 2, Math.max(ncols, 8));
+    const k = ws.getCell(2, 1);
+    k.value = n ? ('⚠ 검산: 줄을 세로로 더한 값이 맨 밑 합계와 다른 칸이 ' + n + '개 있습니다 — 붉게 칠했고 \'검산\' 시트에 적었습니다')
+                : '✔ 검산: 줄을 세로로 더한 값이 맨 밑 합계와 모두 일치합니다';
+    k.font = { bold:true, size:11, color:{ argb: n ? 'FFB42318' : 'FF1E7B4F' } };
+    k.alignment = { horizontal:'left', vertical:'middle' };
+    ws.getRow(2).height = 22;
+  }
+
+  /* 머리글의 월 칸 색을 번갈아 */
+  const monthIdx = new Map(); let mi = 0;
+  (d.colTop || []).forEach(tx=>{ if(tx && /월$/.test(tx) && !monthIdx.has(tx)) monthIdx.set(tx, mi++); });
+  const headFill = (c)=>{
+    const top = (d.colTop||[])[c] || '', sub = (d.colSub||[])[c] || '';
+    if(sub === '현재') return C.cur;
+    if(/^학기 ?계/.test(top)) return C.headTerm;
+    if(monthIdx.has(top)) return (monthIdx.get(top) % 2) ? C.headB : C.head;
+    return C.head;
+  };
+  const warnKey = new Set((d.check && d.check.items || []).map(x=>x.r+','+x.c));
+
+  d.rows.forEach((row, r)=>{
+    const er = R0 + r;
+    ws.getRow(er).height = row.kind === 'head' ? 22 : 20;
+    row.cells.forEach(cl=>{
+      const top = er, left = cl.c + 1, bottom = er + cl.rs - 1, right = cl.c + cl.cs;
+      if(cl.rs > 1 || cl.cs > 1) ws.mergeCells(top, left, bottom, right);
+      const cell = ws.getCell(top, left);
+      /* 값 — 퍼센트는 숫자 + 0.0% 모양, 정수는 숫자, 나머지는 글자 */
+      const tx = String(cl.text || '').replace(/\s*\*$/, '').trim();
+      let isDash = false;
+      if(/^-?\d+(\.\d+)?%$/.test(tx)){ cell.value = parseFloat(tx) / 100; cell.numFmt = '0.0%'; }
+      else if(/^-?\d+$/.test(tx) && row.kind !== 'head' && cl.c >= (d.labelCols || 2)){ cell.value = parseInt(tx, 10); cell.numFmt = '0'; }
+      else if(tx === '-'){ cell.value = '-'; isDash = true; }
+      else cell.value = tx;
+      if(cl.title) cell.note = cl.title;                       // 담임 변경·반이동 설명 (화면의 말풍선)
+
+      /* 색·글자 */
+      let fill = null, bold = false, color = C.ink, size = 10;
+      const sub = (d.colSub || [])[cl.c] || '';
+      if(row.kind === 'head'){ fill = headFill(cl.c); bold = true; color = sub === '현재' ? 'FF7A5BE0' : 'FF4B3A8F'; }
+      else if(row.kind === 'main'){ if(d.hasCA){ fill = C.main; bold = true; } else if(cl.c < (d.labelCols||2)) bold = true; }
+      else if(row.kind === 'ca'){ fill = row.label === 'CHESS' ? C.chess : C.ace; }
+      else if(row.kind === 'footMain'){ fill = C.footMain; bold = true; }
+      else if(row.kind === 'footCA'){ fill = row.label === 'CHESS' ? C.footChess : C.footAce; bold = true; }
+      if(row.kind !== 'head' && sub === '현재'){ if(!fill) fill = C.curBody; bold = true; color = 'FF7A5BE0'; }
+      if(row.kind !== 'head' && cl.moved) fill = C.move;                      // 반이동·담임 변경으로 바뀐 칸(화면의 노란 칸)
+      if(warnKey.has((r)+','+cl.c)){ fill = C.warn; bold = true; color = 'FFB42318'; }   // 검산에서 어긋난 칸
+      if(isDash) color = 'FFA09AB8';
+      cell.font = { name:'Malgun Gothic', size, bold, color:{ argb:color } };
+      cell.alignment = { horizontal:'center', vertical:'middle', wrapText: row.kind === 'head' };
+      if(fill) cell.fill = { type:'pattern', pattern:'solid', fgColor:{ argb:fill } };
+      /* 병합 영역의 나머지 칸도 같은 테두리·색을 입힌다 */
+      for(let rr = top; rr <= bottom; rr++) for(let cc = left; cc <= right; cc++){
+        const x = ws.getCell(rr, cc); x.border = border;
+        if(!(rr === top && cc === left)){ if(fill) x.fill = { type:'pattern', pattern:'solid', fgColor:{ argb:fill } }; }
+      }
+    });
+  });
+
+  /* 열 너비 */
+  for(let c = 0; c < ncols; c++){
+    const sub = (d.colSub || [])[c] || '';
+    ws.getColumn(c + 1).width = c === 0 ? 5 : (c === 1 ? 17 : (sub === '구분' ? 9 : (/율$/.test(sub) ? 11 : 8)));
+  }
+  /* 첫 칸들(번호·이름·구분)과 머리글 줄 고정 */
+  const headCount = d.rows.filter(x=>x.kind==='head').length;
+  ws.views = [{ state:'frozen', xSplit: d.labelCols || 2, ySplit: R0 - 1 + headCount, showGridLines:false }];
+  ws.pageSetup = { orientation:'landscape', fitToPage:true, fitToWidth:1, fitToHeight:0, paperSize:9 };
+
+  /* 표 아래 풀이 */
+  let nr = R0 + d.rows.length + 1;
+  (d.notes || []).forEach(line=>{
+    ws.mergeCells(nr, 1, nr, Math.max(ncols, 8));
+    const x = ws.getCell(nr, 1); x.value = line; x.font = { size:9, color:{ argb:'FF6B6385' } };
+    x.alignment = { horizontal:'left', vertical:'middle', wrapText:true }; nr++;
+  });
+
+  /* 검산 시트 */
+  if(d.check && d.check.applicable){
+    const s = wb.addWorksheet('검산', { views:[{ showGridLines:false }] });
+    s.getColumn(1).width = 12; s.getColumn(2).width = 10; s.getColumn(3).width = 12; s.getColumn(4).width = 16; s.getColumn(5).width = 16; s.getColumn(6).width = 10;
+    s.mergeCells(1, 1, 1, 6);
+    const h = s.getCell(1, 1); h.value = '검산 — 줄을 세로로 더한 값 vs 맨 밑 합계'; h.font = { bold:true, size:14, color:{ argb:'FF4B3A8F' } };
+    s.mergeCells(2, 1, 2, 6);
+    const e = s.getCell(2, 1);
+    e.value = '월초·신규·전입·퇴원·전출·현재 칸을 위에서 아래로 더해(강사별은 선생님 줄, 레벨별·학년별은 그 줄) 맨 밑 합계와 비교합니다. 퇴원율은 더할 수 없어서 뺍니다.';
+    e.font = { size:10, color:{ argb:'FF6B6385' } }; e.alignment = { wrapText:true, vertical:'middle' }; s.getRow(2).height = 32;
+    const heads = ['구분','월','항목','줄을 세로로 더한 값','맨 밑 합계','차이'];
+    heads.forEach((tx,i)=>{ const x = s.getCell(4, i + 1); x.value = tx; x.font = { bold:true, color:{ argb:'FF4B3A8F' } };
+      x.fill = { type:'pattern', pattern:'solid', fgColor:{ argb:C.head } }; x.alignment = { horizontal:'center', vertical:'middle', wrapText:true }; x.border = border; });
+    s.getRow(4).height = 30;
+    const items = d.check.items;
+    if(!items.length){
+      s.mergeCells(5, 1, 5, 6);
+      const x = s.getCell(5, 1); x.value = '✔ 모두 일치합니다 (어긋난 칸 없음)'; x.font = { bold:true, color:{ argb:'FF1E7B4F' } };
+      x.alignment = { horizontal:'center', vertical:'middle' }; x.border = border; s.getRow(5).height = 24;
+    } else items.forEach((it, i)=>{
+      [it.part, it.month || '', it.item, it.sum, it.total, it.total - it.sum].forEach((v, k)=>{
+        const x = s.getCell(5 + i, k + 1); x.value = v; x.alignment = { horizontal:'center', vertical:'middle' }; x.border = border;
+        x.font = { color:{ argb: k === 5 ? 'FFB42318' : C.ink }, bold: k === 5 };
+      });
+    });
+  }
+  return wb;
+}
