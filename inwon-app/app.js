@@ -1013,7 +1013,7 @@ function monthlyClosing(recs, months, activeMonths, splits, moves, recsAt){
   const startCountAt = (rs, m)=> rs.filter(r=>presentAtMonthStart(r,m)).length;
   const startOfSem = startsOf(months[0]).filter(r=>presentAtMonthStart(r, months[0])).length;
   const splitByMonth = new Map();
-  (splits||[]).forEach(sp=> splitByMonth.set(sp.month, sp));
+  (splits||[]).forEach(sp=>{ if(!splitByMonth.has(sp.month)) splitByMonth.set(sp.month, []); splitByMonth.get(sp.month).push(sp); });
   const mvOut = (moves&&moves.out)||null, mvIn = (moves&&moves.in)||null;
   let carry = 0, prevMoveIn = 0, prevMoveOut = 0;
   /* 넘겨받은 인원 — 신규도 전입도 아닌데 월초가 늘어난 몫.
@@ -1040,16 +1040,34 @@ function monthlyClosing(recs, months, activeMonths, splits, moves, recsAt){
        더해 주지 않으면 옮겨 온 학생이 월초에서 사라진다. */
     if(idx>0 && recsAt && rosterKey(RS)!==rosterKey(startsOf(months[idx-1]))) monthStart = Math.max(0, startCountAt(RS, m) + moveAcc);
 let newThis, tiThis=0, wdThis, trThis;
-    if(sp){
-      // 변경월: 날짜로 쪼갬
-      const split = splitMonthForGroup(R, m, sp.cutDay);
-      const part = sp.side==='before' ? split.before : split.after;
-      /* 여기서도 반이동 보정(moveAcc)을 더한다. 반 명단만 보고 다시 세는 자리라
-         안 더하면 다른 반으로 옮겨 간 학생이 이 달 월초에 되살아난다. */
+    if(sp && sp.length){
+      /* 변경월: 담임이 바뀐 '그 반'만 날짜로 쪼갠다. 나머지 반은 평소처럼 센다.
+         예전엔 이 선생님의 모든 학생에게 변경일을 들이댔다. 그래서 자기 반이 따로 있는 선생님이
+         10/14 에 남의 반을 넘겨받으면, 자기 반에 10/2·10/7 에 들어온 신규생이 '변경일 전'이라며
+         신규 칸에서 통째로 사라졌다(2026 가을 서수원 Mark·Lily — 신규 1명씩 빠졌는데 합계는 맞았다.
+         그 학생은 어느 선생님 줄에도 안 잡힌 것이다). 전입도 같이 사라지던 것을 함께 바로잡는다.
+         한 반이 같은 달에 받고(after) 넘기는(before) 경우를 위해 반마다 [시작일, 끝일) 구간으로 센다. */
       monthStart = Math.max(0, startCountAt(RS, m) + moveAcc);
-      newThis = part.newCnt;
-      wdThis = part.wd;
-      trThis = part.tr;
+      const byCls = new Map();
+      sp.forEach(x=>{ const o = byCls.get(x.className) || { lo:1, hi:32, loW:0, hiW:32 };
+        if(x.side==='after'){ o.lo = x.cutDay; o.loW = x.cutDay; } else { o.hi = x.cutDay; o.hiW = x.cutDay; }
+        byCls.set(x.className, o); });
+      const rest = R.filter(r=> !byCls.has(r.className));
+      newThis = rest.filter(r=> enrollMonth(r)===m && !r.transferIn).length;
+      tiThis  = rest.filter(r=> enrollMonth(r)===m && r.transferIn).length;
+      wdThis  = rest.filter(r=> withdrawMonth(r)===m && !r.transfer).length;
+      trThis  = rest.filter(r=> withdrawMonth(r)===m && r.transfer).length;
+      byCls.forEach((o, cn)=>{
+        const cr = R.filter(r=> r.className===cn);
+        const dEnr = r=> dayOfDate(r.enrollDate), dWd = r=> dayOfDate(r.withdrawDate);
+        // 신규·전입: 받은 날(포함) ~ 넘긴 날(미포함). 퇴원: 받은 날 다음날 ~ 넘긴 날(포함).
+        const inEnr = r=> enrollMonth(r)===m && dEnr(r)>=o.lo && dEnr(r)<o.hi;
+        const inWd  = r=> withdrawMonth(r)===m && dWd(r)>o.loW && dWd(r)<=o.hiW;
+        newThis += cr.filter(r=> inEnr(r) && !r.transferIn).length;
+        tiThis  += cr.filter(r=> inEnr(r) &&  r.transferIn).length;
+        wdThis  += cr.filter(r=> inWd(r)  && !r.transfer).length;
+        trThis  += cr.filter(r=> inWd(r)  &&  r.transfer).length;
+      });
 } else {
       newThis = R.filter(r=> enrollMonth(r)===m && !r.transferIn).length;
       tiThis  = R.filter(r=> enrollMonth(r)===m && r.transferIn).length;
