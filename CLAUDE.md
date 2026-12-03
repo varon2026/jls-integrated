@@ -786,6 +786,13 @@ python3 -I tools/at_report_make.py 성적.xlsx --title "2026 겨울학기 AT시�
 - 올리는 법: Supabase → Storage → `textbook-pdf` → Upload. 폴더가 없거나 못 읽으면 버튼만 안 뜨고 본사 화면 맨 위에 안내가 뜹니다. 폴더 목록은 5분마다만 새로 읽습니다.
 - 아직 실제 Supabase 로는 못 해 봄(가짜 목록으로 이름 맞추기만 확인). 한글·`&` 가 든 파일이름을 Storage 가 받아주는지는 올려 봐야 압니다.
 
+### 교재관리 지내수·포트폴리오 매입단가 (2026-12-03)
+
+교재관리 입고는 **`bk_books.purchase_price`(매입단가)를 자동으로 가져오고, 거래처 `프린피아`(부가세 대상)면 10%를 더해** `bk_sales_history`(type=입고)에 `unit_price`·`tax_amount`·`total` 로 적습니다(`books-app/index.html` 의 `addSales`). 그래서 **단가가 바뀌면 `bk_books` 의 매입단가만 고치면 이후 입고는 자동**입니다(코드는 안 고침). 정가(`price`)는 학생 청구액이라 따로입니다.
+- **이름 규칙**: 지내수 책은 `지내수 … (A) (B) 책책`(합본, 입고에 쓰는 것) = `ㅎ.지내수 …(A) 책책` + `ㅎ.지내수 …(B) 책책` 의 **단가 합**입니다(예: B-1 2,676+2,536=5,212). 단가표의 `Total English Map…`·`Reading Map…` 은 `지내수 T Map…`·`R Map…` 에 해당합니다. 포트폴리오는 `포트폴리오 DSD1` 꼴 그대로.
+- **2026-12-03 지내수 단가표 반영**: T Map 4개·R Map Basic/Inter 의 매입단가를 바꾸고, 겨울(11/1~) 입고 기록(수원분원 7건)의 단가·합계를 다시 계산했습니다(백업 `backup_bk_books_jinaesoo_20261203`·`backup_bk_sales_jinaesoo_20261203`, 단가표 `tmp_jinaesoo_price_20261203` — 며칠 뒤 지워도 됨). **`T Map Starter Inter A1-A3` 입고에 정가 12,000원이 단가로 잘못 들어가 있던 것**(198,000원)을 2,732원(45,078원)으로 바로잡았습니다. 단가표에 없는 교재(Starter Basic·Starter Inter B·포트폴리오 LSB2/LSC2/LSD1 등)와 배송비는 안 건드렸습니다.
+- 다음 단가표가 오면 같은 방식(임시 단가표 → 조회 → 백업 → 수정 → 검증)으로 하세요.
+
 ### 기본안 / 옵션안 버튼 (교재리스트, 2026-12-01)
 
 레벨 제목 옆 `[기존안 | 옵션안]` 버튼 — 본사 기본 교재 목록(기존안) 말고 **운영자가 정해 준 다른 구성(옵션안)** 으로 한 번에 바꿉니다(`textbook-data.js` 의 `TB_OPTION`, `textbook.js` 의 `tbPlanSeg`·`tbPlan`). 지금은 **HB·PA2 의 1-3개월·4-6개월**(`HB|3` `HB|4` `PA2|3` `PA2|4`)이 있습니다. 새 옵션안은 `TB_OPTION` 에 레벨열쇠(`HB|3`·`HB|4` 꼴)로 추가하면 그 레벨에 버튼이 자동으로 생깁니다.
