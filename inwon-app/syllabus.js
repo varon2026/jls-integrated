@@ -245,7 +245,7 @@ function sylViewCss(){
   const s=document.createElement('style'); s.id='sylCss2';
   s.textContent=`
   .syv{--pri:#6f5fd0;--pri2:#efebff;--mut:#8b88a0;--line:#e8e5f1;--t0:#b5693f;--b0:#ffe8d9;--t1:#6b56b8;--b1:#e9e3fb;--t2:#3b78b0;--b2:#dcebfa;--t3:#7d7a92;--b3:#eceaf3;--hol:#c4566f;--holb:#fde6ec;color:#2b2840}
-  .syv{max-width:1320px;margin:0 auto}
+  .syv{max-width:1320px;margin:0}
   .syv h1{font-size:28px;font-weight:800;letter-spacing:-1px;margin:0}.syv .sv-sub0{font-size:12.5px;color:var(--mut);margin:4px 0 0}
   .syv .sv-hd{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:12px}
   .syv .sv-seg{display:inline-flex;background:#fff;border:1px solid var(--line);border-radius:999px;padding:3px}
