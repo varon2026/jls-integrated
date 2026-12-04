@@ -173,7 +173,8 @@ async function renderSyllabusInner(){
   SYL.ci=-1; SYL.sel=''; SYL.tab='cal';
   if(sylIsMgr()) SYL.tk=''; else SYL.tk=teacherKey(session.teacherName||'');
   sylPaint();
-  if(sylIsMgr()) sylIntroPopup(SYL.host?"wonmuGo('textbook')":"go('textbook')");
+  /* 안내 팝업은 이 분원에서 교재 배부를 한 담임이 한 명도 없을 때만 — 이미 설정을 시작했으면 매번 띄우지 않는다(운영자 요청 2026-12-04) */
+  if(sylIsMgr() && !SYL.M.teachers.some(t=>sylTeacherState(t).del>0)) sylIntroPopup(SYL.host?"wonmuGo('textbook')":"go('textbook')");
 }
 
 function sylHead(){
