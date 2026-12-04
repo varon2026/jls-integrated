@@ -1843,10 +1843,10 @@ function enterApp(){
     // 로그인 계정이 갈 수 없는 경로면 홈으로 강제
     const root = location.hash.replace(/^#\//,'').split('/')[0];
     const allowedRoots = {
-      admin:['admin','roster','closing','passrate-hub','accounts','award','textbook'],
-      teacher:['myclasses','segments','myaccount','branch','passrate','retest','award','textbook'],
+      admin:['admin','roster','closing','passrate-hub','accounts','award','textbook','syllabus'],
+      teacher:['myclasses','segments','myaccount','branch','passrate','retest','award','textbook','syllabus'],
       assistant:['start','retest','retest-up'],
-      branch:['branch','roster','closing','data','students','start','passrate','segments-edit','teachers','retest','retest-up','award','textbook']
+      branch:['branch','roster','closing','data','students','start','passrate','segments-edit','teachers','retest','retest-up','award','textbook','syllabus']
     }[session.role]||[];
    if(!allowedRoots.includes(root)) location.hash = home;
     else render();
@@ -1943,7 +1943,8 @@ function buildShell(){
       <div class="sb-item" data-nav="closing">${I.closing}<span>인원마감표</span></div>
       <div class="sb-item" data-nav="students">${I.stu}<span>학생관리</span></div>
       <div class="sb-sect">교재</div>
-      <div class="sb-item" data-nav="textbook">${I.data}<span>교재리스트</span></div>`;
+      <div class="sb-item" data-nav="textbook">${I.data}<span>교재리스트</span></div>
+      ${sylVisible()?`<div class="sb-item" data-nav="syllabus">${I.roster}<span>실라버스</span></div>`:''}`;
 } else if(isTeacher){
     nav.innerHTML = `
       <div class="sb-sect">선생님</div>
@@ -1951,6 +1952,7 @@ function buildShell(){
       ${aceMoveSeasonOn(state.semId)?`<div class="sb-item" data-nav="acemove">${I.roster}<span>ACE 진급생</span></div>`:''}
       <div class="sb-item" data-nav="segments">${I.seg}<span>세그먼트</span></div>
       <div class="sb-item" data-nav="textbook">${I.data}<span>내 교재</span></div>
+      ${sylVisible()?`<div class="sb-item" data-nav="syllabus">${I.roster}<span>실라버스</span></div>`:''}
       ${canRetest()?`<div class="sb-item" data-nav="retest">${I.roster}<span>미통과 관리</span></div>`:''}
       <div class="sb-item" onclick="openMyGrading()">${I.closing}<span>시험채점</span></div>
       <div class="sb-item" data-nav="award">${I.teach}<span>시상관리</span></div>
@@ -1979,6 +1981,7 @@ function buildShell(){
       if(P.retestUp) nv+=`<div class="sb-item" data-nav="retest-up">${I.data}<span>성적 올리기</span></div>`;
     }
     nv+=`<div class="sb-sect">교재</div><div class="sb-item" data-nav="textbook">${I.data}<span>교재리스트</span></div>`;
+    if(sylVisible()) nv+=`<div class="sb-item" data-nav="syllabus">${I.roster}<span>실라버스</span></div>`;
     if(P.segments) nv+=`<div class="sb-sect">상담</div><div class="sb-item" data-nav="segments-edit">${I.seg}<span>세그먼트 공지</span></div>`;
     if(P.data){
       nv+=`<div class="sb-sect">설정</div><div class="sb-item" data-nav="data">${I.data}<span>데이터관리</span></div>`;
@@ -2032,6 +2035,7 @@ if(session.role==='teacher'){
       || (root==='acemove')
       || (root==='award')
       || (root==='textbook')
+      || (root==='syllabus')
       || (root==='branch' && (parts[1]==='teacher' || parts[1]==='class'));
     if(!allowed){ go('myclasses'); return; }
   }
@@ -2080,6 +2084,11 @@ else if(root==='segments-edit'){ setActiveNav('segments-edit'); renderSegmentEdi
   else if(root==='retest'){ setActiveNav('retest'); renderRetest(); }
   else if(root==='retest-up'){ setActiveNav('retest-up'); renderRetestUpload(); }
   else if(root==='textbook'){ setActiveNav('textbook'); renderTextbook(); }
+  else if(root==='syllabus'){
+    /* 메뉴가 안 보이는 계정이 주소로 들어오면 홈으로 — 2단계가 끝나기 전까지는 엄윤경 계정만(syllabus.js) */
+    if(!sylVisible()){ go(session.role==='teacher'?'myclasses':'branch'); return; }
+    setActiveNav('syllabus'); renderSyllabus();
+  }
   else if(root==='myaccount'){ setActiveNav('myaccount'); renderMyAccount(); }
   else if(root==='myclasses'){ setActiveNav('myclasses'); renderTeacherHome(); }
   else if(root==='award'){ setActiveNav('award');

@@ -196,6 +196,32 @@ function tbCount(t){
   t.levels.forEach(L=>L.items.forEach(i=>{ if(i.none) return; all++; if(tbChk(t.key,L.lk,i.n).received) got++; }));
   return {all:all, got:got};
 }
+/* 담임 한 명의 '학원 배부' 현황 — 이 숫자가 다 차야 실라버스(syllabus.js)가 그 담임에게 열린다 */
+function tbDeliverState(t){
+  let all=0, del=0;
+  t.levels.forEach(L=>L.items.forEach(i=>{ if(i.none) return; all++; if(tbChk(t.key,L.lk,i.n).delivered) del++; }));
+  return {all:all, del:del};
+}
+/* '교재 배부' — 이 담임의 교재 전부를 한 번에 배부 처리. 한 권씩 저장하면 느리고 중간에 끊기면 반쪽이 되므로 한 번에 올린다 */
+async function tbDeliverAll(){
+  const t=tbCur(); if(!t || !tbIsMgr()) return;
+  if(TB.missing){ toast('교재리스트 표가 아직 없습니다 — sql/textbook_list.sql 을 먼저 실행해 주세요','err'); return; }
+  const rows=[], olds=[];
+  t.levels.forEach(L=>L.items.forEach(it=>{
+    if(it.none) return;
+    const k=tbChk(t.key,L.lk,it.n); if(k.delivered) return;
+    olds.push([t.key+'|'+L.lk+'|'+it.n, k]);
+    rows.push({branch_id:tbBranchId(), semester_id:state.semId, teacher_key:t.key, level_key:L.lk, book_name:it.n,
+      delivered:true, received:k.received, mismatch:k.mismatch,
+      updated_by:(session&&session.username)||null, updated_at:new Date().toISOString()});
+  }));
+  if(!rows.length){ toast('이미 전부 배부되어 있어요','ok'); return; }
+  rows.forEach(r=>TB.checks.set(r.teacher_key+'|'+r.level_key+'|'+r.book_name, {delivered:true, received:r.received, mismatch:r.mismatch}));
+  const { error } = await sb.from('tb_checks').upsert(rows, {onConflict:'branch_id,semester_id,teacher_key,level_key,book_name'});
+  if(error){ console.error(error); olds.forEach(([k,v])=>TB.checks.set(k,v)); toast('저장하지 못했습니다. 다시 눌러 주세요','err'); }
+  else toast(t.name+' 선생님 교재 '+rows.length+'권을 배부 처리했어요 — 이제 실라버스가 열립니다','ok');
+  tbPaint();
+}
 
 /* ── 화면 ──────────────────────────────────────────────────────── */
 /* ── 교재 PDF (학생용) ────────────────────────────────────────────────────────
@@ -384,7 +410,7 @@ function tbPaint(){
   const side=document.getElementById('tbSide');
   if(side) side.innerHTML = M.teachers.map((t,i)=>{
     const c=tbCount(t);
-    return `<div class="tb-t${t.key===TB.sel?' on':''}" onclick="TB.sel='${esc(t.key).replace(/'/g,'')}';tbPaint()"><span>${esc(t.name)}</span><i>${c.got}/${c.all}</i></div>`;
+    return `<div class="tb-t${t.key===TB.sel?' on':''}" onclick="TB.sel='${esc(t.key).replace(/'/g,'')}';tbPaint()"><span>${esc(t.name)}${tbIsMgr()&&tbDeliverState(t).all&&tbDeliverState(t).del>=tbDeliverState(t).all?' <small style="color:#1f7a53" title="교재 배부 완료">✓</small>':''}</span><i>${c.got}/${c.all}</i></div>`;
   }).join('');
   const t=M.teachers.find(x=>x.key===TB.sel);
   const body=document.getElementById('tbBody'); if(!body) return;
@@ -396,7 +422,8 @@ function tbPaint(){
   const wrapStart = isT ? '<div class="tb-main">' : '', wrapEnd = isT ? '</div>' : '';
   let h = wrapStart + `<div class="tb-hd"><div><b>${esc(t.name)}</b> <span style="color:var(--ink-3);font-size:12.5px">${isT?'':'선생님 · '}반 ${t.levels.reduce((s,L)=>s+L.classes.length,0)}개 · 교재 ${c.all}권</span>
       ${isT?'<div style="font-size:12.5px;color:var(--ink-3);margin-top:4px">학원에서 준 교재가 실제로 받은 것과 맞으면 체크해 주세요.</div>':''}</div>
-      <div style="text-align:right"><span style="font-size:12.5px;color:var(--ink-3)">수령 확인 ${c.got} / ${c.all}</span><div class="tb-bar"><div style="width:${pct}%"></div></div></div></div>`;
+      <div style="text-align:right"><span style="font-size:12.5px;color:var(--ink-3)">수령 확인 ${c.got} / ${c.all}</span><div class="tb-bar"><div style="width:${pct}%"></div></div>
+      ${mgr?`<div style="margin-top:10px">${(()=>{ const ds=tbDeliverState(t); return ds.all && ds.del>=ds.all ? '<span class="tb-chg" style="font-size:12px;padding:3px 10px">교재 배부 완료 · 실라버스 열림</span>' : `<button class="btn primary sm" onclick="tbDeliverAll()" title="이 담임의 교재 전부를 배부 처리하고, 실라버스를 엽니다">교재 배부 (${ds.del}/${ds.all})</button>`; })()}</div>`:''}</div></div>`;
   t.levels.forEach((L,li)=>{
     h += `<div class="tb-lv"><div><b>${esc(L.label)}</b>${L.hasOpt?tbPlanSeg(L,li,mgr):''}<small>${L.grade?esc(L.grade)+' · ':''}반 ${L.classes.length}개 · 학생 ${L.students}명${L.changed?'<span class="tb-chg">분원 수정</span>':''}</small></div>
       <div>${mgr?`<span class="tb-mini" onclick="tbBulk(${li},'d')">전부 배부</span><span class="tb-mini" onclick="tbEdit(${li})">교재 목록 수정</span>`:`<span class="tb-mini" onclick="tbBulk(${li},'r')">이 레벨 전부 받았어요</span>`}</div></div>
