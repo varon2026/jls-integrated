@@ -1060,10 +1060,15 @@ function aceMovePager(pg, pgN, total){
 function renderAceMoveDash(c){
   const semId=state.semId;
   const brs=branchList();
+  /* 담임이 고른 '진급여부'를 처음 한 번 불러온 뒤 다시 그린다(그전엔 … 표시) */
+  const cohort=aceMoveCohortSemId(semId);
+  if(aceMoveSeasonOn(semId) && ACE_MOVE_OUTCOMES_SEM!==cohort) loadAceMoveOutcomes(cohort).then(()=>{ if(state.dashView==='acemove') render(); });
   const perBranch = brs.map(b=>({b, mv:aceMoveStats(b.id, semId)}));
-  const total = perBranch.reduce((s,x)=>s+x.mv.total,0);
-  const early = perBranch.reduce((s,x)=>s+x.mv.early,0);
-  const rate = total? Math.round(early/total*1000)/10 : 0;
+  const loaded = perBranch.length && perBranch[0].mv.loaded;
+  const sum = k=>perBranch.reduce((s,x)=>s+x.mv[k],0);
+  const total = sum('total'), promoted = sum('promoted'), withdrawn = sum('withdrawn'), waiting = sum('waiting'), held = sum('held');
+  const rate = total? Math.round(promoted/total*1000)/10 : 0;
+  const pv = v=> loaded ? v : '…';
 
   let h=`<div class="page-h"><div><h2><span class="h-ic">${icon('clip',24)}</span><span class="em">ACE 진급 현황</span></h2><p>${esc(semName(semId))} · 전체 분원 기준</p></div></div>`;
 
@@ -1074,16 +1079,16 @@ function renderAceMoveDash(c){
 
   h+=`<div class="kpis" style="grid-template-columns:repeat(3,1fr)">
     <div class="kpi"><div class="l"><span class="kdot" style="background:var(--brand)"></span>전체 진급 대상자</div><div class="v num">${fmt(total)}<span class="unit">명</span></div></div>
-    <div class="kpi"><div class="l"><span class="kdot" style="background:var(--warn)"></span>얼리버드</div><div class="v num">${fmt(early)}<span class="unit">명</span></div></div>
-    <div class="kpi"><div class="l"><span class="kdot" style="background:var(--pos)"></span>전체 진급률</div><div class="v num">${rate}<span class="unit">%</span></div></div>
+    <div class="kpi"><div class="l"><span class="kdot" style="background:var(--warn)"></span>진급 확정</div><div class="v num">${loaded?fmt(promoted):'…'}<span class="unit">명</span></div></div>
+    <div class="kpi"><div class="l"><span class="kdot" style="background:var(--pos)"></span>전체 진급률</div><div class="v num">${loaded?rate:'…'}<span class="unit">%</span></div></div>
   </div>`;
 
   h+=`<div class="twrap"><div class="tw-h"><div class="t">분원별 진급 현황</div></div>
-    <table class="grid"><thead><tr><th style="width:140px">분원</th><th>대상자</th><th>얼리버드</th><th>진급률</th></tr></thead><tbody>`;
+    <table class="grid"><thead><tr><th style="width:140px">분원</th><th>대상자</th><th>진급</th><th>진급 안함</th><th>선택 전</th><th>퇴원</th><th>진급률</th></tr></thead><tbody>`;
   perBranch.forEach(x=>{
-    h+=`<tr><td>${esc(x.b.name)}</td><td style="text-align:center">${x.mv.total}</td><td style="text-align:center">${x.mv.early}</td><td style="text-align:center">${x.mv.rate}%</td></tr>`;
+    h+=`<tr><td>${esc(x.b.name)}</td><td style="text-align:center">${x.mv.total}</td><td style="text-align:center">${pv(x.mv.promoted)}</td><td style="text-align:center">${pv(x.mv.held)}</td><td style="text-align:center">${pv(x.mv.waiting)}</td><td style="text-align:center">${x.mv.withdrawn}</td><td style="text-align:center">${loaded?x.mv.rate+'%':'…'}</td></tr>`;
   });
-  h+=`<tr style="font-weight:800;background:#faf8fe"><td>합계</td><td style="text-align:center">${total}</td><td style="text-align:center">${early}</td><td style="text-align:center">${rate}%</td></tr>`;
+  h+=`<tr style="font-weight:800;background:#faf8fe"><td>합계</td><td style="text-align:center">${total}</td><td style="text-align:center">${pv(promoted)}</td><td style="text-align:center">${pv(held)}</td><td style="text-align:center">${pv(waiting)}</td><td style="text-align:center">${withdrawn}</td><td style="text-align:center">${loaded?rate+'%':'…'}</td></tr>`;
   h+=`</tbody></table></div>`;
 
   if(session.role==='admin' && brs.length>1){
@@ -1109,11 +1114,11 @@ function renderAceMoveDash(c){
     h+=`<tr><td>${esc(b.name)}</td><td>${esc(st?st.name:'')}</td><td>${esc(r.teacher)}</td>
       <td><span class="${isChess(r.className)?'ca-chess':'ca-ace'}" style="padding:3px 9px;border-radius:6px;font-size:11.5px;font-weight:700">${esc(r.classLabel||r.className)}</span></td>
       <td>${esc(r.grade||(st?st.grade:''))}</td>
-      <td>${item.early?'<span style="background:#fdf0d9;color:#b8790a;padding:3px 9px;border-radius:6px;font-size:11.5px;font-weight:700">얼리버드</span>':'<span style="background:#f1eef8;color:#8b859c;padding:3px 9px;border-radius:6px;font-size:11.5px;font-weight:700">대상</span>'}</td>
+      <td>${(()=>{ const stt=aceMoveStatusOf(item); const m={promote:['#e6f6ec','#1a8f4b','진급'],hold:['#fdf0d9','#b8790a','진급 안함'],withdraw:['#fdecec','#c0392b','퇴원'],undecided:['#f1eef8','#8b859c',loaded?'선택 전':'…']}[stt]; return `<span style="background:${m[0]};color:${m[1]};padding:3px 9px;border-radius:6px;font-size:11.5px;font-weight:700">${m[2]}</span>`; })()}</td>
     </tr>`;
   });
   h+=`</tbody></table>${aceMovePager(pg, pgN, flatList.length)}</div>
-  <div style="font-size:12px;color:#9a93b0;margin-top:8px">점수(E6·단어·해석)와 자동 레벨 칸은 진급테스트 시험지 형식이 정해지면 추가됩니다. 최종 레벨은 분원이 정하고, 본사는 조회만 합니다.</div>`;
+  <div style="font-size:12px;color:#9a93b0;margin-top:8px">진급은 각 분원 담임이 '진급여부 선택'에서 확정한 학생만 셉니다. 진급률 = 진급 ÷ 대상자 전체(퇴원 포함). 본사는 조회만 합니다.</div>`;
 
   c.innerHTML=h;
 }
@@ -2616,44 +2621,109 @@ function isGradeE5(grade){ return /5/.test(String(grade||'')); }
    전/후학기를 비교하는 아래 로직으로는 이 학생들이 안 잡힌다(운정1 이관 실적 누락).
    그래서 이 전출-전입 짝만 따로 찾아서 운정1 이관 실적에 얹어준다. (inwon-app/app.js와 동일하게 유지) */
 const ACE_LINKED_TRANSFER = {br_unjeong1:'br_unjeong2'};
-/* 이관 대상자 — 초5이면서 체스 트랙(지금 체스거나, 이번 학기 들어 이미 체스→에이스로 넘어간 얼리버드). */
+function semSeasonOf(semId){ const m=String(semId||'').match(/sem_\d+_(\w+)/); return m?m[1]:''; }
+function semYearOf(semId){ const m=String(semId||'').match(/sem_(\d+)_/); return m?+m[1]:0; }
+/* 코호트 고정 — 겨울학기에 봐도 같은 해 가을학기 기준으로 유지 */
+function aceMoveCohortSemId(semId){
+  return semSeasonOf(semId)==='winter' ? `sem_${semYearOf(semId)}_fall` : semId;
+}
+/* 이관 대상자 목록 — {rec, fallRec, withdrawn, early, ...} 배열.
+   rec = 표시용 기준 레코드(재원 중이면 지금 학기 것, 퇴원했으면 가을학기 것).
+   fallRec = 그 학생의 가을학기(코호트) 레코드 — '가을학기 레벨' 칸에 씀.
+   withdrawn=true면 코호트 이후 퇴원. early=true면 이미 체스→에이스로 넘어감. */
 function aceMoveCandidates(branchId, semId){
-  /* 기록 학년이 비어 있으면 학생 정보의 학년으로 판단(inwon-app/app.js 와 같게) — 비었던 학생이 통째로 빠졌다 */
-  const recs = recordsOf(branchId, semId).filter(r=>r.status==='active' && isGradeE5(r.grade || (getStudent(r.studentId)||{}).grade));
-  const prevId = prevSemId(semId);
+  const cohortSemId = aceMoveCohortSemId(semId);
+  const prevId = prevSemId(cohortSemId);   // 가을의 직전 학기(여름) — 얼리버드 판정용
   const prevMap = new Map();
   if(prevId){
     db.semesterRecords.filter(r=>r.branchId===branchId && r.semesterId===prevId && (r.kind||'regular')!=='exam')
       .forEach(r=>prevMap.set(r.studentId, r));
   }
-  const list = recs.filter(r=>{
+  // 코호트 기준 명단 — 가을학기 레코드는 재원/퇴원 가리지 않고 전부 본다(recordsOf, activeRecordsOf 아님)
+  const cohortRecs = recordsOf(branchId, cohortSemId).filter(r=>{
+    /* 학기 기록의 학년이 비어 있는 학생(전체명단에 학년 칸이 비었던 경우)이 이 명단에서 통째로 빠졌다 — 지준서(서수원 2026 가을).
+       기록 학년이 비면 학생 정보의 학년으로 판단한다. */
+    if(!isGradeE5(r.grade || (getStudent(r.studentId)||{}).grade)) return false;
     if(isChess(r.className)) return true;
-    const prev=prevMap.get(r.studentId);
+    /* B레벨은 직전 학기 이력과 무관하게 조기 이관생으로 본다 — 초5 ACE
+       진급시험 화면(ace-e5-grading.html)과 같은 기준. 직전 학기 체스
+       이력으로만 판정하면, 직전 학기 기록이 아예 없는 신입생(전학·신규
+       등록 등)이 이번 학기에 바로 B레벨로 들어와도 명단에서 빠진다 —
+       그 화면 쪽은 이미 이 문제를 겪고 고쳐 둔 규칙이라 그대로 맞춘다.
+       (A1/A2처럼 원래부터 에이스인 레벨은 여기 안 들어와야 해서 B만 본다.) */
+    if(levelAlphaOf(r.className)==='B') return true;
+    const prev = prevMap.get(r.studentId);
     return !!(prev && isChess(prev.className));
-  }).map(r=>{
-    const prev=prevMap.get(r.studentId);
-    const early = !isChess(r.className) && !!(prev && isChess(prev.className));
-    return {rec:r, early, prevClassName: prev?prev.className:null};
+  });
+
+  // 퇴원 판정은 "이번 학기 명단에 없음"만으로 단정하지 않는다 — 분원이 겨울학기
+  // 명단을 아직 안 올렸을 뿐인 재원생까지 퇴원으로 잘못 떨어지기 때문. 가을·겨울
+  // 두 학기(이 화면이 보는 범위) 안에서 status='withdraw'로 명시된 기록이 있을
+  // 때만 진짜 퇴원으로 본다.
+  const relevantSemIds = [cohortSemId, nextSemId(cohortSemId)].filter(Boolean);
+  const list = cohortRecs.map(fallRec=>{
+    const curRec = (semId===cohortSemId) ? fallRec
+      : db.semesterRecords.find(r=>r.studentId===fallRec.studentId && r.semesterId===semId && (r.kind||'regular')!=='exam');
+    const withdrawRec = db.semesterRecords.find(r=>r.studentId===fallRec.studentId && r.branchId===branchId
+      && (r.kind||'regular')!=='exam' && r.status==='withdraw' && relevantSemIds.includes(r.semesterId));
+    const withdrawn = !!withdrawRec;
+    const dispRec = (curRec && curRec.status==='active') ? curRec : fallRec;
+    /* moved = 지금 에이스 반에 있다(겨울에 정식으로 진급한 학생 + 가을에 미리 간 학생 둘 다).
+       early = 코호트인 가을학기 때 이미 에이스 반이었다 = 진짜 얼리버드(2026 여름→가을 조기 이관, B레벨 조기 이관).
+       예전엔 둘을 한 값(early)으로 써서, 겨울에 정식 진급한 학생까지 전부 '얼리버드'로 보였다(서수원 겨울 62명). */
+    const moved = !withdrawn && !isChess(dispRec.className);
+    const early = !withdrawn && !isChess(fallRec.className);
+    return {rec:dispRec, fallRec, curRec:(withdrawRec||curRec), withdrawn, moved, early,
+      prevClassName: prevMap.get(fallRec.studentId)?.className||null,
+      prevClassLabel: prevMap.get(fallRec.studentId)?.classLabel||null};
   });
 
   const linkedTo = ACE_LINKED_TRANSFER[branchId];
   if(linkedTo && prevId){
     db.semesterRecords.filter(r=>r.branchId===branchId && r.semesterId===prevId && (r.kind||'regular')!=='exam'
-      && r.status==='withdraw' && r.transfer && r.transferTo===linkedTo && isGradeE5(r.grade) && isChess(r.className)
+      && r.status==='withdraw' && r.transfer && r.transferTo===linkedTo && isGradeE5(r.grade || (getStudent(r.studentId)||{}).grade) && isChess(r.className)
     ).forEach(prev=>{
       const cur = db.semesterRecords.find(r=>r.studentId===prev.studentId && r.semesterId===semId
         && r.branchId===linkedTo && r.status!=='withdraw' && (r.kind||'regular')!=='exam');
       if(cur && !isChess(cur.className)){
-        list.push({rec:cur, early:true, prevClassName:prev.className, movedBranch:true});
+        list.push({rec:cur, fallRec:prev, withdrawn:false, moved:true, early:true,
+          prevClassName:prev.className, prevClassLabel:prev.classLabel, movedBranch:true});
       }
     });
   }
   return list;
 }
+let ACE_MOVE_OUTCOMES={}, ACE_MOVE_OUTCOMES_SEM=null, ACE_MOVE_OUTCOMES_OK=true;
+async function loadAceMoveOutcomes(cohortSemId){
+  if(ACE_MOVE_OUTCOMES_SEM===cohortSemId) return;
+  try{
+    const {data,error}=await sb.from('ace_move_outcomes').select('*').eq('cohort_semester_id',cohortSemId);
+    if(error) throw error;
+    ACE_MOVE_OUTCOMES={}; (data||[]).forEach(r=>{ ACE_MOVE_OUTCOMES[r.student_id]=r; });
+    ACE_MOVE_OUTCOMES_OK=true;
+  }catch(e){ ACE_MOVE_OUTCOMES={}; ACE_MOVE_OUTCOMES_OK=false; }
+  ACE_MOVE_OUTCOMES_SEM=cohortSemId;
+}
+/* 진급 여부 — 담임이 '진급여부 선택'에서 직접 고른 것만 '진급'/'진급 안함'. 행이 없으면 '선택 전'(inwon-app/app.js 와 같은 규칙) */
+function aceMoveStatusOf(x){
+  if(x.withdrawn) return 'withdraw';
+  const o = ACE_MOVE_OUTCOMES[x.rec.studentId];
+  if(!o) return 'undecided';
+  return o.decision==='promote' ? 'promote' : 'hold';
+}
+/* 진급 숫자 — 분원 학사관리 대시보드와 같은 기준(inwon-app/app.js aceMoveStatsOf).
+   예전엔 '지금 에이스 반에 있는 학생'을 전부 얼리버드로 세서 겨울학기에 진급률이 100% 로 떴다(2026-12-04 본사 화면).
+   · 진급 = 담임이 '진급'으로 확정한 학생. 진급률 = 진급 ÷ 대상자 전체(퇴원 포함).
+   · 담임이 고른 값은 loadAceMoveOutcomes 로 불러온 뒤에만 맞다 — 안 불러왔으면 loaded=false. */
 function aceMoveStats(branchId, semId){
   const list=aceMoveCandidates(branchId, semId);
-  const early=list.filter(x=>x.early).length, total=list.length;
-  return {total, early, rate: total? Math.round(early/total*1000)/10 : 0};
+  const cohort=aceMoveCohortSemId(semId);
+  const loaded = ACE_MOVE_OUTCOMES_SEM===cohort && ACE_MOVE_OUTCOMES_OK;
+  const cnt={promote:0,hold:0,undecided:0,withdraw:0};
+  list.forEach(x=>{ cnt[aceMoveStatusOf(x)]++; });
+  const total=list.length;
+  return {total, loaded, promoted:cnt.promote, held:cnt.hold, waiting:cnt.undecided, withdrawn:cnt.withdraw,
+    rate: total? Math.round(cnt.promote/total*1000)/10 : 0};
 }
 
 /* ── 전출입 매칭 현황 (학기를 넘나드는 이동도 회원코드로 짝지어 한 화면에 · 어드민 전용) ── */
