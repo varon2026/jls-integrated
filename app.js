@@ -3389,8 +3389,8 @@ function renderWonmuHub(b){
     <div class="hc-foot"><span class="l">${esc(semName(state.semId))} 교사용 교재 배부</span><span class="r"><span class="b">엑셀로 내보내기</span></span></div></div>`;
   }
 
-  // 실라버스 카드 — 교재 배부가 끝난 담임이 양식을 받아 채워 올리고, 관리자는 학사일정·배부 현황을 본다. 지금은 엄윤경 계정만(학사관리 쪽 SYL_PUBLIC 과 같이 열 것).
-  if(G==='hak' && hasMenu('inwon') && (session.role==='branch' || session.role==='admin') && session.username==='엄윤경'){
+  // 실라버스 카드 — 교재 배부가 끝난 담임이 양식을 받아 채워 올리고, 관리자는 학사일정·배부 현황을 본다. 전 분원 관리자·본사에게 열려 있다(2026-12-04).
+  if(G==='hak' && hasMenu('inwon') && (session.role==='branch' || session.role==='admin')){
   h+=`<div class="hub-card" onclick="wonmuGo('syllabus')">
     <div class="hc-head"><div class="hc-ic hd">${IC_ROSTER}</div><div class="hc-t"><h3>실라버스</h3><p>양식 엑셀을 다운받아 작성한 뒤 업로드 · 학사일정 · 담임별 캘린더</p></div><div class="hc-go">들어가기 ›</div></div>
     <div class="hc-foot"><span class="l">교재리스트에서 교재 배부를 먼저 끝내 주세요</span><span class="r"><span class="b">담임별 실라버스</span></span></div></div>`;

@@ -17,10 +17,9 @@
      따로 표를 만들지 않는다 — 교재리스트의 '학원 배부' 체크를 그대로 읽는다.
      담임별로 따로 판정한다(한 담임이 배부 끝났다고 다른 담임까지 열리지 않음).
 
-   ⚠️ 실제 데이터로 확인하기 전까지 메뉴를 엄윤경 계정에만 보여준다(SYL_PUBLIC=false).
-      전 계정에 열 때는 SYL_PUBLIC 만 true 로 바꾼다.
+   전 계정에 열려 있다(2026-12-04 운영자 결정, SYL_PUBLIC=true). 되돌릴 때는 SYL_PUBLIC=false + app.js 허브 카드에 엄윤경 조건.
    ============================================================================ */
-const SYL_PUBLIC = false;
+const SYL_PUBLIC = true;
 function sylVisible(){
   if(!session) return false;
   if(!SYL_PUBLIC) return session.username==='엄윤경';
