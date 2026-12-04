@@ -245,6 +245,76 @@ function sylExamsOf(c, day, cols){
   }
   return ex;
 }
+/* ── 문인시 이름 통일: "N차 문인시(Chap 1~2)" · 에이스 Pre-Intermediate 는 Unit ──────────────────
+   선생님이 엑셀에 적은 말이 제각각이다('문인시 ①' · '1차 문인시 (Unit 1~2)' · 'CH 4&5 문인시').
+   그래서 몇 차인지는 시험 보는 날짜 순서로, 범위(챕터)는 본사 인증시험 현황표(syllabus-cert.js)에서 가져온다.
+   목업 v25(syl/build2.py)의 규칙을 그대로 옮긴 것 */
+function sylCertSections(c, cols){
+  const hd=cols.map(x=>(x.h1||'')+' '+(x.h2||''));
+  const names=c.books.filter(b=>b[0]==='문법' && (!/Workbook|WB|워크북/.test(b[1]) || /Starter Grammar Workbook/.test(b[1]))).map(b=>b[1]);
+  let out=[];
+  names.forEach(n=>{
+    if(/Starter Grammar Workbook B-1/.test(n)){ out.push('Starter B-1'); return; }
+    const mm=n.trim().match(/GRAMMAR MAP Basic ([AB])\s*$/);
+    if(mm){ out.push('Basic(합본) '+mm[1]); return; }
+    const m=n.match(/(Pre[ -]?Intermediate|Basic|Intermediate|Advanced) ([AB]-\d)/); if(!m) return;
+    const fam=m[1].replace('Pre Intermediate','Pre-Intermediate');
+    if(fam==='Basic' && hd.some(h=>/합권|합본/.test(h))) return;
+    out.push(fam+' '+m[2]);
+  });
+  hd.forEach(h=>{ const m=h.match(/Basic ([AB])\b.*(합권|합본)/); if(m) out.push('Basic(합본) '+m[1]); });
+  for(let i=0;i<hd.length;i++){ if(/WB|Workbook|워크북/.test(hd[i])) continue; const m=hd[i].match(/G[ -]?map Basic (A|B-\d)\b/i); if(m){ out=[m[1]==='A'?'Basic(합본) A':'Basic '+m[1]]; break; } }
+  return out.filter((x,i)=>SYL_CERT[x] && out.indexOf(x)===i);
+}
+function sylSectionOf(book){
+  const b=String(book).toUpperCase(), P=[[/JOY PLUS (\d)/,'JOY PLUS '],[/JOY EARLY START (\d)/,'JOY EARLY START '],[/JOY START (\d)/,'JOY START '],[/JOY (\d)/,'JOY ']];
+  for(let i=0;i<P.length;i++){ const m=b.match(P[i][0]); if(m) return P[i][1]+m[1]; }
+  return null;
+}
+function sylChessNums(e){
+  const t=e.tx, m=t.match(/^\s*문인시\s*\d\s*-\s*Chapter\s*([\d,\s]+)/);
+  let ns=(m?m[1]:t.replace(/문인시|Chapter|Ch\.?/gi,'')).match(/\d+/g)||[];
+  if(!m && ns.length===1 && ns[0].length===2) ns=ns[0].split('');
+  return ns.map(Number);
+}
+function sylCertAce(c, cols, tests){
+  const secs=sylCertSections(c,cols), groups=[];
+  secs.forEach(sec=>SYL_CERT[sec].forEach(g=>{ if(g.cert) groups.push({sec:sec,g:g}); }));
+  const exact=groups.length>0 && tests.length===groups.length, set=(e,x)=>{ e.cert=x; };
+  if(exact) tests.forEach((e,i)=>set(e,groups[i]));
+  /* 선생님이 적은 챕터 제목이 인증표 묶음 이름과 딱 하나만 맞으면 그 묶음을 우선 — 표 순서와 반대로 보는 반도 있다 */
+  tests.forEach(e=>{ const cand=groups.filter(x=>x.g.nm.split('·').some(tk=>{ tk=tk.trim(); return tk && e.tx.indexOf(tk)>=0; })); if(cand.length===1) set(e,cand[0]); });
+  tests.forEach(e=>{ if(!e.cert) return; const ch=e.cert.g.ch, k=e.cert.sec.indexOf('Pre-Intermediate')===0?'Unit':'Chap';
+    e.certRange=k+' '+(ch.length===1?ch[0]:ch[0]+'~'+ch[ch.length-1]); e.certTxt=e.cert.sec+' · '+e.cert.g.nm; });
+}
+function sylCertChess(c, tests){
+  if(typeof SYL_CERTC==='undefined') return;
+  const gb=c.books.filter(b=>b[0]==='문법').map(b=>b[1]);
+  if(gb.length){
+    const sec=sylSectionOf(gb[0]);
+    if(sec && SYL_CERTC[sec]){
+      const reds=SYL_CERTC[sec].filter(x=>x.must), T=tests.map(sylChessNums), asg=tests.map(()=>[]);
+      if(/^JOY EARLY START/.test(sec)) T.forEach((ts,i)=>{ asg[i]=reds.filter(x=>ts.indexOf(x.ch)>=0); });   // 의무 단원 3개 중 선생님이 2개를 골라 시험 본다
+      else reds.forEach(x=>{ const dist=T.map(ts=>ts.length?Math.min.apply(null,ts.map(t=>Math.abs(x.ch-t))):99); asg[dist.indexOf(Math.min.apply(null,dist))].push(x); });
+      tests.forEach((e,i)=>{ if(asg[i].length){ e.certRange='Chap '+asg[i].map(x=>x.ch).join(', '); e.certTxt=asg[i].map(x=>'Ch.'+x.ch+' '+x.nm).join(' · '); } });
+    } else if(SYL_CERTC[gb[0].trim()]){
+      const nm={}; SYL_CERTC[gb[0].trim()].forEach(x=>{ nm[x.ch]=x.nm; });
+      tests.forEach(e=>{ const ns=sylChessNums(e).filter(n=>nm[n]); if(ns.length){ e.certRange='Chap '+ns.join(', '); e.certTxt=ns.map(n=>'Ch.'+n+' '+nm[n]).join(' · '); } });
+    }
+  }
+  tests.forEach(e=>{ if(!e.certRange){ const ns=sylChessNums(e); if(ns.length) e.certRange='Chap '+ns.join(', '); } });
+}
+/* 한 반의 올린 실라버스 → 날짜별 시험 목록(문인시에 '몇 차(범위)' 이름을 붙임). 올릴 때마다 plan.days 가 새로 만들어지므로 그걸로 캐시를 구분 */
+function sylExamsAll(c, plan){
+  if(plan._exFor===plan.days && plan._exC===c.cn) return plan._ex;
+  const cols=plan.cols||[], days=(plan.days||[]).slice().sort((a,b)=>a.d<b.d?-1:1), map={}, tests=[];
+  days.forEach(d=>{ map[d.d]=sylExamsOf(c,d,cols); map[d.d].forEach(e=>{ if(e.t==='문인시' && !e.rev) tests.push(e); }); });
+  if(c.track==='ace') sylCertAce(c,cols,tests); else sylCertChess(c,tests);
+  tests.forEach((e,i)=>{ e.label=(i+1)+'차 문인시'+(e.certRange?'('+e.certRange+')':''); });
+  plan._exFor=plan.days; plan._exC=c.cn; plan._ex=map;
+  return map;
+}
+
 /* 지금 보고 있는 담임·반들 → [{t,c,plan}] (올린 실라버스가 있는 반만) */
 function sylScope(){
   const out=[], teachers=SYL.M.teachers.filter(t=>!SYL.tk||t.key===SYL.tk);
@@ -256,7 +326,7 @@ function sylScope(){
   return out;
 }
 function sylExamList(scope){
-  const out=[]; scope.forEach(x=>{ if(!x.plan) return; (x.plan.days||[]).forEach(d=>sylExamsOf(x.c,d,x.plan.cols||[]).forEach(e=>{ if(SYL.types[e.t] && !e.rev) out.push({d:d.d,e:e,c:x.c,t:x.t}); })); });
+  const out=[]; scope.forEach(x=>{ if(!x.plan) return; { const mp=sylExamsAll(x.c,x.plan); Object.keys(mp).forEach(dd=>mp[dd].forEach(e=>{ if(SYL.types[e.t] && !e.rev) out.push({d:dd,e:e,c:x.c,t:x.t}); })); } });
   return out;
 }
 function sylMonthKey(){ const r=SYL.range, m=r.months[SYL.mi]; return m.y+'-'+String(m.m).padStart(2,'0'); }
@@ -419,7 +489,7 @@ function sylPaneCal(){
   let h=`<div class="sv-stats"><div><b>${inM.length}</b><span>이번 달 시험</span></div><div><b>${days}</b><span>시험 있는 날</span></div><div class="c1"><b>${cnt('문인시')}</b><span>문인시</span></div><div class="c2"><b>${cnt('CHAT')}</b><span>CHAT</span></div><div class="c0"><b>${cnt('단어')}</b><span>단어</span></div></div>`;
   h+=sylGrid(iso=>{
     const ex=byDay[iso]||[], g={}; ex.forEach(x=>g[x.e.t]=(g[x.e.t]||0)+1);
-    const dots=SYL_TYPES.filter(k=>g[k]).map(k=>`<span class="sv-dl ${SYL_TC[k]}"><i class="${SYL_TC[k]}"></i>${k} ${g[k]}</span>`).join('');
+    const dots=SYL_TYPES.filter(k=>g[k]).map(k=>`<span class="sv-dl ${SYL_TC[k]}"><i class="${SYL_TC[k]}"></i>${k} ${g[k]}건</span>`).join('');
     return {html:sylHolPills(iso,null)+(dots?`<div class="sv-dots">${dots}</div>`:'')};
   }, sylPanel(byDay));
   h+=`<div class="sv-note">${scope.length&&noPlan?`※ 실라버스를 아직 올리지 않은 반 ${noPlan}개는 시험이 안 나옵니다. 담임이 양식을 올리면 같은 화면에 들어가요.`:(scope.length?'':'※ 이번 학기 반이 없습니다.')}</div>`;
@@ -452,8 +522,8 @@ function sylPanel(byDay){
   if(!ex.length) h+='<div class="sv-empty">이 날 시험이 없습니다.</div>';
   SYL_TYPES.forEach(k=>{
     const g=ex.filter(x=>x.e.t===k); if(!g.length) return;
-    h+=`<div class="sv-sec ${SYL_TC[k]}">${k} ${g.length}</div>`;
-    g.forEach(x=>{ h+=`<div class="sv-e"><span class="sv-tt ${SYL_TC[k]}">${k}</span><b>${esc(x.e.label||(k==='문인시'?'문인시':x.e.tx))}</b>${k==='문인시'&&x.e.tx&&x.e.tx!=='문인시'?`<div class="sv-cl">${esc(x.e.tx)}</div>`:''}<div class="sv-cl">${esc(x.c.label)} ${esc(sylDowL(x.c))} · ${esc(x.t.name)}</div>${x.e.sub?`<div class="sv-cl">${esc(x.e.sub)}</div>`:(x.e.bk&&k!=='CHAT'?`<div class="sv-cl">${esc(x.e.bk)}</div>`:'')}</div>`; });
+    h+=`<div class="sv-sec ${SYL_TC[k]}">${k} · ${g.length}건</div>`;
+    g.forEach(x=>{ h+=`<div class="sv-e"><span class="sv-tt ${SYL_TC[k]}">${k}</span><b>${esc(x.e.label||(k==='문인시'?'문인시':x.e.tx))}</b>${x.e.certTxt?`<div class="sv-cl">${esc(x.e.certTxt)}</div>`:''}<div class="sv-cl">${esc(x.c.label)} ${esc(sylDowL(x.c))} · ${esc(x.t.name)}</div>${x.e.sub?`<div class="sv-cl">${esc(x.e.sub)}</div>`:(x.e.bk&&k!=='CHAT'?`<div class="sv-cl">${esc(x.e.bk)}</div>`:'')}</div>`; });
   });
   return h;
 }
@@ -473,7 +543,7 @@ function sylPaneSyl(){
   const order=[]; cols.forEach(x=>{ const a=String(x.h1||''); if(order.indexOf(a)<0) order.push(a); });
   const kOf=a=>'k'+(Math.max(0,order.indexOf(String(a)))%5);
   const itemsOf=d=>{ const o=[]; if(d) d.v.forEach((v,j)=>{ const s=sylStrip(v); if(s){ const hd=cols[j]||{}, a=sylAreaOf(hd.h1); o.push({h:hd.h1||'',a:a==='기타'?(hd.h1||'기타'):a,t:s}); } }); return o; };
-  const exOf=d=>d?sylExamsOf(c,d,cols).filter(e=>!e.rev):[];
+  const exMap=sylExamsAll(c,plan), exOf=d=>d?(exMap[d.d]||[]).filter(e=>!e.rev):[];
   h+=sylGrid(iso=>{
     const d=byD[iso], its=itemsOf(d), ex=exOf(d), g2={}; ex.forEach(e=>g2[e.t]=(g2[e.t]||0)+1);
     const badge=SYL_TYPES.filter(k=>g2[k]&&k!=='단어').map(k=>`<i class="${SYL_TC[k]}">${k}</i>`).join('');
