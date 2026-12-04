@@ -281,7 +281,16 @@ function renderTextbookHub(b){
   inwonHookSso();
 }
 /* 실라버스 — 교재리스트와 같은 방식. #/syllabus 로 바로 들어간다. */
+/* 실라버스는 이 자리에 바로 그린다(레벨테스트처럼) — 예전 iframe 방식은 학사관리 앱 전체를 받느라 한 박자 늦게 떴다.
+   inwon-app/syllabus-root.js 가 안 불러와졌을 때만 옛 방식으로 돌아간다. */
 function renderSyllabusHub(b){
+  if(typeof renderSyllabusNative==='function' && typeof renderSyllabus==='function'){
+    b.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><div class="lt-back" style="margin-bottom:0" onclick="wonmuGo(\'hub\')">\u2039 학사관리로</div><a href="javascript:void(0)" onclick="renderSyllabusNative(document.getElementById(\'sylHost\'))" style="font-size:12.5px;font-weight:700;color:var(--wink2);text-decoration:none">\u21BB 새로고침</a></div><div id="sylHost"></div>';
+    renderSyllabusNative(document.getElementById('sylHost')); return;
+  }
+  renderSyllabusIframe(b);
+}
+function renderSyllabusIframe(b){
   try{
     if(session) sessionStorage.setItem('jls_session_v1', JSON.stringify({
       userId:session.userId, username:session.username, role:session.role,

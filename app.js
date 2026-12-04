@@ -2915,7 +2915,7 @@ function wonmuGo(v){ if(WONMU_GROUP_OF[v]) wonmuState.group=WONMU_GROUP_OF[v]; w
 function renderWonmuBody(){
   const body=$('wonmuBody'); if(!body) return;
   const v=wonmuState.view, cr=$('crumbs');
-  const contentEl=$('content'); if(contentEl) contentEl.classList.toggle('wide', v==='ace5');
+  const contentEl=$('content'); if(contentEl) contentEl.classList.toggle('wide', v==='ace5'||v==='syllabus');
   const home='<span class="cl" onclick="wonmuGo(\'hub\')">'+gInfo().name+'</span>';
   if(v==='leveltest'){ if(cr) cr.innerHTML=`${home} › <b>레벨테스트</b>`; renderLtDetail(body); }
   else if(v==='inwon'){ if(cr) cr.innerHTML=`${home} › <b>인원현황</b>`; renderInwon(body); }
