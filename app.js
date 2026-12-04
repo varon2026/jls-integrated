@@ -2904,6 +2904,11 @@ function gradeSort(a,b){ const o=['초등1','초등2','초등3','초등4','초�
 const _pad=n=>String(n).padStart(2,'0');
 const IC_CAL='<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18M8 2v4M16 2v4"/></svg>';
 const IC_ROSTER='<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4M12 16h4M8 11h.01M8 16h.01"/></svg>';
+const IC_PEOPLE='<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 3-6 6.5-6s6.5 2.4 6.5 6"/><circle cx="17.5" cy="9" r="2.5"/><path d="M17 14c2.8.2 4.5 2 4.5 5"/></svg>';
+const IC_TROPHY='<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4h8v5a4 4 0 0 1-8 0V4z"/><path d="M8 6H4v2a3 3 0 0 0 4 2.8M16 6h4v2a3 3 0 0 1-4 2.8M12 13v4M8 20h8M10 17h4"/></svg>';
+const IC_BOOK='<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2V5z"/><path d="M4 19a2 2 0 0 1 2-2h13M9 7h6"/></svg>';
+const IC_SYL='<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="17" x="3" y="4" rx="2"/><path d="M3 9h18M8 2v4M16 2v4M8.5 14.5l2.2 2.2 4.3-4.4"/></svg>';
+const IC_CAP='<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9l10-5 10 5-10 5L2 9z"/><path d="M6 11.5V16c0 1.5 2.7 3 6 3s6-1.5 6-3v-4.5M22 9v6"/></svg>';
 
 function renderWonmu(c){ c.innerHTML='<div class="wscope" id="wonmuBody"></div>'; renderWonmuBody(); }
 function wonmuGo(v){ if(WONMU_GROUP_OF[v]) wonmuState.group=WONMU_GROUP_OF[v]; wonmuState.view=v; buildSidebar(); renderWonmuBody(); window.scrollTo(0,0); }
@@ -3343,7 +3348,7 @@ function renderWonmuHub(b){
   // 인원현황 카드 (인원현황 메뉴 권한 있을 때만)
   if(G==='hak' && hasMenu('inwon')){
   h+=`<div class="hub-card" onclick="wonmuGo('inwon')">
-    <div class="hc-head"><div class="hc-ic hd">${IC_ROSTER}</div><div class="hc-t"><h3>인원현황</h3><p>재원 · 신규 · 퇴원 · 반별 · 담임별 · 상담</p></div><div class="hc-go">들어가기 ›</div></div>
+    <div class="hc-head"><div class="hc-ic hd">${IC_PEOPLE}</div><div class="hc-t"><h3>인원현황</h3><p>재원 · 신규 · 퇴원 · 반별 · 담임별 · 상담</p></div><div class="hc-go">들어가기 ›</div></div>
     <div class="legend"><div class="ls"><div class="li"><span class="sw h1"></span>현재 재원</div></div><span class="mo h">${esc(semName(state.semId))} · 분원별</span></div>`;
   if(hcRows.length){ hcRows.forEach(r=>{ const w=Math.max(r.active>0?6:0, r.active/maxAct*100);
     h+=`<div class="frow"><div class="fr-nm">${esc(r.b.name)}</div>
@@ -3378,28 +3383,28 @@ function renderWonmuHub(b){
   // inwon-app 사이드바에서 바로 들어간다(로그인하면 원무 허브 자체를 안 거친다).
   if(G==='hak' && hasMenu('award')){
   h+=`<div class="hub-card" onclick="wonmuGo('award')">
-    <div class="hc-head"><div class="hc-ic hd">${IC_ROSTER}</div><div class="hc-t"><h3>시상관리 <span style="font-size:12px;color:var(--wink3);font-weight:700">DT·AT·MIP·BEST BOOK·BEST SPEECH</span></h3><p>레벨별 DT·AT 자동 1등 · 담임이 반배정표에서 바로 후보 선택</p></div><div class="hc-go">들어가기 ›</div></div>
+    <div class="hc-head"><div class="hc-ic hg">${IC_TROPHY}</div><div class="hc-t"><h3>시상관리 <span style="font-size:12px;color:var(--wink3);font-weight:700">DT·AT·MIP·BEST BOOK·BEST SPEECH</span></h3><p>레벨별 DT·AT 자동 1등 · 담임이 반배정표에서 바로 후보 선택</p></div><div class="hc-go">들어가기 ›</div></div>
     <div class="hc-foot"><span class="l">담임이 반배정표에서 바로 선택</span><span class="r"><span class="b">분원 관리자가 확인</span></span></div></div>`;
   }
 
   // 교재리스트 카드 — 전체명단의 반 이름에서 선생님별 교재 목록을 자동으로 만든다. 분원 관리자·본사만(담임은 학사관리 사이드바 '내 교재').
   if(G==='hak' && hasMenu('inwon') && (session.role==='branch' || session.role==='admin')){
   h+=`<div class="hub-card" onclick="wonmuGo('textbook')">
-    <div class="hc-head"><div class="hc-ic hd">${IC_ROSTER}</div><div class="hc-t"><h3>교재리스트</h3><p>전체명단 반 이름으로 선생님별 교재 목록 자동 정리 · 배부 확인 · 엑셀</p></div><div class="hc-go">들어가기 ›</div></div>
+    <div class="hc-head"><div class="hc-ic hy">${IC_BOOK}</div><div class="hc-t"><h3>교재리스트</h3><p>전체명단 반 이름으로 선생님별 교재 목록 자동 정리 · 배부 확인 · 엑셀</p></div><div class="hc-go">들어가기 ›</div></div>
     <div class="hc-foot"><span class="l">${esc(semName(state.semId))} 교사용 교재 배부</span><span class="r"><span class="b">엑셀로 내보내기</span></span></div></div>`;
   }
 
   // 실라버스 카드 — 교재 배부가 끝난 담임이 양식을 받아 채워 올리고, 관리자는 학사일정·배부 현황을 본다. 전 분원 관리자·본사에게 열려 있다(2026-12-04).
   if(G==='hak' && hasMenu('inwon') && (session.role==='branch' || session.role==='admin')){
   h+=`<div class="hub-card" onclick="wonmuGo('syllabus')">
-    <div class="hc-head"><div class="hc-ic hd">${IC_ROSTER}</div><div class="hc-t"><h3>실라버스</h3><p>양식 엑셀을 다운받아 작성한 뒤 업로드 · 학사일정 · 담임별 캘린더</p></div><div class="hc-go">들어가기 ›</div></div>
+    <div class="hc-head"><div class="hc-ic hp">${IC_SYL}</div><div class="hc-t"><h3>실라버스</h3><p>양식 엑셀을 다운받아 작성한 뒤 업로드 · 학사일정 · 담임별 캘린더</p></div><div class="hc-go">들어가기 ›</div></div>
     <div class="hc-foot"><span class="l">교재리스트에서 교재 배부를 먼저 끝내 주세요</span><span class="r"><span class="b">담임별 실라버스</span></span></div></div>`;
   }
 
   // 진급 OT 안내 — 체스→에이스 진급생 OT 자료. 엄윤경 계정 + 서수원분원 관리자만 쓴다(otVisible): 카드가 다른 계정에는 아예 안 보인다.
   if(G==='hak' && otVisible()){
     h+=`<div class="hub-card" onclick="openOt()">
-      <div class="hc-head"><div class="hc-ic hd">${IC_ROSTER}</div><div class="hc-t"><h3>진급 OT 안내</h3><p>체스 → 에이스 진급생 OT 자료 · 반별로 보고 인쇄해요</p></div><div class="hc-go">열기 ›</div></div>
+      <div class="hc-head"><div class="hc-ic ho">${IC_CAP}</div><div class="hc-t"><h3>진급 OT 안내</h3><p>체스 → 에이스 진급생 OT 자료 · 반별로 보고 인쇄해요</p></div><div class="hc-go">열기 ›</div></div>
       <div class="hc-foot"><span class="l">B · HB · PA1 · PA2 · A1 · MA1</span><span class="r"><span class="b">슬라이드 · PDF 인쇄</span></span></div></div>`;
   }
   h+=`</div>`;
