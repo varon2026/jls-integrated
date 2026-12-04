@@ -84,8 +84,8 @@ function tbItems(brId, semId, lk){
   const o = TB.levels.get(brId+'|'+semId+'|'+lk);
   /* 분원이 저장해 둔 목록이 기본과 똑같으면 '수정'이 아니다 — 기본 목록을 나중에 그 내용으로 고쳤을 때
      예전에 저장해 둔 줄이 계속 '분원 수정·외부교재'로 보이지 않게 한다. */
-  const same = o && JSON.stringify(o.map(i=>[i.n,i.a||'']))===JSON.stringify(tbBase(lk).map(i=>[i.n,i.a||'']));
-  const arr = ((o&&!same)?o:tbBase(lk)).map(i=>({n:i.n, a:i.a||''})).filter(i=> i.a!=='몰입' || tbHasImmersion(semId));
+  const same = o && JSON.stringify(o.map(i=>[i.n,i.a||'',i.g||'']))===JSON.stringify(tbBase(lk).map(i=>[i.n,i.a||'','']));
+  const arr = ((o&&!same)?o:tbBase(lk)).map(i=>({n:i.n, a:i.a||'', g:i.g||''})).filter(i=> i.a!=='몰입' || tbHasImmersion(semId));
   const known = tbAllBaseNames();
   arr.forEach(i=>{ i.none = (i.n===TB_NONE); i.x = !i.none && !known.has(i.n); });     // 기본 목록에 없는 이름 = 외부교재
   const opt=tbOption(lk), isOpt = !!(opt && o && tbSig(o)===tbSig(opt));
@@ -129,7 +129,7 @@ async function tbSetCheck(tk, lk, name, patch){
   tbPaint();
 }
 async function tbSaveLevel(brId, semId, lk, items){
-  const baseSame = JSON.stringify(tbBase(lk).map(i=>[i.n,i.a||''])) === JSON.stringify(items.map(i=>[i.n,i.a||'']));
+  const baseSame = JSON.stringify(tbBase(lk).map(i=>[i.n,i.a||'',''])) === JSON.stringify(items.map(i=>[i.n,i.a||'',i.g||'']));
   const k=brId+'|'+semId+'|'+lk;
   let error;
   if(baseSame){
@@ -171,7 +171,7 @@ function tbBuild(brId, semId){
     levels.forEach(L=>{
       const r=tbItems(brId, semId, L.lk); L.items=r.items; L.changed=r.changed; L.mode=r.mode; L.hasOpt=r.hasOpt;
       L.students=L.classes.reduce((s,c)=>s+c.n,0);
-      L.grade=tbGradeOf(L.classes);
+      L.grade=tbGradeOf(L.classes); L.gcodes=tbGradeCodes(L.classes);
     });
     return {key:t.key, name:t.name, levels:levels};
   }).filter(t=>t.levels.length)
@@ -180,6 +180,12 @@ function tbBuild(brId, semId){
 }
 /* 레벨 하나에 학년이 다른 반이 섞여 있으면(PA2 1-3개월 = 화목 초6 + 월수금 중1) 학년을 전부 보여준다.
    예전엔 제일 많은 학년 하나만 보여줘서(동수면 앞의 것) 중1반이 있는데도 '6학년'으로만 떴다. */
+/* 이 레벨 반들의 학년 코드(E5 E6 M1…) — 둘 이상이면 문법책마다 '초6용·중1용' 딱지를 붙일 수 있다 */
+function tbGradeCodes(classes){
+  const seen={}; classes.forEach(c=>{ banParts(c.cn).map(banGrade).filter(Boolean).forEach(g=>{ seen[g]=1; }); });
+  return ['E5','E6','M1','M2','M3'].filter(g=>seen[g]);
+}
+const TB_GKO={E5:'초5',E6:'초6',M1:'중1',M2:'중2',M3:'중3'};
 function tbGradeOf(classes){
   const seen={};
   classes.forEach(c=>{ banParts(c.cn).map(banGrade).filter(Boolean).forEach(g=>{ seen[g]=1; }); });
@@ -450,7 +456,7 @@ function tbPaint(){
       if(k.mismatch) ex = isT ? `<span class="tb-neg" onclick="tbToggle(${li},${bi},'m')">받은 것과 달라요 ✕</span>` : '<span class="tb-neg">받은 것과 달라요</span>';
       else if(isT && k.delivered && !k.received) ex=`<span class="tb-neg" style="color:var(--ink-3)" onclick="tbToggle(${li},${bi},'m')">받은 것과 달라요</span>`;
       else if(isT && !k.delivered) ex='<span style="font-size:12px;color:var(--ink-3)">아직 배부 전</span>';
-      h += `<tr><td>${nameCell}${it.x?'<span class="tb-ext">외부교재</span>':''}${tbPdfHas(it.n)?`<span class="tb-pdf" title="학생용 PDF 열기" onclick="tbPdfOpen(${li},${bi})">PDF</span>`:''}</td><td class="a">${esc(it.a)}</td><td class="s">${dCk}</td><td class="s">${rCk}</td><td>${ex}</td></tr>`;
+      h += `<tr><td>${nameCell}${it.x?'<span class="tb-ext">외부교재</span>':''}${tbPdfHas(it.n)?`<span class="tb-pdf" title="학생용 PDF 열기" onclick="tbPdfOpen(${li},${bi})">PDF</span>`:''}</td><td class="a">${esc(it.a)}${tbGradeTag(L,li,bi,it,mgr)}</td><td class="s">${dCk}</td><td class="s">${rCk}</td><td>${ex}</td></tr>`;
     });
     h += '</table>';
   });
@@ -468,7 +474,7 @@ async function tbPlan(li, mode){
   if(L.mode===mode) return;
   if(L.mode==='custom' && !confirm('이 레벨은 분원에서 직접 고친 목록이 있습니다.\n'+(mode==='opt'?'옵션안':'기존안')+'으로 바꾸면 직접 고친 내용이 사라집니다. 바꿀까요?')) return;
   const items = mode==='opt' ? tbOption(L.lk) : tbBase(L.lk);
-  const ok = await tbSaveLevel(tbBranchId(), state.semId, L.lk, items.map(i=>({n:i.n,a:i.a||''})));
+  const ok = await tbSaveLevel(tbBranchId(), state.semId, L.lk, items.map(i=>({n:i.n,a:i.a||'',g:i.g||''})));
   if(!ok) return;
   TB.model=tbBuild(tbBranchId(), state.semId); tbPaint();
   toast((mode==='opt'?'옵션안':'기존안')+'으로 바꿨습니다');
@@ -491,9 +497,22 @@ async function tbBulk(li, w){
   }
 }
 /* 활용·문법·몰입교재를 드롭다운으로 바꾼다 — 그 레벨의 바뀐 목록으로 저장 */
+/* 학년이 둘 이상인 레벨에서 문법책이 반마다 다를 때 '초6용/중1용' 딱지 — 분원·본사가 고르고 담임은 보기만.
+   같은 책의 워크북(이름에서 Workbook·기본편을 뗀 시리즈가 같은 줄)은 같이 바뀐다. 실라버스 양식·화면이 이 딱지로 그 반의 문법책을 가린다(syllabus.js sylBooksFor). */
+function tbGradeTag(L,li,bi,it,mgr){
+  if(it.a!=='문법' || !L.gcodes || L.gcodes.length<2) return '';
+  if(!mgr) return it.g?`<div><span class="tb-ext" style="margin:0">${TB_GKO[it.g]||esc(it.g)}용</span></div>`:'';
+  return `<div><select class="tb-sel" style="width:auto;min-width:0;font-size:12px;padding:2px 6px" onchange="tbSetGrade(${li},${bi},this.value)"><option value="">학년 공통</option>${L.gcodes.map(g=>`<option value="${g}"${it.g===g?' selected':''}>${TB_GKO[g]}용</option>`).join('')}</select></div>`;
+}
+async function tbSetGrade(li,bi,val){
+  const t=tbCur(); if(!t) return; const L=t.levels[li], key=(typeof sylGrammarSeries==='function')?sylGrammarSeries(L.items[bi].n):L.items[bi].n;
+  const items=L.items.map((x,i)=>({n:x.n, a:x.a, g:(x.a==='문법' && (i===bi || ((typeof sylGrammarSeries==='function')?sylGrammarSeries(x.n):x.n)===key))?val:(x.g||'')}));
+  if(await tbSaveLevel(tbBranchId(), state.semId, L.lk, items)){ TB.model=tbBuild(tbBranchId(), state.semId); tbPaint(); toast('저장했습니다'); }
+  else tbPaint();
+}
 async function tbPick(li,bi,val){
   const t=tbCur(); if(!t) return; const L=t.levels[li];
-  const items=L.items.map((x,i)=>({n:i===bi?val:x.n, a:x.a}));
+  const items=L.items.map((x,i)=>({n:i===bi?val:x.n, a:x.a, g:x.g||''}));
   if(await tbSaveLevel(tbBranchId(), state.semId, L.lk, items)){ TB.model=tbBuild(tbBranchId(), state.semId); tbPaint(); }
   else tbPaint();
 }
@@ -502,7 +521,7 @@ async function tbPick(li,bi,val){
 let _tbEdit=null;
 function tbEdit(li){
   const t=tbCur(); if(!t) return; const L=t.levels[li];
-  _tbEdit={lk:L.lk, label:L.label, items:L.items.map(x=>({n:x.n,a:x.a}))};
+  _tbEdit={lk:L.lk, label:L.label, items:L.items.map(x=>({n:x.n,a:x.a,g:x.g||''}))};
   tbEditPaint();
 }
 function tbEditPaint(){
@@ -533,7 +552,7 @@ function tbEditDel(i){ _tbEdit.items.splice(i,1); tbEditPaint(); }
 function tbEditAdd(){ _tbEdit.items.push({n:'',a:'외부'}); tbEditPaint(); }
 async function tbEditSave(){
   const E=_tbEdit;
-  const items=E.items.map(x=>({n:String(x.n||'').trim(), a:x.a||''})).filter(x=>x.n);
+  const items=E.items.map(x=>({n:String(x.n||'').trim(), a:x.a||'', g:x.g||''})).filter(x=>x.n);
   if(!items.length && !confirm('교재를 모두 지웠습니다. 이 레벨에는 교재가 없는 것으로 저장할까요?')) return;
   if(await tbSaveLevel(tbBranchId(), state.semId, E.lk, items)){ closeModal(); TB.model=tbBuild(tbBranchId(), state.semId); tbPaint(); toast('저장했습니다'); }
 }

@@ -69,9 +69,11 @@ function sylNoteOf(iso, group){ return sylEventsOn(iso, group==='ALL'?'ALL':grou
    문법책 '시리즈'(Workbook·기본편·심화편을 뗀 이름)가 둘 이상이고 그 레벨 반들의 학년 종류 수와 같으면,
    시리즈 이름 순(A < B-1 < B-2)과 학년 순(초5<초6<중1<…)을 짝지어 그 반의 학년에 맞는 시리즈만 붙인다.
    개수가 안 맞으면(같은 학년 반끼리 다른 책 등) 어느 책이 어느 반인지 알 수 없으니 예전처럼 전부 보여준다. */
-function sylGrammarSeries(n){ return String(n).replace(/\s*(Workbook|워크북).*$/i,'').replace(/\s*(기본편|심화편)\s*$/,'').trim(); }
+function sylGrammarSeries(n){ return String(n).replace(/Workbook|WB|워크북|기본편|심화편/gi,' ').replace(/\s+/g,' ').trim(); }   /* 'GRAMMAR MAP Workbook Basic B-1 기본편' 처럼 Workbook 이 가운데 있는 이름도 책 본체와 같은 시리즈로 */
 function sylBooksFor(L, grade){
   const all=L.items.filter(i=>!i.none && i.a!=='해설' && i.a!=='스토리북'), gram=all.filter(i=>i.a==='문법');
+  /* 교재리스트에서 분원이 '초6용/중1용' 딱지(g)를 붙여 뒀으면 그게 가장 확실하다 — 아래 추정은 딱지가 하나도 없을 때만 */
+  if(grade && gram.some(i=>i.g)) return all.filter(i=>i.a!=='문법' || !i.g || i.g===grade).map(i=>[i.a,i.n]);
   const series=[]; gram.forEach(i=>{ const k=sylGrammarSeries(i.n); if(series.indexOf(k)<0) series.push(k); });
   const sk=x=>x.replace(/^\(?NEW\)?\s*/i,'');   /* 'NEW' 가 붙고 안 붙고가 순서를 뒤집지 않게 */
   series.sort((a,b)=>sk(a).localeCompare(sk(b),'en',{numeric:true}));
