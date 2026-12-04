@@ -385,10 +385,10 @@ function hasMenu(k){ return userMenus().includes(k); }
    메뉴 권한 키(leveltest·inwon·grading·award)는 그대로라 계정에 저장된 권한도 그대로 유지된다. */
 const WONMU_GROUPS=[
   {g:'wonmu', name:'신규',     ic:'wonmu', desc:'레벨테스트 · 신입생 안내'},   // 예전 이름은 '원무' — 뜻이 넓어 헷갈린다고 '신규'로 바꿨다(내부 키 wonmu 는 그대로)
-  {g:'hak',   name:'학사관리', ic:'hak',   desc:'인원현황 · 시상관리 · 교재리스트 · 진급 OT 안내'},
+  {g:'hak',   name:'학사관리', ic:'hak',   desc:'인원현황 · 시상관리 · 교재리스트 · 실라버스 · 진급 OT 안내'},
   {g:'exam',  name:'시험',     ic:'clip',  desc:'시험채점 · 초등5 ACE 진급시험'},
 ];
-const WONMU_GROUP_OF={leveltest:'wonmu',booking:'wonmu',inwon:'hak',award:'hak',textbook:'hak',ace5:'exam',exam:'exam'};
+const WONMU_GROUP_OF={leveltest:'wonmu',booking:'wonmu',inwon:'hak',award:'hak',textbook:'hak',syllabus:'hak',ace5:'exam',exam:'exam'};
 function wGroup(){ return wonmuState.group||'wonmu'; }
 function gInfo(g){ return WONMU_GROUPS.find(x=>x.g===(g||wGroup()))||WONMU_GROUPS[0]; }
 /* 예전 '원무' 화면에 들어올 수 있던 조건(레벨테스트·인원현황·시험채점 중 하나). 묶음을 나눠도 이 문턱은 그대로 둔다 —
@@ -2916,6 +2916,7 @@ function renderWonmuBody(){
   else if(v==='inwon'){ if(cr) cr.innerHTML=`${home} › <b>인원현황</b>`; renderInwon(body); }
   else if(v==='award'){ if(cr) cr.innerHTML=`${home} › <b>시상관리</b>`; renderAward(body); }
   else if(v==='textbook'){ if(cr) cr.innerHTML=`${home} › <b>교재리스트</b>`; renderTextbookHub(body); }
+  else if(v==='syllabus'){ if(cr) cr.innerHTML=`${home} › <b>실라버스</b>`; renderSyllabusHub(body); }
   else if(v==='ace5'){ if(cr) cr.innerHTML=`${home} › <b>초등5 ACE 진급시험</b>`; renderAceE5(body); }
   else if(v==='booking'){ if(cr) cr.innerHTML=`${home} › <span class="cl" onclick="wonmuGo('leveltest')">레벨테스트</span> › <b>예약 입력</b>`; body.innerHTML='<div class="lt-back" onclick="wonmuGo(\'leveltest\')">‹ 레벨테스트로</div><div id="bkInner"></div>'; renderBooking($('bkInner')); }
   else if(v==='exam'){ if(cr) cr.innerHTML='<b>'+gInfo().name+'</b>'; wonmuState.view='hub'; renderWonmuHub(body); openExam(); }
@@ -3386,6 +3387,13 @@ function renderWonmuHub(b){
   h+=`<div class="hub-card" onclick="wonmuGo('textbook')">
     <div class="hc-head"><div class="hc-ic hd">${IC_ROSTER}</div><div class="hc-t"><h3>교재리스트</h3><p>전체명단 반 이름으로 선생님별 교재 목록 자동 정리 · 배부 확인 · 엑셀</p></div><div class="hc-go">들어가기 ›</div></div>
     <div class="hc-foot"><span class="l">${esc(semName(state.semId))} 교사용 교재 배부</span><span class="r"><span class="b">엑셀로 내보내기</span></span></div></div>`;
+  }
+
+  // 실라버스 카드 — 교재 배부가 끝난 담임이 양식을 받아 채워 올리고, 관리자는 학사일정·배부 현황을 본다. 지금은 엄윤경 계정만(학사관리 쪽 SYL_PUBLIC 과 같이 열 것).
+  if(G==='hak' && hasMenu('inwon') && (session.role==='branch' || session.role==='admin') && session.username==='엄윤경'){
+  h+=`<div class="hub-card" onclick="wonmuGo('syllabus')">
+    <div class="hc-head"><div class="hc-ic hd">${IC_ROSTER}</div><div class="hc-t"><h3>실라버스</h3><p>양식 엑셀을 다운받아 작성한 뒤 업로드 · 학사일정 · 담임별 캘린더</p></div><div class="hc-go">들어가기 ›</div></div>
+    <div class="hc-foot"><span class="l">교재리스트에서 교재 배부를 먼저 끝내 주세요</span><span class="r"><span class="b">담임별 실라버스</span></span></div></div>`;
   }
 
   // 진급 OT 안내 — 체스→에이스 진급생 OT 자료. 엄윤경 계정 + 서수원분원 관리자만 쓴다(otVisible): 카드가 다른 계정에는 아예 안 보인다.
