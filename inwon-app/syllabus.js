@@ -11,8 +11,9 @@
      그래서 분원 관리자가 ① 교재리스트에서 담임별 교재를 맞추고 ② '교재 배부'를 눌러야
      그 담임에게 실라버스 화면과 업로드가 열린다. (운영자 요청 2026-12-04)
 
-   '배부 완료'의 기준
-     그 담임이 받을 교재(활용없음 제외) 전부가 tb_checks.delivered=true.
+   '열림'의 기준 (운영자 변경 2026-12-04: 전부 → 하나라도)
+     그 담임의 교재(활용없음 제외) 중 하나라도 tb_checks.delivered=true.
+     예전엔 전부 배부해야 열렸는데, 교재가 한 권이라도 배부되면 열리게 바꿨다.
      따로 표를 만들지 않는다 — 교재리스트의 '학원 배부' 체크를 그대로 읽는다.
      담임별로 따로 판정한다(한 담임이 배부 끝났다고 다른 담임까지 열리지 않음).
 
@@ -30,7 +31,7 @@ function sylIsMgr(){ return !!session && (session.role==='admin' || session.role
 /* 담임 한 명의 교재 배부 상태 — 교재리스트(textbook.js)와 같은 계산이라 숫자가 어긋나지 않는다 */
 function sylTeacherState(t){
   const s=tbDeliverState(t);
-  return {all:s.all, del:s.del, done: s.all>0 && s.del>=s.all};
+  return {all:s.all, del:s.del, done: s.del>0};
 }
 
 
@@ -132,7 +133,7 @@ function sylIntroPopup(go){
         <li>담임별로 <b>교재 배부</b> 버튼을 누릅니다.</li>
         <li>그러면 그 담임에게 <b>실라버스 화면</b>이 열리고, <b>엑셀 양식 다운로드 → 작성 → 업로드</b>를 할 수 있습니다.</li>
       </ol>
-      <p style="margin:12px 0 0;color:var(--ink-3);font-size:12.5px">교재 배부가 안 끝난 담임에게는 실라버스 화면과 업로드가 열리지 않습니다.</p>
+      <p style="margin:12px 0 0;color:var(--ink-3);font-size:12.5px">교재가 한 권도 배부되지 않은 담임에게는 실라버스 화면과 업로드가 열리지 않습니다.</p>
     </div>
     <div class="modal-foot"><button class="btn" onclick="closeModal()">나중에</button><button class="btn primary" onclick="closeModal();${go}">교재리스트로 가기</button></div>`);
 }
@@ -179,7 +180,7 @@ function sylHead(){
   return `<div class="page-head"><div><h2>실라버스</h2><div class="sub">${esc(b.name||'')} · ${esc(sem)}</div></div></div>`;
 }
 function sylMemo(){
-  return `<div class="sy-note"><b>실라버스 양식을 다운받아 작성한 뒤 업로드</b>하면 됩니다.<br>양식의 반 시트와 교재명은 교재리스트에서, 날짜·방학·공휴일은 학사일정에서 자동으로 채워집니다. 교재 배부가 끝난 담임부터 쓸 수 있습니다.</div>`;
+  return `<div class="sy-note"><b>실라버스 양식을 다운받아 작성한 뒤 업로드</b>하면 됩니다.<br>양식의 반 시트와 교재명은 교재리스트에서, 날짜·방학·공휴일은 학사일정에서 자동으로 채워집니다. 교재가 배부된 담임부터 쓸 수 있습니다.</div>`;
 }
 function sylMissingBanner(){
   return (TB.missing?`<div class="tb-warn tb-bad"><b>교재리스트 표가 아직 만들어지지 않았습니다.</b> Supabase → SQL Editor 에서 <b>sql/textbook_list.sql</b> 을 한 번 실행한 뒤 새로고침해 주세요.</div>`:'')
@@ -205,7 +206,7 @@ function sylPanePlan(){
   const rows=M.teachers.map(t=>{
     const s=sylTeacherState(t), cls=t.levels.reduce((n,L)=>n+L.classes.length,0), pl=sylClassesOf(t).filter(c=>SYL.plans.get(t.key+'|'+c.cn)).length;
     return `<tr><td><b>${esc(t.name)}</b></td><td>${cls}개</td><td>${s.all}권</td><td>${s.del} / ${s.all}</td>
-      <td>${s.done?'<span class="sy-pill ok">배부 완료 · 실라버스 열림</span>':'<span class="sy-pill no">배부 전 · 잠김</span>'}</td>
+      <td>${s.done?'<span class="sy-pill ok">실라버스 열림</span>':'<span class="sy-pill no">배부 전 · 잠김</span>'}</td>
       <td>${pl} / ${cls}</td>
       <td><button class="btn sm" onclick="TB.sel='${esc(t.key).replace(/'/g,'')}';go('textbook')">교재리스트에서 설정</button></td></tr>`;
   }).join('');
@@ -301,7 +302,7 @@ function sylPaneTeacher(mgr){
   const s=sylTeacherState(t);
   if(!mgr && !s.done){
     return h+`<div class="sy-lock"><b>아직 열리지 않았어요</b>
-      <p>분원 관리자가 <b>교재 배부</b>를 마치면 실라버스 화면이 열리고 양식 업로드도 할 수 있습니다.<br>(교재 ${s.del} / ${s.all}권 배부됨)</p></div>`;
+      <p>분원 관리자가 <b>교재 배부</b>를 하면(한 권이라도) 실라버스 화면이 열리고 양식 업로드도 할 수 있습니다.<br>(지금 ${s.del} / ${s.all}권 배부됨)</p></div>`;
   }
   if(mgr && !s.done) h+=`<div class="tb-warn" style="margin-bottom:10px">이 담임은 아직 <b>교재 배부 전</b>이라 담임 화면은 잠겨 있습니다. (교재 ${s.del} / ${s.all}권) 관리자는 미리 볼 수 있어요.</div>`;
   const cl=sylClassesOf(t); SYL.cls=cl; if(SYL.ci>=cl.length) SYL.ci=0;
@@ -349,7 +350,7 @@ async function sylDownload(tk){
 async function sylUpload(inp, tk){
   const f=inp.files&&inp.files[0]; inp.value=''; if(!f) return;
   const t=SYL.M.teachers.find(x=>x.key===tk); if(!t) return;
-  if(!sylIsMgr() && !sylTeacherState(t).done){ toast('교재 배부가 끝나야 올릴 수 있습니다','err'); return; }
+  if(!sylIsMgr() && !sylTeacherState(t).done){ toast('교재 배부가 되어야 올릴 수 있습니다','err'); return; }
   if(SYL.missing){ toast('실라버스 표가 없습니다 — sql/syllabus.sql 을 먼저 실행해 주세요','err'); return; }
   if(typeof ExcelJS==='undefined'){ toast('엑셀 도구를 불러오지 못했습니다. 새로고침 후 다시 눌러 주세요','err'); return; }
   const cl=sylClassesOf(t), ok=[], bad=[], rows=[];
