@@ -178,11 +178,13 @@ function tbBuild(brId, semId){
     .sort((a,b)=>a.name.localeCompare(b.name,'ko'));
   return {teachers:teachers, unreadable:unreadable};
 }
+/* 레벨 하나에 학년이 다른 반이 섞여 있으면(PA2 1-3개월 = 화목 초6 + 월수금 중1) 학년을 전부 보여준다.
+   예전엔 제일 많은 학년 하나만 보여줘서(동수면 앞의 것) 중1반이 있는데도 '6학년'으로만 떴다. */
 function tbGradeOf(classes){
-  const cnt={};
-  classes.forEach(c=>{ banParts(c.cn).map(banGrade).filter(Boolean).forEach(g=>{ cnt[g]=(cnt[g]||0)+1; }); });
-  const g=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a])[0];
-  return ({E5:'5학년',E6:'6학년',M1:'중등1',M2:'중등2',M3:'중등3'})[g]||'';
+  const seen={};
+  classes.forEach(c=>{ banParts(c.cn).map(banGrade).filter(Boolean).forEach(g=>{ seen[g]=1; }); });
+  const NAME={E5:'5학년',E6:'6학년',M1:'중등1',M2:'중등2',M3:'중등3'};
+  return ['E5','E6','M1','M2','M3'].filter(g=>seen[g]).map(g=>NAME[g]).join('/');
 }
 function tbClassLine(c, brId){
   const bu=banBu(c.cn, brId);
