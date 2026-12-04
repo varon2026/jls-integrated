@@ -381,7 +381,7 @@ function sylGrid(cell, panel){
       const inR=d.getMonth()===mo.m-1 && iso>=r.startISO && iso<=r.endISO;
       if(!inR){ row+='<div class="sv-d out"></div>'; continue; }
       any=true; const c=cell(iso)||{};
-      row+=`<div class="sv-d ${c.cls||''} ${SYL.sel===iso?'sel':''}" onclick="SYL.sel='${iso}';sylPaint()"><div class="sv-dn">${d.getDate()}</div>${c.html||''}</div>`;
+      row+=`<div class="sv-d ${c.cls||''} ${SYL.sel===iso?'sel':''}" onclick="SYL.sel='${iso}';SYL.addOpen=false;sylPaint()"><div class="sv-dn">${d.getDate()}</div>${c.html||''}</div>`;
     }
     if(any) cells+=row;
   }
@@ -409,13 +409,17 @@ function sylPaneCal(){
 function sylAcadBox(iso){
   if(!sylCanEditEvents()) return '';
   const isAdmin=session.role==='admin', list=sylEventsOn(iso,null);
-  return `<div class="sv-acad"><h4>학사일정 <small>관리자만 수정 · 담임은 못 고쳐요</small></h4>
-    ${list.map(e=>{ const mine=isAdmin||e.branch_id===SYL.brId; return `<div class="sv-evr"><span class="sv-hol ${e.kind==='info'?'imm':(e.kind==='exam'?'ex':'')}" style="margin:0">${esc(e.title)}</span><small class="sv-cl">${e.dow==='ALL'?'전체':(e.dow==='MWF'?'월수금':'화목')} · ${e.branch_id?'이 분원':'본사 공통'}</small><span class="sp"></span>${mine?`<button onclick="sylEvDel('${e.id}')">✕</button>`:'🔒'}</div>`; }).join('')}
+  /* 입력칸은 '학사일정 추가'를 눌렀을 때만 펼친다 — 날짜만 보고 싶을 때 계속 떠 있어서 거슬린다는 운영자 요청 */
+  const rows=list.map(e=>{ const mine=isAdmin||e.branch_id===SYL.brId; return `<div class="sv-evr"><span class="sv-hol ${e.kind==='info'?'imm':(e.kind==='exam'?'ex':'')}" style="margin:0">${esc(e.title)}</span><small class="sv-cl">${e.dow==='ALL'?'전체':(e.dow==='MWF'?'월수금':'화목')} · ${e.branch_id?'이 분원':'본사 공통'}</small><span class="sp"></span>${mine?`<button onclick="sylEvDel('${e.id}')">✕</button>`:'🔒'}</div>`; }).join('');
+  if(!SYL.addOpen) return `<div style="margin-bottom:10px">${rows}<button class="sv-chip" style="margin-top:4px" onclick="SYL.addOpen=true;sylPaint()">+ 학사일정 추가</button></div>`;
+  return `<div class="sv-acad"><h4>학사일정 추가 <small>관리자만 수정 · 담임은 못 고쳐요</small></h4>
+    ${rows}
     <select id="syEvKind">${Object.keys(SYL_KIND).map(k=>`<option value="${k}">${SYL_KIND[k]}</option>`).join('')}</select>
     <input id="syEvTitle" placeholder="일정 이름 (예: 몰입 시작 · 설날 대체 공휴일)">
     <div class="sv-row"><select id="syEvDow"><option value="ALL">전체 요일반</option><option value="MWF">월수금반만</option><option value="TTH">화목반만</option></select>
     ${isAdmin?`<select id="syEvScope"><option value="all">전 분원 공통</option><option value="br">이 분원만</option></select>`:''}</div>
-    <button class="sv-btnp" onclick="sylEvAdd('${iso}')">이 일정 추가</button></div>`;
+    <button class="sv-btnp" onclick="sylEvAdd('${iso}')">이 일정 추가</button>
+    <button class="sv-chip" style="margin-top:6px;width:100%" onclick="SYL.addOpen=false;sylPaint()">닫기</button></div>`;
 }
 function sylPanel(byDay){
   const iso=SYL.sel, canEdit=sylCanEditEvents();
@@ -489,7 +493,7 @@ async function sylEvAdd(iso){
   const row={branch_id:scope==='all'?null:SYL.brId, semester_id:SYL.semId, day:iso, title:title, kind:el('syEvKind').value, dow:el('syEvDow').value, updated_by:session.username};
   const r=await sb.from('syl_events').insert(row).select('*');
   if(r.error){ console.error(r.error); toast('저장하지 못했습니다','err'); return; }
-  await sylReloadEvents(); sylPaint(); toast('추가했습니다');
+  await sylReloadEvents(); SYL.addOpen=false; sylPaint(); toast('추가했습니다');
 }
 async function sylEvDel(id){
   const r=await sb.from('syl_events').delete().eq('id',id);
