@@ -336,9 +336,12 @@ function sylTools(){
   const t=M.teachers.find(x=>x.key===SYL.tk);
   if(t){ const cl=sylClassesOf(t); h+=`<select onchange="SYL.ci=+this.value;sylPaint()"><option value="-1">반 전체</option>${cl.map((c,i)=>`<option value="${i}" ${i===SYL.ci?'selected':''}>${esc(c.dowLabel+' · '+c.label+(c.gradeKo?' · '+c.gradeKo:''))}</option>`).join('')}</select>`; }
   if(SYL.tab==='cal') SYL_TYPES.forEach(k=>{ h+=`<button class="sv-chip ${SYL.types[k]?'on '+SYL_TC[k]:''}" onclick="SYL.types['${k}']=!SYL.types['${k}'];sylPaint()">${k}</button>`; });
-  if(t){ const tk=esc(t.key).replace(/'/g,'');
-    h+=`<button class="sv-chip" onclick="sylDownload('${tk}')">실라버스 양식 다운로드</button><button class="sv-chip pri" onclick="document.getElementById('syFile').click()">작성한 양식 올리기</button><input type="file" id="syFile" accept=".xlsx" style="display:none" onchange="sylUpload(this,'${tk}')">`; }
-  else if(mgr) h+=`<span class="sv-cl" style="font-size:12px;color:var(--mut)">양식 다운로드·올리기는 담임을 고르면 나옵니다</span>`;
+  /* 버튼은 항상 보인다. 담임 전체 상태에서는 어느 담임 양식인지 정할 수 없어서 누르면 담임부터 고르라고 알려 준다
+     (예전엔 담임을 골라야만 버튼이 나와서 '버튼이 없어졌다'는 말이 나왔다) */
+  const tk=t?esc(t.key).replace(/'/g,''):'';
+  h+=`<button class="sv-chip" onclick="${t?`sylDownload('${tk}')`:`toast('위에서 담임을 먼저 골라 주세요','err')`}">실라버스 양식 다운로드</button>`
+    +`<button class="sv-chip pri" onclick="${t?`document.getElementById('syFile').click()`:`toast('위에서 담임을 먼저 골라 주세요','err')`}">작성한 양식 올리기</button>`
+    +(t?`<input type="file" id="syFile" accept=".xlsx" style="display:none" onchange="sylUpload(this,'${tk}')">`:'');
   if(mgr && /^sem_2026_winter$/.test(SYL.semId) && SYL.brId==='br_seosuwon') h+=`<button class="sv-chip" onclick="sylSeed()">서수원 겨울 실라버스 불러오기</button>`;
   const r=SYL.range, mo=r.months[SYL.mi];
   h+=`<div class="sv-mn"><button onclick="SYL.mi=Math.max(0,SYL.mi-1);sylPaint()">‹</button><b>${mo.m}월 · ${mo.y}</b><button onclick="SYL.mi=Math.min(${r.months.length-1},SYL.mi+1);sylPaint()">›</button></div></div>`;
