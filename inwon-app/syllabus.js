@@ -64,6 +64,26 @@ function sylGroupOf(cn){ const code=banParts(cn).map(banDayCode).find(Boolean)||
 function sylEventsOn(iso, group){ return SYL.events.filter(e=>e.day===iso && (!group || e.dow==='ALL' || e.dow===group || group==='ALL')); }
 function sylNoteOf(iso, group){ return sylEventsOn(iso, group==='ALL'?'ALL':group).filter(e=>e.dow==='ALL'||e.dow===group).map(e=>e.title).join(' / '); }
 
+/* 같은 레벨인데 반마다 문법책이 다른 경우(서수원 Lia PA2(1-3): 화목 초6 = Basic A, 월수금 중1 = Basic B-1).
+   교재 목록은 레벨 하나에 하나만 저장돼서 두 권이 다 들어 있고, 예전엔 두 반 모두에 전부(또는 첫 권만) 붙었다.
+   문법책 '시리즈'(Workbook·기본편·심화편을 뗀 이름)가 둘 이상이고 그 레벨 반들의 학년 종류 수와 같으면,
+   시리즈 이름 순(A < B-1 < B-2)과 학년 순(초5<초6<중1<…)을 짝지어 그 반의 학년에 맞는 시리즈만 붙인다.
+   개수가 안 맞으면(같은 학년 반끼리 다른 책 등) 어느 책이 어느 반인지 알 수 없으니 예전처럼 전부 보여준다. */
+function sylGrammarSeries(n){ return String(n).replace(/\s*(Workbook|워크북).*$/i,'').replace(/\s*(기본편|심화편)\s*$/,'').trim(); }
+function sylBooksFor(L, grade){
+  const all=L.items.filter(i=>!i.none && i.a!=='해설' && i.a!=='스토리북'), gram=all.filter(i=>i.a==='문법');
+  const series=[]; gram.forEach(i=>{ const k=sylGrammarSeries(i.n); if(series.indexOf(k)<0) series.push(k); });
+  const sk=x=>x.replace(/^\(?NEW\)?\s*/i,'');   /* 'NEW' 가 붙고 안 붙고가 순서를 뒤집지 않게 */
+  series.sort((a,b)=>sk(a).localeCompare(sk(b),'en',{numeric:true}));
+  const gr=[]; L.classes.forEach(c=>{ const g=banParts(c.cn).map(banGrade).find(Boolean)||''; if(g&&gr.indexOf(g)<0) gr.push(g); });
+  const ORD=['E5','E6','M1','M2','M3']; gr.sort((a,b)=>ORD.indexOf(a)-ORD.indexOf(b));
+  if(series.length>1 && series.length===gr.length && grade){
+    const mine=series[gr.indexOf(grade)];
+    return all.filter(i=>i.a!=='문법' || sylGrammarSeries(i.n)===mine).map(i=>[i.a,i.n]);
+  }
+  return all.map(i=>[i.a,i.n]);
+}
+
 /* 담임 한 명 → 양식·화면이 쓰는 반 목록 (교재는 교재리스트에서) */
 function sylClassesOf(t){
   const out=[]; const r=SYL.range;
@@ -75,7 +95,7 @@ function sylClassesOf(t){
     for(let d=new Date(r.start); d<=r.end; d.setDate(d.getDate()+1)) if(set.indexOf(d.getDay())>=0) days.push(sylIso(d));
     out.push({cn:c.cn, n:c.n, lk:L.lk, track:ace?'ace':'chess', label:label, level:lv, dow:g.code, dowGroup:g.group,
       dowLabel:g.code==='TT'?'TTH':(g.code||'요일미상'), grade:grade, gradeKo:SYL_GRADE_KO[grade]||'', bu:(c.cn.match(/(?:WI|FA|SU|SP)(\d)/)||[])[1]||'',
-      books:L.items.filter(i=>!i.none && i.a!=='해설' && i.a!=='스토리북').map(i=>[i.a,i.n]), days:days});
+      books:sylBooksFor(L, grade), days:days});
   }));
   return out;
 }
