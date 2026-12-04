@@ -291,14 +291,14 @@ function renderSyllabusHub(b){
     }));
   }catch(e){}
   const src = inwonSrc()+'&bare=1#/syllabus';
-  b.innerHTML = `<div class="iw-fs">
-      <div class="iw-fs-bar">
-        <button class="iw-fs-back" onclick="wonmuGo('hub')">‹ 통합 홈</button>
-        <span class="iw-fs-title">실라버스 · 학사관리</span>
-        <a class="iw-fs-open" href="${src.replace('embed=1&','').replace('&bare=1','')}" target="_blank" rel="noopener">새 탭으로 열기 ↗</a>
-      </div>
-      <iframe class="iw-fs-frame" id="inwonFrame" src="${src}" title="실라버스 · 학사관리" allow="clipboard-write"></iframe>
-    </div>`;
+  /* 전체화면 창(.iw-fs, 통합관리 왼쪽 메뉴까지 덮음)이 아니라 레벨테스트처럼 이 자리(wonmuBody)에 바로 뜬다 — 운영자 요청 2026-12-04 */
+  b.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+      <div class="lt-back" style="margin-bottom:0" onclick="wonmuGo('hub')">‹ 학사관리로</div>
+      <span style="display:flex;gap:14px;align-items:center"><a href="javascript:void(0)" onclick="var f=document.getElementById('inwonFrame');if(f&&confirm('이 창을 새로고침할까요?')){try{f.contentWindow.location.reload()}catch(e){f.src=f.src}}" style="font-size:12.5px;font-weight:700;color:var(--wink2);text-decoration:none">\u21BB 새로고침</a>
+      <a href="${src.replace('embed=1&','').replace('&bare=1','')}" target="_blank" rel="noopener" style="font-size:12.5px;font-weight:700;color:var(--wink2);text-decoration:none">새 탭으로 열기 ↗</a></span>
+    </div>
+    <iframe id="inwonFrame" src="${src}" title="실라버스 · 학사관리" allow="clipboard-write"
+      style="width:100%;height:calc(100vh - 150px);min-height:640px;border:none;background:transparent"></iframe>`;
   inwonHookSso();
 }
 /* 백업 경로 — iframe이 'ready' 보내면 세션을 postMessage로도 넘겨줌(세션 심기 실패 대비) */
