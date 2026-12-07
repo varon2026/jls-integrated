@@ -3011,6 +3011,23 @@ function aceMoveSelectAllVisible(){
   aceMoveRenderResults();
 }
 function aceMoveClearSelection(){ ACE_MOVE_SELECTED.clear(); aceMoveRenderResults(); }
+/* 필터·검색·페이지와 상관없이 명단 전체에서 퇴원 아닌 학생을 고른다(보이는 학생만 고르는 버튼과 다름).
+   장안처럼 명단이 많은 분원에서 한 명씩 누르기 번거롭다는 요청(2026-12-07). */
+function aceMoveSelectAllPeople(){
+  ACE_MOVE_FULLLIST.forEach(x=>{ if(!x.withdrawn) ACE_MOVE_SELECTED.add(x.rec.studentId); });
+  aceMoveRenderResults();
+}
+/* 퇴원 아닌 전원을 한 번에 '진급'으로 확정. 담임이 이미 '진급 안함'으로 고른 학생은 덮어쓰지 않는다. */
+function aceMovePromoteAll(){
+  const all=ACE_MOVE_FULLLIST.filter(x=>!x.withdrawn);
+  const hold=all.filter(x=>aceMoveStatusOf(x)==='hold');
+  const ids=all.filter(x=>aceMoveStatusOf(x)!=='hold').map(x=>x.rec.studentId);
+  if(!ids.length){ toast('진급 처리할 학생이 없어요'); return; }
+  openConfirm('전체 진급 처리',
+    `퇴원 학생을 뺀 ${ids.length}명을 모두 '진급'으로 확정합니다.`+(hold.length?`\n(이미 '진급 안함'으로 고른 ${hold.length}명은 그대로 둡니다)`:'')+`\n\n진행할까요?`,
+    ()=>{ closeModal(); aceMoveSetDecisionBulk(ids, ACE_MOVE_FULLLIST.cohortSemId, (session.role==='teacher'?session.branchId:activeBranchId()), 'promote', null); },
+    {yesLabel:'전체 진급', danger:false});
+}
 function aceMoveBulkOpen(){
   const ids=[...ACE_MOVE_SELECTED];
   if(!ids.length) return;
@@ -3175,6 +3192,8 @@ function aceMoveResultsHtml(isTeacherView, branchId, cohortSemId){
     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--surface-2);border:1px solid var(--line);border-radius:11px;padding:9px 12px;margin-bottom:10px">
       <span style="font-size:12.5px;font-weight:700;color:var(--ink-2)">선택 ${selN}명</span>
       <button class="btn sm primary" ${selN?'':'disabled'} onclick="aceMoveBulkOpen()">선택한 학생 진급여부 일괄 선택</button>
+      <button class="btn sm primary" onclick="aceMovePromoteAll()">전체 진급 (퇴원 제외)</button>
+      <button class="btn sm" onclick="aceMoveSelectAllPeople()">전체선택 (퇴원 제외)</button>
       <button class="btn sm" onclick="aceMoveSelectAllVisible()">보이는 학생 전체선택</button>
       <button class="btn sm" onclick="aceMoveClearSelection()">선택 해제</button>
     </div>
