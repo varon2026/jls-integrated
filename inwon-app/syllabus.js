@@ -292,7 +292,9 @@ function sylCertAce(c, cols, tests){
 function sylCertChess(c, tests){
   if(typeof SYL_CERTC==='undefined') return;
   const gb=c.books.filter(b=>b[0]==='문법').map(b=>b[1]);
-  if(gb.length){
+  /* 문인시가 하나도 안 적힌 반(올리비아 쌤 CHESS 반: 문법인증을 '1차 문법인증시험'으로 적음)은 배정할 시험이 없다.
+     예전엔 이때 asg[-1] 에 push 하다가 '실라버스 화면을 불러오지 못했습니다(reading push)'로 화면 전체가 죽었다. */
+  if(gb.length && tests.length){
     const sec=sylSectionOf(gb[0]);
     if(sec && SYL_CERTC[sec]){
       const reds=SYL_CERTC[sec].filter(x=>x.must), T=tests.map(sylChessNums), asg=tests.map(()=>[]);
