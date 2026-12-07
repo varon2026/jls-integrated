@@ -416,6 +416,22 @@ function sylViewCss(){
   .syv .sv-cb{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px}.syv .sv-cb h4{margin:0 0 8px;font-size:14px}
   .syv .sv-gr{display:flex;gap:8px;align-items:baseline;padding:4px 0;font-size:12.5px}
   .syv .sv-k{flex:none;font-size:10.5px;font-weight:700;border-radius:999px;padding:1px 9px}.syv .sv-k.y{background:var(--b1);color:var(--t1)}.syv .sv-k.n{background:#fdf0c9;color:#9a7416}
+  /* 수정 모드(2026-12-07) — 사이트 보라 톤만 쓰고 이모지는 안 쓴다 */
+  .syv .sv-eb{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+  .syv .sv-eb h4{margin:0 0 6px;font-size:13px;color:var(--pri)}.syv .sv-eb .sv-help{font-size:12px;color:var(--mut);margin-bottom:8px}
+  .syv .sv-sec2{font-size:12px;font-weight:700;color:var(--mut);margin:12px 0 6px}
+  .syv .sv-ck{display:flex;align-items:center;gap:9px;border:1px solid var(--line);border-radius:12px;padding:7px 10px;margin-bottom:6px;font-size:12.5px;cursor:pointer;background:#fff}
+  .syv .sv-ck.on{border-color:var(--pri);background:var(--pri2)}.syv .sv-ck b{font-weight:700;min-width:70px}.syv .sv-ck .v{color:var(--mut);font-size:11.5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .syv .sv-ck em{flex:none;font-style:normal;font-size:10px;font-weight:700;border-radius:999px;padding:0 8px}
+  .syv .sv-chk{width:16px;height:16px;border:1.5px solid #c9c3e3;border-radius:5px;flex:none;position:relative;background:#fff}
+  .syv .sv-ck.on .sv-chk{background:var(--pri);border-color:var(--pri)}.syv .sv-ck.on .sv-chk:after{content:"";position:absolute;left:4px;top:0;width:4px;height:9px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
+  .syv .sv-step{display:flex;align-items:center;gap:8px}.syv .sv-step button{width:30px;height:30px;border-radius:999px;border:1px solid var(--line);background:#fff;cursor:pointer;font:inherit}
+  .syv .sv-step b{min-width:34px;text-align:center;font-size:16px}
+  .syv .sv-dirs{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px}.syv .sv-dirs button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:9px;font:inherit;font-size:13px;color:var(--mut);cursor:pointer}
+  .syv .sv-dirs button.go{background:var(--pri);color:#fff;border-color:var(--pri);font-weight:700}
+  .syv .sv-sum{background:var(--pri2);border-radius:12px;padding:9px 12px;margin-top:10px;font-size:12.5px;font-weight:700;color:var(--pri)}.syv .sv-sum small{display:block;font-weight:400;color:var(--mut)}
+  .syv .sv-si[draggable=true]{cursor:grab}.syv .sv-d.dropok{border:2px dashed var(--pri);background:#faf8ff}
+  .syv .sv-si.chg{background:#f6f3ff;border-radius:6px}
 @media(max-width:860px){.syv .sv-lay{grid-template-columns:1fr}.syv .sv-pw .sv-panel{position:static}.syv .sv-dows0{display:none}.syv .sv-cal,.syv .sv-dows{grid-template-columns:1fr 1fr}.syv .sv-dow{display:none}.syv .sv-stats{flex-wrap:wrap}.syv .sv-stats>div{flex:1 1 30%}}`;
   document.head.appendChild(s);
 }
@@ -461,7 +477,7 @@ function sylTools(){
   h+=`<button class="sv-chip" onclick="${t?`sylDownload('${tk}')`:`toast('위에서 담임을 먼저 골라 주세요','err')`}">실라버스 양식 다운로드</button>`
     +`<button class="sv-chip pri" onclick="${t?`document.getElementById('syFile').click()`:`toast('위에서 담임을 먼저 골라 주세요','err')`}">작성한 양식 올리기</button>`
     +(t?`<input type="file" id="syFile" accept=".xlsx" style="display:none" onchange="sylUpload(this,'${tk}')">`:'');
-  if(SYL.tab==='syl' && sylCanEditPlan()) h+=`<button class="sv-chip ${SYL.editMode?'pri':''}" onclick="SYL.editMode=!SYL.editMode;SYL.edit=false;sylPaint()">${SYL.editMode?'✔ 수정 끝내기':'✏ 수정'}</button>`;
+  if(SYL.tab==='syl' && sylCanEditPlan()) h+=`<button class="sv-chip ${SYL.editMode?'pri':''}" onclick="SYL.editMode=!SYL.editMode;SYL.edit=false;SYL.selCols=[];SYL.shN=1;SYL.textEdit='';sylPaint()">${SYL.editMode?'수정 끝내기':'수정'}</button>`;
   if(mgr && /^sem_2026_winter$/.test(SYL.semId) && SYL.brId==='br_seosuwon') h+=`<button class="sv-chip" onclick="sylSeed()">서수원 겨울 실라버스 불러오기</button>`;
   const r=SYL.range, mo=r.months[SYL.mi];
   h+=`<div class="sv-mn"><button onclick="SYL.mi=Math.max(0,SYL.mi-1);sylPaint()">‹</button><b>${mo.m}월 · ${mo.y}</b><button onclick="SYL.mi=Math.min(${r.months.length-1},SYL.mi+1);sylPaint()">›</button></div></div>`;
@@ -480,7 +496,7 @@ function sylGrid(cell, panel){
       const inR=d.getMonth()===mo.m-1 && iso>=r.startISO && iso<=r.endISO;
       if(!inR){ row+='<div class="sv-d out"></div>'; continue; }
       any=true; const c=cell(iso)||{};
-      row+=`<div class="sv-d ${c.cls||''} ${SYL.sel===iso?'sel':''}" onclick="SYL.sel='${iso}';SYL.addOpen=false;SYL.edit=false;sylPaint()"><div class="sv-dn">${d.getDate()}</div>${c.html||''}</div>`;
+      row+=`<div class="sv-d ${c.cls||''} ${SYL.sel===iso?'sel':''}" ${(SYL.editMode&&SYL.tab==='syl')?`ondragover="event.preventDefault();this.classList.add('dropok')" ondragleave="this.classList.remove('dropok')" ondrop="sylDrop(event,'${iso}')"`:''} onclick="SYL.sel='${iso}';SYL.addOpen=false;SYL.edit=false;sylPaint()"><div class="sv-dn">${d.getDate()}</div>${c.html||''}</div>`;
     }
     if(any) cells+=row;
   }
@@ -545,7 +561,7 @@ function sylPaneSyl(){
   if(!cl.length) return `<div class="sv-panel0"><div class="sv-empty">이 담임은 ${SYL.trk==='ace'?'ACE':'CHESS'} 반이 없습니다.</div></div>`;
   const cur=cl.find(x=>x.i===SYL.ci)||cl[0], c=cur.c, plan=SYL.plans.get(t.key+'|'+c.cn)||null;
   SYL.cur={t:t,c:c,plan:plan};
-  { const ck=t.key+'|'+c.cn; if(SYL.curKey!==ck){ SYL.curKey=ck; SYL.editMode=false; SYL.edit=false; } }
+  { const ck=t.key+'|'+c.cn; if(SYL.curKey!==ck){ SYL.curKey=ck; SYL.editMode=false; SYL.edit=false; SYL.selCols=[]; SYL.shN=1; SYL.textEdit=''; SYL.undo=null; } }
   let h=`<div class="sv-cls">${cl.map(x=>{ const has=!!SYL.plans.get(t.key+'|'+x.c.cn); return `<button class="${x.i===cur.i?'on':''}" onclick="SYL.ci=${x.i};sylPaint()"><b>${esc(x.c.label)} · ${esc(sylDowL(x.c))}${x.c.gradeKo?' · '+x.c.gradeKo:''}</b><span>${x.c.n}명 · ${has?'실라버스 있음':'아직 안 올림'}</span></button>`; }).join('')}</div>`;
   const g={}; c.books.forEach(b=>(g[b[0]]=g[b[0]]||[]).push(b[1]));
   h+=`<div class="sv-bk">${Object.keys(g).map(a=>`<span><em style="background:${SYL_IT_BG[a]||SYL_IT_BG['기타']}">${esc(a)}</em>${g[a].map(esc).join(' · ')}</span>`).join('')}</div>`;
@@ -553,13 +569,13 @@ function sylPaneSyl(){
   const cols=plan.cols||[], byD={}; (plan.days||[]).forEach(d=>byD[d.d]=d);
   const order=[]; cols.forEach(x=>{ const a=String(x.h1||''); if(order.indexOf(a)<0) order.push(a); });
   const kOf=a=>'k'+(Math.max(0,order.indexOf(String(a)))%5);
-  const itemsOf=d=>{ const o=[]; if(d) d.v.forEach((v,j)=>{ const s=sylStrip(v); if(s){ const hd=cols[j]||{}, a=sylAreaOf(hd.h1); o.push({h:hd.h1||'',a:a==='기타'?(hd.h1||'기타'):a,t:s}); } }); return o; };
+  const itemsOf=d=>{ const o=[]; if(d) d.v.forEach((v,j)=>{ const s=sylStrip(v); if(s){ const hd=cols[j]||{}, a=sylAreaOf(hd.h1); o.push({j:j,h:hd.h1||'',a:a==='기타'?(hd.h1||'기타'):a,t:s}); } }); return o; };
   const exMap=sylExamsAll(c,plan), exOf=d=>d?(exMap[d.d]||[]).filter(e=>!e.rev):[];
   h+=sylGrid(iso=>{
     const d=byD[iso], its=itemsOf(d), ex=exOf(d), g2={}; ex.forEach(e=>g2[e.t]=(g2[e.t]||0)+1);
     const badge=SYL_TYPES.filter(k=>g2[k]&&k!=='단어').map(k=>`<i class="${SYL_TC[k]}">${k}</i>`).join('');
     if(!d && !sylNoteOf(iso,c.dowGroup)) return {cls:'no'};
-    return {cls:d?'':'dim', html:(badge?`<span class="sv-xs">${badge}</span>`:'')+sylHolPills(iso,c.dowGroup)+its.slice(0,4).map(x=>`<div class="sv-si"><em class="${kOf(x.h)}">${esc(x.a)}</em><span>${esc(x.t)}</span></div>`).join('')+(its.length>4?`<div class="sv-more">외 ${its.length-4}개</div>`:'')};
+    return {cls:d?'':'dim', html:(badge?`<span class="sv-xs">${badge}</span>`:'')+sylHolPills(iso,c.dowGroup)+its.slice(0,4).map(x=>`<div class="sv-si"${(SYL.editMode&&d)?` draggable="true" ondragstart="sylDragStart(event,'${iso}',${x.j})"`:''}><em class="${kOf(x.h)}">${esc(x.a)}</em><span>${esc(x.t)}</span></div>`).join('')+(its.length>4?`<div class="sv-more">외 ${its.length-4}개</div>`:'')};
   }, sylSylPanel(c, byD[SYL.sel], itemsOf, exOf, kOf));
   return h;
 }
@@ -574,7 +590,7 @@ function sylSylPanel(c, d, itemsOf, exOf, kOf){
   if(!its.length && !ex.length) h+='<div class="sv-empty">이 날 입력된 진도가 없습니다.</div>';
   its.forEach(x=>{ h+=`<div class="sv-ri"><em class="${kOf(x.h)}">${esc(x.a)}</em><b>${esc(x.t)}</b></div>`; });
   ex.forEach(e=>{ h+=`<div class="sv-e"><span class="sv-tt ${SYL_TC[e.t]}">${e.t}</span><b>${esc(e.label||(e.t==='문인시'?'문인시':e.tx))}</b>${e.sub?`<div class="sv-cl">${esc(e.sub)}</div>`:''}</div>`; });
-  return h+(SYL.editMode?sylActBox(iso):'');
+  return h+(SYL.editMode?sylActBox(iso,kOf):'');
 }
 
 /* ── 홈페이지에서 바로 고치기 · 진도 밀기/당기기 (2026-12-07 운영자 요청) ──────────────────
@@ -588,31 +604,47 @@ function sylCanEditPlan(){
   const cu=SYL.cur; if(!cu||!cu.plan) return false;
   return sylIsMgr() || sylTeacherState(cu.t).done;
 }
-function sylActBox(iso){
+function sylActBox(iso,kOf){
   const cu=SYL.cur; if(!cu||!cu.plan||!sylCanEditPlan()) return '';
   const plan=cu.plan, cols=plan.cols||[], d=(plan.days||[]).find(x=>x.d===iso);
-  const hd='<div class="sv-act"><h4>✏ 수정 중</h4>';
-  if(!d) return hd+'<div class="sv-cl">이 날은 이 반의 수업일이 아니에요. 수업이 있는 날짜를 눌러 주세요.</div></div>';
-  return hd+cols.map((c,j)=>`<div class="sv-f"><label>${esc(c.h1||'')}${c.h2?' · '+esc(c.h2):''}</label><textarea id="syEd${j}" rows="2">${esc(d.v[j]||'')}</textarea></div>`).join('')
-    +`<button class="sv-btnp" onclick="sylEditSave('${iso}')">이 날 내용 저장</button>
-    <h4 style="margin-top:14px">진도가 밀리거나 당겨질 때</h4>
-    <div class="sv-row">이 날 수업부터 <select id="syShN">${[1,2,3,4,5].map(n=>`<option value="${n}">${n}번</option>`).join('')}</select> 만큼</div>
-    <button class="sv-chip" style="width:100%;margin-bottom:6px" onclick="sylShift(1)">⏩ 뒤로 밀기 (휴강·진도 늦어짐)</button>
-    <button class="sv-chip" style="width:100%" onclick="sylShift(-1)">⏪ 앞으로 당기기 (진도 빨라짐)</button>
-    <div class="sv-cl" style="margin-top:6px">예) 이 날 수업이 휴강 → '1번' 뒤로 밀기: 이 날은 빈 칸이 되고, 원래 이 날 진도는 다음 수업일로, 그 뒤 진도도 수업 한 번씩 뒤로 가요(방학·공휴일은 건너뜀).</div></div>`;
+  let h='<div class="sv-eb"><h4>수정 중'+(SYL.undo?'<button class="sv-chip" style="float:right" onclick="sylUndo()">되돌리기</button>':'')+'</h4>';
+  if(!d) return h+'<div class="sv-cl">이 날은 이 반의 수업일이 아니에요. 수업이 있는 날짜를 눌러 주세요.</div></div>';
+  if(SYL.textEdit===iso){
+    return h+cols.map((c,j)=>`<div class="sv-f"><label>${esc(c.h1||'')}${c.h2?' · '+esc(c.h2):''}</label><textarea id="syEd${j}" rows="2">${esc(d.v[j]||'')}</textarea></div>`).join('')
+      +`<button class="sv-btnp" onclick="sylEditSave('${iso}')">저장</button><button class="sv-chip" style="width:100%;margin-top:6px" onclick="SYL.textEdit='';sylPaint()">취소</button></div>`;
+  }
+  const sel=SYL.selCols||[], N=SYL.shN||1;
+  h+='<div class="sv-help">달력의 글자를 끌어서 다른 날짜에 놓거나, 아래에서 과목을 체크하고 버튼으로 밀 수 있어요.</div><div class="sv-sec2" style="margin-top:6px">과목 선택 (체크한 과목을 같이 밀어요)</div>';
+  h+=cols.map((c,j)=>{ const a=sylAreaOf(c.h1), nm=a==='기타'?(c.h1||'기타'):a, on=sel.includes(j);
+    return `<div class="sv-ck ${on?'on':''}" onclick="sylToggleCol(${j})"><span class="sv-chk"></span><em class="${kOf?kOf(c.h1||nm):'k0'}">${esc(nm)}</em><b>${esc(c.h2||c.h1||'')}</b><span class="v">${esc(d.v[j]||'')}</span></div>`; }).join('');
+  h+=`<div style="display:flex;gap:6px;margin-top:4px"><button class="sv-chip" onclick="SYL.selCols=${JSON.stringify(cols.map((_,j)=>j))};sylPaint()">전체 선택</button><button class="sv-chip" onclick="SYL.selCols=[];sylPaint()">모두 해제</button></div>`
+   +`<div class="sv-sec2">수업 몇 번?</div><div class="sv-step"><button onclick="SYL.shN=Math.max(1,${N}-1);sylPaint()">−</button><b>${N}번</b><button onclick="SYL.shN=Math.min(10,${N}+1);sylPaint()">+</button><span class="sv-cl">1번 = 다음 수업일</span></div>`
+   +`<div class="sv-dirs"><button class="go" onclick="sylShiftBtn(1)">뒤로 밀기</button><button onclick="sylShiftBtn(-1)">앞으로 당기기</button></div>`
+   +`<div class="sv-sum">${sel.length?esc(sel.map(j=>{const c=cols[j]; return c.h2||c.h1||'';}).join(' · '))+' · '+iso.slice(5).replace('-','/')+'부터 · '+N+'번':'위에서 밀 과목을 체크해 주세요'}<small>체크하지 않은 과목은 그대로 두어요.</small></div>`
+   +`<div style="display:flex;gap:6px;margin-top:10px"><button class="sv-chip" onclick="sylAllOff()">이 날 전체 휴강</button><button class="sv-chip" onclick="SYL.textEdit='${iso}';sylPaint()">글자 직접 고치기</button></div></div>`;
+  return h;
 }
+function sylToggleCol(j){ const s=SYL.selCols||[]; SYL.selCols=s.includes(j)?s.filter(x=>x!==j):s.concat(j); sylPaint(); }
 async function sylPlanWrite(plan){
   if(SYL.missing){ toast('실라버스 표가 없습니다 — sql/syllabus.sql 을 먼저 실행해 주세요','err'); return false; }
+  const key=plan.teacher_key+'|'+plan.class_name, prev=SYL.plans.get(key);
   const row={branch_id:SYL.brId,semester_id:SYL.semId,teacher_key:plan.teacher_key,class_name:plan.class_name,track:plan.track,cols:plan.cols,days:plan.days,updated_by:session.username,updated_at:new Date().toISOString()};
   const r=await sb.from('syl_plans').upsert([row],{onConflict:'branch_id,semester_id,teacher_key,class_name'});
   if(r.error){ console.error(r.error); toast('저장하지 못했습니다','err'); return false; }
-  SYL.plans.set(plan.teacher_key+'|'+plan.class_name,Object.assign({},plan,row)); return true;
+  /* 방금 바꾼 것을 한 번 되돌릴 수 있게 이전 날짜 목록을 들고 있는다(밀기·당기기·수정 공통) */
+  if(prev) SYL.undo={key:key,days:JSON.parse(JSON.stringify(prev.days||[]))};
+  SYL.plans.set(key,Object.assign({},plan,row)); return true;
+}
+async function sylUndo(){
+  const u=SYL.undo, cu=SYL.cur; if(!u||!cu||!cu.plan) return;
+  const plan=SYL.plans.get(u.key); if(!plan) return;
+  if(await sylPlanWrite(Object.assign({},plan,{days:u.days}))){ SYL.undo=null; sylPaint(); toast('되돌렸습니다'); }
 }
 async function sylEditSave(iso){
   const cu=SYL.cur; if(!cu||!cu.plan||!sylCanEditPlan()) return;
   const plan=cu.plan, v=(plan.cols||[]).map((c,j)=>String((el('syEd'+j)||{}).value||'').trim());
   const days=(plan.days||[]).map(d=>d.d===iso?{d:d.d,v:v}:d);
-  if(await sylPlanWrite(Object.assign({},plan,{days:days}))){ sylPaint(); toast('저장했습니다'); }
+  if(await sylPlanWrite(Object.assign({},plan,{days:days}))){ SYL.textEdit=''; sylPaint(); toast('저장했습니다'); }
 }
 /* 수업 요일(월수금=1,3,5 · 화목=2,4). 반 이름에서 못 읽으면 이미 있는 날짜의 요일로 */
 function sylClassDows(c, days){
@@ -620,24 +652,80 @@ function sylClassDows(c, days){
   const set=new Set(days.map(d=>sylD(d.d).getDay())); return [...set];
 }
 function sylIsOff(iso, group){ return SYL.events.some(e=>e.day===iso && e.kind==='off' && (e.dow==='ALL'||e.dow===group||group==='ALL')); }
-async function sylShift(dir){
-  const cu=SYL.cur, iso=SYL.sel; if(!cu||!cu.plan||!iso||!sylCanEditPlan()) return;
-  const plan=cu.plan, c=cu.c, N=Math.max(1,parseInt((el('syShN')||{}).value||'1',10));
+/* 고른 과목(열)만 밀고 당긴다. 다른 과목은 제자리 — 단어시험만 밀리는 경우가 흔해서(운영자 요청 2026-12-07).
+   날짜 목록은 그대로 두고 '고른 과목의 내용만' 수업일 칸을 따라 옮긴다. 학기 끝을 넘으면 뒤에 수업일을 더 만든다.
+   방학·공휴일(kind=off)로 등록된 날은 건너뛴다. 전체 과목을 고르면 예전 '전부 밀기'와 같다. */
+function sylShiftCols(dir, colSet, iso, N){
+  const cu=SYL.cur; if(!cu||!cu.plan) return null;
+  const plan=cu.plan, c=cu.c, ncol=(plan.cols||[]).length;
   const days=(plan.days||[]).slice().sort((a,b)=>a.d<b.d?-1:1), idx=days.findIndex(d=>d.d===iso);
-  if(idx<0){ toast('이 날은 수업일이 아니에요','err'); return; }
-  const empty=()=>({v:(plan.cols||[]).map(()=>'')});
-  let seq=days.slice(idx).map(d=>({v:d.v}));
-  if(dir>0){ for(let k=0;k<N;k++) seq.unshift(empty()); }
-  else{ if(N>seq.length){ toast('뒤에 남은 수업이 '+seq.length+'회차뿐이에요','err'); return; } seq=seq.slice(N); }
-  const dows=sylClassDows(c,days), grp=c.dowGroup||'ALL';
-  const out=days.slice(0,idx); let cur=sylD(iso); const spill=[];
-  /* 비워 둔 칸(밀기로 생긴 빈 수업일)은 날짜만 남기고, 나머지는 수업일마다 한 칸씩 채운다 */
-  for(let n=0, guard=0; n<seq.length && guard<400; guard++, cur.setDate(cur.getDate()+1)){
-    const di=sylIso(cur); if(!dows.includes(cur.getDay())) continue; if(sylIsOff(di,grp)) continue;
-    out.push({d:di,v:seq[n].v}); if(SYL.range && di>SYL.range.endISO) spill.push(di); n++;
+  if(idx<0){ toast('이 날은 수업일이 아니에요','err'); return null; }
+  const S=new Set(colSet), dows=sylClassDows(c,days), grp=c.dowGroup||'ALL';
+  const tail=days.slice(idx);
+  let seq=tail.map(d=>d.v.map((x,j)=>S.has(j)?x:null));          /* 고른 열만 */
+  const keep=tail.map(d=>d.v.map((x,j)=>S.has(j)?'':x));         /* 안 고른 열(제자리) */
+  const blank=()=>(plan.cols||[]).map((_,j)=>S.has(j)?'':null);
+  if(dir>0){ for(let k=0;k<N;k++) seq.unshift(blank()); }
+  else{ if(N>seq.length){ toast('뒤에 남은 수업이 '+seq.length+'번뿐이에요','err'); return null; } seq=seq.slice(N); }
+  /* 놓을 수업일 칸: iso 부터 수업 요일마다, 휴일 제외 */
+  const slots=[]; const cur=sylD(iso);
+  for(let g=0; slots.length<seq.length && g<800; g++, cur.setDate(cur.getDate()+1)){
+    const di=sylIso(cur); if(!dows.includes(cur.getDay())||sylIsOff(di,grp)) continue; slots.push(di);
   }
-  if(spill.length && !confirm('학기 마지막 날 ('+SYL.range.endISO+') 을 넘는 진도가 '+spill.length+'회차 생겨요. 달력에는 안 보입니다.\n그래도 '+(dir>0?'밀까요?':'당길까요?'))) return;
-  if(await sylPlanWrite(Object.assign({},plan,{days:out}))){ sylPaint(); toast(N+'회차 '+(dir>0?'뒤로 밀었습니다':'앞으로 당겼습니다')); }
+  const keepBy={}; tail.forEach((d,i)=>keepBy[d.d]=keep[i]);
+  const out=days.slice(0,idx); const used=new Set();
+  slots.forEach((di,n)=>{
+    const base=keepBy[di]||(plan.cols||[]).map(()=>'');
+    const mv=seq[n]||[];
+    out.push({d:di,v:base.map((x,j)=>S.has(j)?(mv[j]==null?'':mv[j]):x)}); used.add(di);
+  });
+  /* 휴일이라 칸을 못 받은 옛 날짜: 안 고른 과목에 내용이 있으면 그대로 둔다 */
+  tail.forEach(d=>{ if(!used.has(d.d)){ const kv=keepBy[d.d]; if(kv.some(x=>String(x||'').trim())) out.push({d:d.d,v:kv}); } });
+  out.sort((a,b)=>a.d<b.d?-1:1);
+  const spill=out.filter(d=>SYL.range&&d.d>SYL.range.endISO&&d.v.some(x=>String(x||'').trim())).length;
+  return {plan:plan,out:out,spill:spill};
+}
+async function sylShiftApply(dir,colSet,iso,N,what){
+  const r=sylShiftCols(dir,colSet,iso,N); if(!r) return;
+  if(r.spill && !confirm('학기 마지막 날 ('+SYL.range.endISO+') 을 넘는 진도가 생겨요. 달력에는 안 보입니다.\n그래도 '+(dir>0?'밀까요?':'당길까요?'))) return;
+  if(await sylPlanWrite(Object.assign({},r.plan,{days:r.out}))){ sylPaint(); toast((what||'')+N+'번 '+(dir>0?'뒤로 밀었습니다':'앞으로 당겼습니다')); }
+}
+function sylShiftBtn(dir){
+  const cu=SYL.cur, iso=SYL.sel; if(!cu||!cu.plan||!iso||!sylCanEditPlan()) return;
+  const sel=(SYL.selCols||[]).slice(); if(!sel.length){ toast('밀 과목을 먼저 체크해 주세요','err'); return; }
+  sylShiftApply(dir,sel,iso,SYL.shN||1,'');
+}
+function sylAllOff(){
+  const cu=SYL.cur, iso=SYL.sel; if(!cu||!cu.plan||!iso||!sylCanEditPlan()) return;
+  if(!confirm('이 날 수업을 쉬어요 — 모든 과목을 수업 1번씩 뒤로 밀까요?')) return;
+  sylShiftApply(1,(cu.plan.cols||[]).map((_,j)=>j),iso,1,'전체 과목 ');
+}
+/* 끌어서 옮기기: 과목 글자를 다른 날짜 칸에 놓으면 묻는다 */
+function sylDragStart(e,iso,j){ SYL.drag={iso:iso,j:j}; try{ e.dataTransfer.setData('text/plain',iso+'|'+j); e.dataTransfer.effectAllowed='move'; }catch(_){} }
+function sylDrop(e,toIso){
+  e.preventDefault(); document.querySelectorAll('.sv-d.dropok').forEach(x=>x.classList.remove('dropok'));
+  const f=SYL.drag, cu=SYL.cur; SYL.drag=null; if(!f||!cu||!cu.plan||!sylCanEditPlan()||f.iso===toIso) return;
+  if(toIso<f.iso){ toast('앞 날짜로는 끌 수 없어요 — 앞으로 당기기를 써 주세요','err'); return; }
+  const plan=cu.plan, days=(plan.days||[]).slice().sort((a,b)=>a.d<b.d?-1:1);
+  if(!days.some(d=>d.d===f.iso)||!days.some(d=>d.d===toIso)){ toast('수업이 있는 날짜에만 놓을 수 있어요','err'); return; }
+  const dows=sylClassDows(cu.c,days), grp=cu.c.dowGroup||'ALL'; let n=0; const cur=sylD(f.iso);
+  for(let g=0;g<800;g++){ cur.setDate(cur.getDate()+1); const di=sylIso(cur); if(!dows.includes(cur.getDay())||sylIsOff(di,grp)) continue; n++; if(di===toIso) break; if(di>toIso){ n=0; break; } }
+  if(!n){ toast('그 날짜는 수업일이 아니에요','err'); return; }
+  const cols=[...new Set([f.j].concat(SYL.selCols||[]))], nm=cols.map(j=>{const c=plan.cols[j]||{}; return c.h2||c.h1||'';}).join(' · ');
+  SYL.dropReq={from:f.iso,to:toIso,n:n,cols:cols};
+  openModal(`<div style="padding:22px 24px;min-width:320px"><div style="font-weight:800;font-size:15px;margin-bottom:12px">${esc(nm)} · ${f.iso.slice(5).replace('-','/')} → ${toIso.slice(5).replace('-','/')} (수업 ${n}번 뒤)</div>
+    <label style="display:flex;gap:8px;align-items:center;border:1px solid #6f5fd0;background:#efebff;border-radius:10px;padding:9px 12px;margin-bottom:6px;cursor:pointer"><input type="radio" name="sylDm" value="all" checked> 이 뒤 진도도 전부 같이 밀기</label>
+    <label style="display:flex;gap:8px;align-items:center;border:1px solid #e8e5f1;border-radius:10px;padding:9px 12px;margin-bottom:12px;cursor:pointer"><input type="radio" name="sylDm" value="swap"> 이 칸과 서로 바꾸기 (뒤는 그대로)</label>
+    <div style="display:flex;gap:8px"><button class="btn" style="flex:1" onclick="closeModal()">취소</button><button class="btn primary" style="flex:1" onclick="sylDropGo()">적용</button></div></div>`);
+}
+async function sylDropGo(){
+  const r=SYL.dropReq, cu=SYL.cur; if(!r||!cu||!cu.plan) return;
+  const m=(document.querySelector('input[name=sylDm]:checked')||{}).value||'all'; closeModal();
+  if(m==='all'){ await sylShiftApply(1,r.cols,r.from,r.n,''); return; }
+  const plan=cu.plan, S=new Set(r.cols);
+  const days=(plan.days||[]).map(d=>{ if(d.d===r.from){ const o=(plan.days||[]).find(x=>x.d===r.to); return {d:d.d,v:d.v.map((x,j)=>S.has(j)?(o.v[j]||''):x)}; }
+    if(d.d===r.to){ const o=(plan.days||[]).find(x=>x.d===r.from); return {d:d.d,v:d.v.map((x,j)=>S.has(j)?(o.v[j]||''):x)}; } return d; });
+  if(await sylPlanWrite(Object.assign({},plan,{days:days}))){ sylPaint(); toast('서로 바꿨습니다'); }
 }
 /* 문법 인증 범위 — 본사 '인증시험 현황표'(syllabus-cert.js). 문인시(문법 인증시험)가 어느 챕터까지인지 */
 function sylChL(a,sec){ return (/^Pre-Intermediate/.test(sec||'')?'Unit ':'Chap ')+(a.length>1?a[0]+'~'+a[a.length-1]:a[0]); }
