@@ -420,7 +420,9 @@ function sylViewCss(){
   .syv .sv-eb{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
   .syv .sv-eb h4{margin:0 0 6px;font-size:13px;color:var(--pri)}.syv .sv-eb .sv-help{font-size:12px;color:var(--mut);margin-bottom:8px}
   .syv .sv-sec2{font-size:12px;font-weight:700;color:var(--mut);margin:12px 0 6px}
-  .syv .sv-ck{display:flex;align-items:center;gap:9px;border:1px solid var(--line);border-radius:12px;padding:7px 10px;margin-bottom:6px;font-size:12.5px;cursor:pointer;background:#fff}
+  .syv .sv-ck{border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin-bottom:6px;font-size:12.5px;background:#fff}
+  .syv .sv-ckh{display:flex;align-items:center;gap:8px;cursor:pointer;margin-bottom:4px}.syv .sv-ckn{font-weight:700;margin-bottom:4px;word-break:keep-all}
+  .syv .sv-ck textarea{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:8px;padding:6px 8px;font:inherit;font-size:12.5px;resize:vertical;background:#fff;min-height:32px}
   .syv .sv-ck.on{border-color:var(--pri);background:var(--pri2)}.syv .sv-ck b{font-weight:700;min-width:70px}.syv .sv-ck .v{color:var(--mut);font-size:11.5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .syv .sv-ck em{flex:none;font-style:normal;font-size:10px;font-weight:700;border-radius:999px;padding:0 8px}
   .syv .sv-chk{width:16px;height:16px;border:1.5px solid #c9c3e3;border-radius:5px;flex:none;position:relative;background:#fff}
@@ -609,21 +611,19 @@ function sylActBox(iso,kOf){
   const plan=cu.plan, cols=plan.cols||[], d=(plan.days||[]).find(x=>x.d===iso);
   let h='<div class="sv-eb"><h4>수정 중'+(SYL.undo?'<button class="sv-chip" style="float:right" onclick="sylUndo()">되돌리기</button>':'')+'</h4>';
   if(!d) return h+'<div class="sv-cl">이 날은 이 반의 수업일이 아니에요. 수업이 있는 날짜를 눌러 주세요.</div></div>';
-  if(SYL.textEdit===iso){
-    return h+cols.map((c,j)=>`<div class="sv-f"><label>${esc(c.h1||'')}${c.h2?' · '+esc(c.h2):''}</label><textarea id="syEd${j}" rows="2">${esc(d.v[j]||'')}</textarea></div>`).join('')
-      +`<button class="sv-btnp" onclick="sylEditSave('${iso}')">저장</button><button class="sv-chip" style="width:100%;margin-top:6px" onclick="SYL.textEdit='';sylPaint()">취소</button></div>`;
-  }
   const sel=SYL.selCols||[], N=SYL.shN||1;
-  h+='<div class="sv-help">달력의 글자를 끌어서 다른 날짜에 놓거나, 아래에서 과목을 체크하고 버튼으로 밀 수 있어요.</div><div class="sv-sec2" style="margin-top:6px">과목 선택 (체크한 과목을 같이 밀어요)</div>';
+  h+='<div class="sv-help">달력의 글자를 끌어서 다른 날짜에 놓을 수도 있어요.</div><div class="sv-sec2" style="margin-top:6px">과목별 내용 — 글자를 바로 고치거나, 체크해서 밀 수 있어요</div>';
   h+=cols.map((c,j)=>{ const a=sylAreaOf(c.h1), nm=a==='기타'?(c.h1||'기타'):a, on=sel.includes(j);
-    return `<div class="sv-ck ${on?'on':''}" onclick="sylToggleCol(${j})"><span class="sv-chk"></span><em class="${kOf?kOf(c.h1||nm):'k0'}">${esc(nm)}</em><b>${esc(c.h2||c.h1||'')}</b><span class="v">${esc(d.v[j]||'')}</span></div>`; }).join('');
+    return `<div class="sv-ck ${on?'on':''}"><div class="sv-ckh" onclick="sylToggleCol(${j})"><span class="sv-chk"></span><em class="${kOf?kOf(c.h1||nm):'k0'}">${esc(nm)}</em></div><div class="sv-ckn">${esc(c.h2?(c.h1||'')+' · '+c.h2:(c.h1||''))}</div><textarea id="syEd${j}" rows="1" oninput="sylTxDirty()" onclick="event.stopPropagation()">${esc(d.v[j]||'')}</textarea></div>`; }).join('');
+  h+=`<button class="sv-btnp" id="syTxSave" style="display:none;margin-top:2px" onclick="sylEditSave('${iso}')">글자 수정 저장</button>`;
   h+=`<div style="display:flex;gap:6px;margin-top:4px"><button class="sv-chip" onclick="SYL.selCols=${JSON.stringify(cols.map((_,j)=>j))};sylPaint()">전체 선택</button><button class="sv-chip" onclick="SYL.selCols=[];sylPaint()">모두 해제</button></div>`
    +`<div class="sv-sec2">수업 몇 번?</div><div class="sv-step"><button onclick="SYL.shN=Math.max(1,${N}-1);sylPaint()">−</button><b>${N}번</b><button onclick="SYL.shN=Math.min(10,${N}+1);sylPaint()">+</button><span class="sv-cl">1번 = 다음 수업일</span></div>`
    +`<div class="sv-dirs"><button class="go" onclick="sylShiftBtn(1)">뒤로 밀기</button><button onclick="sylShiftBtn(-1)">앞으로 당기기</button></div>`
    +`<div class="sv-sum">${sel.length?esc(sel.map(j=>{const c=cols[j]; return c.h2||c.h1||'';}).join(' · '))+' · '+iso.slice(5).replace('-','/')+'부터 · '+N+'번':'위에서 밀 과목을 체크해 주세요'}<small>체크하지 않은 과목은 그대로 두어요.</small></div>`
-   +`<div style="display:flex;gap:6px;margin-top:10px"><button class="sv-chip" onclick="sylAllOff()">이 날 전체 휴강</button><button class="sv-chip" onclick="SYL.textEdit='${iso}';sylPaint()">글자 직접 고치기</button></div></div>`;
+   +`<div style="display:flex;gap:6px;margin-top:10px"><button class="sv-chip" onclick="sylAllOff()">이 날 전체 휴강</button></div></div>`;
   return h;
 }
+function sylTxDirty(){ const b=el('syTxSave'); if(b) b.style.display='block'; }
 function sylToggleCol(j){ const s=SYL.selCols||[]; SYL.selCols=s.includes(j)?s.filter(x=>x!==j):s.concat(j); sylPaint(); }
 async function sylPlanWrite(plan){
   if(SYL.missing){ toast('실라버스 표가 없습니다 — sql/syllabus.sql 을 먼저 실행해 주세요','err'); return false; }
