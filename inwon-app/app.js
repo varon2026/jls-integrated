@@ -3011,12 +3011,6 @@ function aceMoveSelectAllVisible(){
   aceMoveRenderResults();
 }
 function aceMoveClearSelection(){ ACE_MOVE_SELECTED.clear(); aceMoveRenderResults(); }
-/* 필터·검색·페이지와 상관없이 명단 전체에서 퇴원 아닌 학생을 고른다(보이는 학생만 고르는 버튼과 다름).
-   장안처럼 명단이 많은 분원에서 한 명씩 누르기 번거롭다는 요청(2026-12-07). */
-function aceMoveSelectAllPeople(){
-  ACE_MOVE_FULLLIST.forEach(x=>{ if(!x.withdrawn) ACE_MOVE_SELECTED.add(x.rec.studentId); });
-  aceMoveRenderResults();
-}
 /* 퇴원 아닌 전원을 한 번에 '진급'으로 확정. 담임이 이미 '진급 안함'으로 고른 학생은 덮어쓰지 않는다. */
 function aceMovePromoteAll(){
   const all=ACE_MOVE_FULLLIST.filter(x=>!x.withdrawn);
@@ -3193,8 +3187,6 @@ function aceMoveResultsHtml(isTeacherView, branchId, cohortSemId){
       <span style="font-size:12.5px;font-weight:700;color:var(--ink-2)">선택 ${selN}명</span>
       <button class="btn sm primary" ${selN?'':'disabled'} onclick="aceMoveBulkOpen()">선택한 학생 진급여부 일괄 선택</button>
       <button class="btn sm primary" onclick="aceMovePromoteAll()">전체 진급 (퇴원 제외)</button>
-      <button class="btn sm" onclick="aceMoveSelectAllPeople()">전체선택 (퇴원 제외)</button>
-      <button class="btn sm" onclick="aceMoveSelectAllVisible()">보이는 학생 전체선택</button>
       <button class="btn sm" onclick="aceMoveClearSelection()">선택 해제</button>
     </div>
     <div class="table-wrap"><div class="table-scroll"><table class="grid">
