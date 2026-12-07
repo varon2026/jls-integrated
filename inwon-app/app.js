@@ -1482,16 +1482,27 @@ function aceMoveCandidates(branchId, semId){
   const list = cohortRecs.map(fallRec=>{
     const curRec = (semId===cohortSemId) ? fallRec
       : db.semesterRecords.find(r=>r.studentId===fallRec.studentId && r.semesterId===semId && (r.kind||'regular')!=='exam');
-    const withdrawRec = db.semesterRecords.find(r=>r.studentId===fallRec.studentId && r.branchId===branchId
+    let withdrawRec = db.semesterRecords.find(r=>r.studentId===fallRec.studentId && r.branchId===branchId
       && (r.kind||'regular')!=='exam' && r.status==='withdraw' && relevantSemIds.includes(r.semesterId));
+    /* 에이스가 없는 분원(운정1)은 초5 체스 학생을 에이스가 있는 분원(운정2)으로 '이관'한다.
+       이관은 IMS 에서 전출로 찍혀(status=withdraw + transfer) 예전엔 그대로 '퇴원'으로 셌다(2026 겨울 운정1 77명 중 67명).
+       전출 대상이 연결 분원이고, 그 분원에 이번 학기 정규반 기록이 있으며 거기서 퇴원하지 않았으면 퇴원이 아니라 '이관'으로 본다.
+       이관 학생은 '진급'으로 센다(운정1에는 에이스가 없어 담임이 진급여부를 고르는 일이 없고, 이관 자체가 진급이다). */
+    let curRecX = curRec, transferred = false;
+    const linkedBr = ACE_LINKED_TRANSFER[branchId];
+    if(withdrawRec && withdrawRec.transfer && linkedBr && withdrawRec.transferTo===linkedBr){
+      const inLinked = db.semesterRecords.find(r=>r.studentId===fallRec.studentId && r.branchId===linkedBr
+        && r.semesterId===semId && (r.kind||'regular')!=='exam');
+      if(inLinked && inLinked.status!=='withdraw'){ transferred = true; withdrawRec = null; curRecX = inLinked; }
+    }
     const withdrawn = !!withdrawRec;
-    const dispRec = (curRec && curRec.status==='active') ? curRec : fallRec;
+    const dispRec = (curRecX && curRecX.status==='active') ? curRecX : fallRec;
     /* moved = 지금 에이스 반에 있다(겨울에 정식으로 진급한 학생 + 가을에 미리 간 학생 둘 다).
        early = 코호트인 가을학기 때 이미 에이스 반이었다 = 진짜 얼리버드(2026 여름→가을 조기 이관, B레벨 조기 이관).
        예전엔 둘을 한 값(early)으로 써서, 겨울에 정식 진급한 학생까지 전부 '얼리버드'로 보였다(서수원 겨울 62명). */
     const moved = !withdrawn && !isChess(dispRec.className);
     const early = !withdrawn && !isChess(fallRec.className);
-    return {rec:dispRec, fallRec, curRec:(withdrawRec||curRec), withdrawn, moved, early,
+    return {rec:dispRec, fallRec, curRec:(withdrawRec||curRecX), withdrawn, moved, early, transferred,
       prevClassName: prevMap.get(fallRec.studentId)?.className||null,
       prevClassLabel: prevMap.get(fallRec.studentId)?.classLabel||null};
   });
@@ -3061,7 +3072,7 @@ function aceMoveReportLink(branchId, semId, role, studentCode){
 function aceMoveStatusOf(x){
   if(x.withdrawn) return 'withdraw';
   const o = ACE_MOVE_OUTCOMES[x.rec.studentId];
-  if(!o) return 'undecided';
+  if(!o) return (x.transferred && x.moved) ? 'promote' : 'undecided';   // 에이스 분원으로 이관(에이스 반 배정까지 됨) = 진급
   return o.decision==='promote' ? 'promote' : 'hold';
 }
 /* 상태 배지만(클릭 동작 없음) — 선택 버튼·일괄 처리 결과창에서 같이 쓴다. */
