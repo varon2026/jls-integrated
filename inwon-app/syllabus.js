@@ -561,7 +561,9 @@ function sylSylPanel(c, d, itemsOf, exOf, kOf){
   if(!iso) return `<h3>날짜를 눌러 보세요</h3><div class="sv-empty">그날 수업 진도와 시험을 볼 수 있어요.</div>`;
   const dd=sylD(iso); let h=`<h3>${dd.getMonth()+1}월 ${dd.getDate()}일 (${'일월화수목금토'[dd.getDay()]})</h3>`;
   if(sylCanEditEvents()) h+=sylAcadBox(iso); else { const p=sylHolPills(iso,c.dowGroup); if(p) h+=`<div style="margin-bottom:8px">${p}</div>`; }
-  const its=itemsOf(d), ex=exOf(d);
+  /* '단어' 시험은 위의 진도 줄(성과 단어범위·TEST 칸)과 같은 글자를 한 번 더 뽑은 것이라 여기서는 뺀다(시험 캘린더 탭에서만 씀).
+     예전엔 날짜를 누르면 'TEST Lesson 13 ch & sh' 와 '단어 Lesson 13' 이 둘 다 떠서 같은 시험이 두 개로 보였다. */
+  const its=itemsOf(d), ex=exOf(d).filter(e=>e.t!=='단어');
   if(!its.length && !ex.length) h+='<div class="sv-empty">이 날 입력된 진도가 없습니다.</div>';
   its.forEach(x=>{ h+=`<div class="sv-ri"><em class="${kOf(x.h)}">${esc(x.a)}</em><b>${esc(x.t)}</b></div>`; });
   ex.forEach(e=>{ h+=`<div class="sv-e"><span class="sv-tt ${SYL_TC[e.t]}">${e.t}</span><b>${esc(e.label||(e.t==='문인시'?'문인시':e.tx))}</b>${e.sub?`<div class="sv-cl">${esc(e.sub)}</div>`:''}</div>`; });
