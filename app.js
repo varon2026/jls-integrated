@@ -1255,13 +1255,14 @@ function nwPill(d,p,big,inv){
   return '<span class="nw-pl '+cls+(big?' big':'')+'">'+ar+' '+Math.abs(d)+(p!=null?' <small>('+(p>0?'+':'')+p+'%)</small>':'')+'</span>';
 }
 /* 신규생·퇴원생 비교를 나란히 — 퇴원은 늘어나면 나쁜 것이라 증감 색을 반대로(늘면 분홍) */
-function nwCompareHtml(){ if(session.role!=='admin') return ''; return nwBlock('new')+nwBlock('wd'); }
+/* 본사는 전 분원, 분원 계정은 자기 분원 것만(branchList) — 2026-12-07 분원 요청. 담임은 안 보임 */
+function nwCompareHtml(){ if(session.role==='teacher') return ''; return nwBlock('new')+nwBlock('wd'); }
 function nwBlock(kind){
   const wd=kind==='wd', K=wd?'Wd':'', W=wd?'퇴원생':'신규생';
   /* 퇴원생은 한 학기 밀려서 본다 — 겨울 신규생과 맞대는 건 겨울에 나간 사람이 아니라 '직전 가을학기 퇴원'이라서(운영자 2026-12-01) */
   const cur=wd?prevSemId(state.semId):state.semId, prev=prevSemId(cur), ly=nwPrevYearSem(cur);
   const lv=state['nwLv'+K]||'all', mode=state['nwMode'+K]||'all';
-  const brs=db.branches;   // 본사 전용 — 아래 분원 선택과 무관하게 전 분원
+  const brs=branchList();   // 본사=전 분원, 분원 계정=자기 분원 — 아래 분원 선택과 무관
   const rows=brs.map(b=>({b, c:nwCount(b.id,cur,lv,mode,kind), p:nwCount(b.id,prev,lv,mode,kind), y:nwCount(b.id,ly,lv,mode,kind)}));
   const sum=k=>{ const v=rows.map(r=>r[k]).filter(x=>x!=null); return v.length?v.reduce((a,x)=>a+x,0):null; };
   const T={c:sum('c'), p:sum('p'), y:sum('y')};
