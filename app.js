@@ -2662,11 +2662,16 @@ function aceMoveCandidates(branchId, semId){
   // 두 학기(이 화면이 보는 범위) 안에서 status='withdraw'로 명시된 기록이 있을
   // 때만 진짜 퇴원으로 본다.
   const relevantSemIds = [cohortSemId, nextSemId(cohortSemId)].filter(Boolean);
-  const list = cohortRecs.map(fallRec=>{
+  /* 한 학생이 같은 학기에 기록이 둘일 수 있다(9/10 퇴원 → 10/12 복귀 → 11/26 전출: 퇴원 기록 + 복귀·전출 기록, 운정1 변승우).
+     진급 대상자는 사람 수라 한 명으로 세고, 기록은 전출(이관) 기록을 우선한다. */
+  const cohortByStu = new Map();
+  cohortRecs.forEach(r=>{ const p=cohortByStu.get(r.studentId); if(!p || (r.transfer && !p.transfer)) cohortByStu.set(r.studentId, r); });
+  const list = [...cohortByStu.values()].map(fallRec=>{
     const curRec = (semId===cohortSemId) ? fallRec
       : db.semesterRecords.find(r=>r.studentId===fallRec.studentId && r.semesterId===semId && (r.kind||'regular')!=='exam');
-    let withdrawRec = db.semesterRecords.find(r=>r.studentId===fallRec.studentId && r.branchId===branchId
+    const wdRecs = db.semesterRecords.filter(r=>r.studentId===fallRec.studentId && r.branchId===branchId
       && (r.kind||'regular')!=='exam' && r.status==='withdraw' && relevantSemIds.includes(r.semesterId));
+    let withdrawRec = wdRecs.find(r=>r.transfer) || wdRecs[0];   // 퇴원 기록이 둘이면 전출(이관) 기록을 먼저 본다
     /* 에이스가 없는 분원(운정1)은 초5 체스 학생을 에이스가 있는 분원(운정2)으로 '이관'한다.
        이관은 IMS 에서 전출로 찍혀(status=withdraw + transfer) 예전엔 그대로 '퇴원'으로 셌다(2026 겨울 운정1 77명 중 67명).
        전출 대상이 연결 분원이고, 그 분원에 이번 학기 정규반 기록이 있으며 거기서 퇴원하지 않았으면 퇴원이 아니라 '이관'으로 본다.
