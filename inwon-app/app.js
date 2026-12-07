@@ -4121,7 +4121,12 @@ function closingTable(groups, months, firstColLabel, totalRecs, opts={}){
   const COLSPAN_MONTH = 6;
   const curCnt = rr => rr.filter(x=>x.status==='active').length;   // 현재 재원(재원 상태) 수 — 대시보드와 동일 기준
   // 강사탭: 그 강사가 "현재 담임"인 학생만(= 학생 기록의 teacher가 이 강사). 다른 탭(레벨/학년): 그 그룹 전체.
-  const curOf = g => showCA ? g.recs.filter(r=>r.teacher===g.name) : g.recs;
+  /* 강사탭 '현재' = 그 강사가 지금 맡은 반의 재원생. 예전엔 '학생 기록의 담임 이름 = 이 강사 이름'으로 셌다.
+     그런데 한 반에 담임 표기가 둘이면(퇴원생에게 옛 담임이 남았거나 'Ellie 김주안'/'Ellie김주안' 처럼 띄어쓰기만 다르면)
+     반 전체는 첫 기록의 담임 줄로 들어가는데 '현재'는 이름이 같은 학생만 세서 나머지 재원생이 어느 줄에도 안 잡혔다.
+     (2026 여름 수원분원 — 줄 합 325 ↔ 맨 밑 335. 같은 모양이 여러 분원·옛 학기에도 있었다.)
+     이제 teacherGroupsWithChanges 가 이미 정해 둔 '지금 맡은 반'(currentRecs)을 쓴다 — 반마다 정확히 한 줄에만 들어가서 합이 맨 밑과 맞는다. */
+  const curOf = g => showCA ? (g.currentRecs || g.recs.filter(r=>r.teacher===g.name)) : g.recs;
  
   // 한 그룹의 특정 레코드셋으로 월별 셀 HTML 생성 (split 없이 단순 — CHESS/ACE 행용)
   function cellsHtmlSimple(recs, extraCls){
