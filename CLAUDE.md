@@ -772,7 +772,7 @@ python3 -I tools/at_report_make.py 성적.xlsx --title "2026 겨울학기 AT시�
 
 ## 8-10. 신규생·퇴원생 비교 (통합관리 › 대시보드 › 경영 분석 — 본사는 전 분원, 분원 계정은 자기 분원만)
 
-이사님 요청(2026-12-01). 경영 분석 맨 위에 **이번 학기 / 직전 학기 / 작년 같은 학기** 신규생 수를 분원별로 비교합니다**분원 계정도 같은 카드가 보이고 자기 분원 숫자만 나옵니다**(2026-12-07 요청, `branchList()`; 담임은 안 보임). (`app.js` 의 `nwCompareHtml` · `nwCount` · `nwPrevYearSem` · `nwSemStart`, 스타일 `style.css` `.nw-*`).
+이사님 요청(2026-12-01). 경영 분석 맨 위에 **이번 학기 / 직전 학기 / 작년 같은 학기** 신규생 수를 분원별로 비교합니다. **분원 계정도 같은 카드가 보이고 자기 분원 숫자만 나옵니다**(2026-12-07 요청, `branchList()`; 담임은 안 보임). (`app.js` 의 `nwCompareHtml` · `nwCount` · `nwPrevYearSem` · `nwSemStart`, 스타일 `style.css` `.nw-*`).
 
 - **신규 = 인원 현황의 신규와 같은 기준**입니다: `enrollMonth(r)!=null && !r.transferIn` (신규+복귀 합산, 전입 제외, 내신반 제외). 숫자가 인원 현황과 다르면 버그입니다.
 - 토글 둘: `학기 전체 / 개강 후 30일`, `전체 / CHESS / ACE`. 진행 중인 학기는 명단이 덜 올라왔고 지난 학기는 다 찬 값이라 **그냥 비교하면 이번 학기가 불리**해서 30일 토글을 뒀습니다(개강일 = 학기 첫 달 1일).
@@ -862,6 +862,8 @@ python3 -I tools/at_report_make.py 성적.xlsx --title "2026 겨울학기 AT시�
 - 가짜 Supabase + Playwright 로 확인: 양식 생성 → 값 채움 → 파일 → 업로드 화면 경로 → 캘린더 표시(ACE·CHESS 둘 다), 학사일정 추가·기본 일정 넣기. **실제 Supabase·실제 엑셀 프로그램으로 연 모양은 아직 못 봤다.** 서수원 6명 데이터는 대장이 이 화면으로 올리면 된다(존·올리비아는 파일 대기).
 
 ## 9. 지금 하던 일 (이어서 하실 것)
+
+**새 시험지 적용 분원(2026-12-07)**: 탕정 + 운정1(`br_unjeong1`) + 운정2(`br_unjeong2`). `leveltest/chess.js` 의 `NEW_TEST_BRANCH_IDS` 한 곳이 기준이고 `isChessV2`·`isTangjeongEntry`(B/PA1 배정)·`buildCoverPage` 표지가 모두 이 목록을 본다. 분원을 늘리면 여기에만 추가. 가짜 데이터로만 확인.
 
 **CHESS 신규 레벨테스트 시험지 전면 교체**
 

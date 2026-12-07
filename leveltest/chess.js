@@ -104,7 +104,11 @@ function chessAnswerMatches(user, correct, alts) {
    그대로 쓴다 — 그래서 다른 분원 D1~L4는 한 줄도 안 바뀐다.
    브랜치 판정은 leveltest/integration.js가 셋업하는 window.__LT_ENTRY.branch(쿼리 ?branch=)를 본다.
    ============================================================================ */
-const CHESS_V2_BRANCH_ID = "br_22jcktj";
+/* 새 시험지를 쓰는 분원 목록 — 탕정에 이어 운정1·운정2도 같은 걸로 쓴다(2026-12-07 운영자 요청).
+   분원을 더 늘릴 땐 여기에만 추가하면 chess.js·common.js 세 곳이 같이 따라간다.
+   예전엔 탕정 id가 chess.js·common.js 에 따로 박혀 있어 한쪽만 고치면 시험지와 표지가 어긋났다. */
+const NEW_TEST_BRANCH_IDS = ["br_22jcktj", "br_unjeong1", "br_unjeong2"];
+function isNewTestBranch(id) { return NEW_TEST_BRANCH_IDS.indexOf(id) >= 0; }
 function isChessV2() {
   try {
     /* 저장된 성적표를 나중에 열람할 때(?view=)는 "지금 보는 사람이 어느 분원이냐"가 아니라
@@ -116,7 +120,7 @@ function isChessV2() {
     if (LAST_CHESS_SESSION && LAST_CHESS_SESSION.dataVersion) {
       return LAST_CHESS_SESSION.dataVersion === "v2";
     }
-    return !!(window.__LT_ENTRY && window.__LT_ENTRY.branch === CHESS_V2_BRANCH_ID);
+    return !!(window.__LT_ENTRY && isNewTestBranch(window.__LT_ENTRY.branch));
   } catch (e) {
     return false;
   }

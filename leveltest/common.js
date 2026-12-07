@@ -3083,7 +3083,7 @@ function isVTBundledGrade(grade) {
 }
 /* 지금 레벨테스트가 탕정분원(아산탕정분원) 입장으로 열렸는지 — 표지·B레벨 등 탕정 전용 처리에 쓴다 */
 function isTangjeongEntry() {
-  return !!(window.__LT_ENTRY && window.__LT_ENTRY.branch === "br_22jcktj");
+  return !!(window.__LT_ENTRY && isNewTestBranch(window.__LT_ENTRY.branch));
 }
 function getAssignedLevel(grade, examName, score, testDate = "") {
   /* promotedGradeFor로 먼저 "다음 학년 시험을 봤으면 다음 학년인 셈 치고" 나면,
@@ -3267,7 +3267,7 @@ function getLevelOptions(grade, examName) {
    쓴다(예전엔 general.js/sat.js가 넘겨주는 introText를 시험마다 다르게 썼지만,
    새 표지 시안엔 그 자리가 이 고정 문단 하나뿐이다). */
 function buildCoverPage(memberCode, name, school, grade, testDate, title, introText) {
-  if (window.__LT_ENTRY && window.__LT_ENTRY.branch === "br_22jcktj") {
+  if (window.__LT_ENTRY && isNewTestBranch(window.__LT_ENTRY.branch)) {
     return jlsCoverPageHTML({
       name, school, grade, testType: title, testDate,
       rImage: "cover-r-green.png",
