@@ -549,8 +549,8 @@ function sylPanel(byDay){
   if(!ex.length) h+='<div class="sv-empty">이 날 시험이 없습니다.</div>';
   SYL_TYPES.forEach(k=>{
     const g=ex.filter(x=>x.e.t===k); if(!g.length) return;
-    h+=`<div class="sv-sec ${SYL_TC[k]}">${k} · ${g.length}건</div>`;
-    g.forEach(x=>{ h+=`<div class="sv-e"><span class="sv-tt ${SYL_TC[k]}">${k}</span><b>${esc(x.e.label||(k==='문인시'?'문인시':x.e.tx))}</b>${x.e.certTxt?`<div class="sv-cl">${esc(x.e.certTxt)}</div>`:''}<div class="sv-cl">${esc(x.c.label)} ${esc(sylDowL(x.c))} · ${esc(x.t.name)}</div>${x.e.sub?`<div class="sv-cl">${esc(x.e.sub)}</div>`:(x.e.bk&&k!=='CHAT'?`<div class="sv-cl">${esc(x.e.bk)}</div>`:'')}</div>`; });
+    h+=`<div class="sv-sec ${SYL_TC[k]}">${k} · ${g.length}건${(k==='문인시'||k==='CHAT')?' · 응시 '+g.reduce((n,x)=>n+(x.c.n||0),0)+'명':''}</div>`;
+    g.forEach(x=>{ h+=`<div class="sv-e"><span class="sv-tt ${SYL_TC[k]}">${k}</span><b>${esc(x.e.label||(k==='문인시'?'문인시':x.e.tx))}</b>${x.e.certTxt?`<div class="sv-cl">${esc(x.e.certTxt)}</div>`:''}<div class="sv-cl">${esc(x.c.label)} ${esc(sylDowL(x.c))} · ${esc(x.t.name)}${(k==='문인시'||k==='CHAT')?' · '+(x.c.n||0)+'명':''}</div>${x.e.sub?`<div class="sv-cl">${esc(x.e.sub)}</div>`:(x.e.bk&&k!=='CHAT'?`<div class="sv-cl">${esc(x.e.bk)}</div>`:'')}</div>`; });
   });
   return h;
 }
