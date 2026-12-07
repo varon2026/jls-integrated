@@ -613,8 +613,11 @@ function sylActBox(iso,kOf){
   if(!d) return h+'<div class="sv-cl">이 날은 이 반의 수업일이 아니에요. 수업이 있는 날짜를 눌러 주세요.</div></div>';
   const sel=SYL.selCols||[], N=SYL.shN||1;
   h+='<div class="sv-help">달력의 글자를 끌어서 다른 날짜에 놓을 수도 있어요.</div><div class="sv-sec2" style="margin-top:6px">과목별 내용 — 글자를 바로 고치거나, 체크해서 밀 수 있어요</div>';
-  h+=cols.map((c,j)=>{ const a=sylAreaOf(c.h1), nm=a==='기타'?(c.h1||'기타'):a, on=sel.includes(j);
-    return `<div class="sv-ck ${on?'on':''}"><div class="sv-ckh" onclick="sylToggleCol(${j})"><span class="sv-chk"></span><em class="${kOf?kOf(c.h1||nm):'k0'}">${esc(nm)}</em></div><div class="sv-ckn">${esc(c.h2?(c.h1||'')+' · '+c.h2:(c.h1||''))}</div><textarea id="syEd${j}" rows="1" oninput="sylTxDirty()" onclick="event.stopPropagation()">${esc(d.v[j]||'')}</textarea></div>`; }).join('');
+  h+=cols.map((c,j)=>{ const a=sylAreaOf(c.h1); let nm=a==='기타'?(c.h1||'기타'):a, on=sel.includes(j);
+    /* 단어 뱃지는 '성과 단어'/'활용 단어'로 구분해 보여 준다(둘 다 '단어'라 헷갈림). 뱃지와 같은 글자가 이름 줄에 또 나오면 뺀다(운영자 요청) */
+    if(nm==='단어') nm=/활용/.test(c.h1||'')?'활용 단어':(/성과/.test(c.h1||'')?'성과 단어':'단어');
+    const full=c.h2?(c.h1||'')+' · '+c.h2:(c.h1||''), z=x=>String(x).replace(/\s/g,''), same=!full||z(full).indexOf(z(nm))>=0||z(nm).indexOf(z(full))>=0;
+    return `<div class="sv-ck ${on?'on':''}"><div class="sv-ckh" onclick="sylToggleCol(${j})"><span class="sv-chk"></span><em class="${kOf?kOf(c.h1||nm):'k0'}">${esc(nm)}</em></div>${same?'':`<div class="sv-ckn">${esc(full)}</div>`}<textarea id="syEd${j}" rows="1" oninput="sylTxDirty()" onclick="event.stopPropagation()">${esc(d.v[j]||'')}</textarea></div>`; }).join('');
   h+=`<button class="sv-btnp" id="syTxSave" style="display:none;margin-top:2px" onclick="sylEditSave('${iso}')">글자 수정 저장</button>`;
   h+=`<div style="display:flex;gap:6px;margin-top:4px"><button class="sv-chip" onclick="SYL.selCols=${JSON.stringify(cols.map((_,j)=>j))};sylPaint()">전체 선택</button><button class="sv-chip" onclick="SYL.selCols=[];sylPaint()">모두 해제</button></div>`
    +`<div class="sv-sec2">수업 몇 번?</div><div class="sv-step"><button onclick="SYL.shN=Math.max(1,${N}-1);sylPaint()">−</button><b>${N}번</b><button onclick="SYL.shN=Math.min(10,${N}+1);sylPaint()">+</button><span class="sv-cl">1번 = 다음 수업일</span></div>`
