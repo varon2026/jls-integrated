@@ -436,7 +436,7 @@ function sylPaint(){
     const s=sylTeacherState(t);
     if(!s.done){ sylHost().innerHTML=h+`<div class="sy-lock"><b>아직 열리지 않았어요</b><p>분원 관리자가 <b>교재 배부</b>를 하면(한 권이라도) 실라버스 화면이 열리고 양식 업로드도 할 수 있습니다.<br>(지금 ${s.del} / ${s.all}권 배부됨)</p></div></div>`; return; } }
   if(SYL.tab==='cert') h+=sylPaneCert();
-  else { if(SYL.tab==='syl') sylSylPick(); h+=sylTools()+(SYL.tab==='syl'?sylPaneSyl():sylPaneCal()); }
+  else { if(SYL.tab==='syl') sylSylPick(); /* 수정 버튼이 '지금 보는 반'을 알아야 해서 오른쪽 내용을 먼저 만든다 */ const pane=SYL.tab==='syl'?sylPaneSyl():sylPaneCal(); h+=sylTools()+pane; }
   h+='</div>';
   sylHost().innerHTML=h;
 }
@@ -461,6 +461,7 @@ function sylTools(){
   h+=`<button class="sv-chip" onclick="${t?`sylDownload('${tk}')`:`toast('위에서 담임을 먼저 골라 주세요','err')`}">실라버스 양식 다운로드</button>`
     +`<button class="sv-chip pri" onclick="${t?`document.getElementById('syFile').click()`:`toast('위에서 담임을 먼저 골라 주세요','err')`}">작성한 양식 올리기</button>`
     +(t?`<input type="file" id="syFile" accept=".xlsx" style="display:none" onchange="sylUpload(this,'${tk}')">`:'');
+  if(SYL.tab==='syl' && sylCanEditPlan()) h+=`<button class="sv-chip ${SYL.editMode?'pri':''}" onclick="SYL.editMode=!SYL.editMode;SYL.edit=false;sylPaint()">${SYL.editMode?'✔ 수정 끝내기':'✏ 수정'}</button>`;
   if(mgr && /^sem_2026_winter$/.test(SYL.semId) && SYL.brId==='br_seosuwon') h+=`<button class="sv-chip" onclick="sylSeed()">서수원 겨울 실라버스 불러오기</button>`;
   const r=SYL.range, mo=r.months[SYL.mi];
   h+=`<div class="sv-mn"><button onclick="SYL.mi=Math.max(0,SYL.mi-1);sylPaint()">‹</button><b>${mo.m}월 · ${mo.y}</b><button onclick="SYL.mi=Math.min(${r.months.length-1},SYL.mi+1);sylPaint()">›</button></div></div>`;
@@ -544,6 +545,7 @@ function sylPaneSyl(){
   if(!cl.length) return `<div class="sv-panel0"><div class="sv-empty">이 담임은 ${SYL.trk==='ace'?'ACE':'CHESS'} 반이 없습니다.</div></div>`;
   const cur=cl.find(x=>x.i===SYL.ci)||cl[0], c=cur.c, plan=SYL.plans.get(t.key+'|'+c.cn)||null;
   SYL.cur={t:t,c:c,plan:plan};
+  { const ck=t.key+'|'+c.cn; if(SYL.curKey!==ck){ SYL.curKey=ck; SYL.editMode=false; SYL.edit=false; } }
   let h=`<div class="sv-cls">${cl.map(x=>{ const has=!!SYL.plans.get(t.key+'|'+x.c.cn); return `<button class="${x.i===cur.i?'on':''}" onclick="SYL.ci=${x.i};sylPaint()"><b>${esc(x.c.label)} · ${esc(sylDowL(x.c))}${x.c.gradeKo?' · '+x.c.gradeKo:''}</b><span>${x.c.n}명 · ${has?'실라버스 있음':'아직 안 올림'}</span></button>`; }).join('')}</div>`;
   const g={}; c.books.forEach(b=>(g[b[0]]=g[b[0]]||[]).push(b[1]));
   h+=`<div class="sv-bk">${Object.keys(g).map(a=>`<span><em style="background:${SYL_IT_BG[a]||SYL_IT_BG['기타']}">${esc(a)}</em>${g[a].map(esc).join(' · ')}</span>`).join('')}</div>`;
@@ -570,10 +572,9 @@ function sylSylPanel(c, d, itemsOf, exOf, kOf){
      예전엔 날짜를 누르면 'TEST Lesson 13 ch & sh' 와 '단어 Lesson 13' 이 둘 다 떠서 같은 시험이 두 개로 보였다. */
   const its=itemsOf(d), ex=exOf(d).filter(e=>e.t!=='단어');
   if(!its.length && !ex.length) h+='<div class="sv-empty">이 날 입력된 진도가 없습니다.</div>';
-  if(SYL.edit===iso && SYL.cur && SYL.cur.plan) return h+sylEditBox(iso);
   its.forEach(x=>{ h+=`<div class="sv-ri"><em class="${kOf(x.h)}">${esc(x.a)}</em><b>${esc(x.t)}</b></div>`; });
   ex.forEach(e=>{ h+=`<div class="sv-e"><span class="sv-tt ${SYL_TC[e.t]}">${e.t}</span><b>${esc(e.label||(e.t==='문인시'?'문인시':e.tx))}</b>${e.sub?`<div class="sv-cl">${esc(e.sub)}</div>`:''}</div>`; });
-  return h+sylActBox(iso);
+  return h+(SYL.editMode?sylActBox(iso):'');
 }
 
 /* ── 홈페이지에서 바로 고치기 · 진도 밀기/당기기 (2026-12-07 운영자 요청) ──────────────────
@@ -589,19 +590,16 @@ function sylCanEditPlan(){
 }
 function sylActBox(iso){
   const cu=SYL.cur; if(!cu||!cu.plan||!sylCanEditPlan()) return '';
-  const on=(cu.plan.days||[]).some(d=>d.d===iso);
-  if(!on) return '<div class="sv-act"><div class="sv-cl">이 날은 이 반의 수업일이 아니에요.</div></div>';
-  return `<div class="sv-act"><button class="sv-chip pri" style="width:100%" onclick="SYL.edit='${iso}';sylPaint()">✏ 이 날 내용 수정</button>
-    <h4>진도가 밀리거나 당겨질 때</h4>
-    <div class="sv-row"><select id="syShN">${[1,2,3,4,5].map(n=>`<option value="${n}">${n}회차</option>`).join('')}</select></div>
-    <button class="sv-chip" style="width:100%;margin-bottom:6px" onclick="sylShift(1)">⏩ 이 날부터 뒤로 밀기</button>
-    <button class="sv-chip" style="width:100%" onclick="sylShift(-1)">⏪ 이 날부터 앞으로 당기기</button>
-    <div class="sv-cl" style="margin-top:6px">밀기: 이 날 진도가 선택한 회차만큼 뒤로 가고 이 날 칸은 비어요. 당기기: 이 날부터 그 회차 분량을 지우고 뒤 진도를 앞으로 당겨요.</div></div>`;
-}
-function sylEditBox(iso){
-  const cu=SYL.cur, plan=cu.plan, cols=plan.cols||[], d=(plan.days||[]).find(x=>x.d===iso)||{v:[]};
-  return `<div class="sv-act">`+cols.map((c,j)=>`<div class="sv-f"><label>${esc(c.h1||'')}${c.h2?' · '+esc(c.h2):''}</label><textarea id="syEd${j}" rows="2">${esc(d.v[j]||'')}</textarea></div>`).join('')
-    +`<button class="sv-btnp" onclick="sylEditSave('${iso}')">저장</button><button class="sv-chip" style="width:100%;margin-top:6px" onclick="SYL.edit=false;sylPaint()">취소</button></div>`;
+  const plan=cu.plan, cols=plan.cols||[], d=(plan.days||[]).find(x=>x.d===iso);
+  const hd='<div class="sv-act"><h4>✏ 수정 중</h4>';
+  if(!d) return hd+'<div class="sv-cl">이 날은 이 반의 수업일이 아니에요. 수업이 있는 날짜를 눌러 주세요.</div></div>';
+  return hd+cols.map((c,j)=>`<div class="sv-f"><label>${esc(c.h1||'')}${c.h2?' · '+esc(c.h2):''}</label><textarea id="syEd${j}" rows="2">${esc(d.v[j]||'')}</textarea></div>`).join('')
+    +`<button class="sv-btnp" onclick="sylEditSave('${iso}')">이 날 내용 저장</button>
+    <h4 style="margin-top:14px">진도가 밀리거나 당겨질 때</h4>
+    <div class="sv-row">이 날 수업부터 <select id="syShN">${[1,2,3,4,5].map(n=>`<option value="${n}">${n}번</option>`).join('')}</select> 만큼</div>
+    <button class="sv-chip" style="width:100%;margin-bottom:6px" onclick="sylShift(1)">⏩ 뒤로 밀기 (휴강·진도 늦어짐)</button>
+    <button class="sv-chip" style="width:100%" onclick="sylShift(-1)">⏪ 앞으로 당기기 (진도 빨라짐)</button>
+    <div class="sv-cl" style="margin-top:6px">예) 이 날 수업이 휴강 → '1번' 뒤로 밀기: 이 날은 빈 칸이 되고, 원래 이 날 진도는 다음 수업일로, 그 뒤 진도도 수업 한 번씩 뒤로 가요(방학·공휴일은 건너뜀).</div></div>`;
 }
 async function sylPlanWrite(plan){
   if(SYL.missing){ toast('실라버스 표가 없습니다 — sql/syllabus.sql 을 먼저 실행해 주세요','err'); return false; }
@@ -614,7 +612,7 @@ async function sylEditSave(iso){
   const cu=SYL.cur; if(!cu||!cu.plan||!sylCanEditPlan()) return;
   const plan=cu.plan, v=(plan.cols||[]).map((c,j)=>String((el('syEd'+j)||{}).value||'').trim());
   const days=(plan.days||[]).map(d=>d.d===iso?{d:d.d,v:v}:d);
-  if(await sylPlanWrite(Object.assign({},plan,{days:days}))){ SYL.edit=false; sylPaint(); toast('저장했습니다'); }
+  if(await sylPlanWrite(Object.assign({},plan,{days:days}))){ sylPaint(); toast('저장했습니다'); }
 }
 /* 수업 요일(월수금=1,3,5 · 화목=2,4). 반 이름에서 못 읽으면 이미 있는 날짜의 요일로 */
 function sylClassDows(c, days){
