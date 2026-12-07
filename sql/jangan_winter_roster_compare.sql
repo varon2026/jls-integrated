@@ -14,4 +14,5 @@ from public.students s
 left join fa on fa.student_id=s.id
 left join wi on wi.student_id=s.id
 where fa.id is not null or wi.id is not null
-order by s.name;
+order by s.name
+limit 5000;   -- Supabase 편집기는 limit 이 없으면 100줄만 돌려준다(2026-12-07 100줄만 내려와서 대조 못 함)
