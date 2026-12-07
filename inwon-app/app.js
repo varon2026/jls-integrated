@@ -4420,7 +4420,14 @@ function applyClassMoves(groups, branchId, semId, months, recs, keyOf, makeGroup
        월초 명단엔 없어야 하는데, 예전엔 기록을 읽는 순서에 따라 들어갔다 나갔다 했다. */
     const touched=new Set([originName]);
     list.forEach(x=>{ touched.add(x.fromT); touched.add(x.toT); });
-    touched.forEach(t=>{ const g=ensureG(t); g.baseRecs=g.baseRecs.filter(r=> r.studentId!==studentId); });
+    touched.forEach(t=>ensureG(t));
+    /* 이 학생은 '모든' 그룹의 월초 명단에서 일단 뺀다(거쳐 간 그룹만이 아니라).
+       이동 기록과 학생 기록의 반이 서로 안 맞는 학생이 있다 — 기록상 이동했는데 학생의 현재 반은 옛 반인 경우.
+       예전엔 '거쳐 간 그룹'에서만 뺐다. 그런데 학기 첫날 이동(처음부터 그 반)으로 판정되면 옛 반 담임은
+       거쳐 간 그룹에 안 들어가서, 학생 기록의 반(옛 반 담임 줄)과 새 반 담임 줄 양쪽 월초에 같이 잡혔다.
+       (2026 가을 수원분원 노연서 — 9/1 MA1 Anna → MA2 Hailey 이동인데 학생 기록은 MA1 그대로.
+        ACE 월초 9·10·11월이 줄 합 > 맨 밑 합계로 +1 씩 어긋났다.) 정상 학생은 한 그룹에만 있어서 달라지는 게 없다. */
+    groups.forEach(g=>{ g.baseRecs=g.baseRecs.filter(r=> r.studentId!==studentId); });
     ensureG(originName).baseRecs.push(rec);
     list.forEach(x=>{
       const aff=monthAfter(x.mMonth);   // 월초가 바뀌는(하이라이트) 달 = 이동월 다음 달
