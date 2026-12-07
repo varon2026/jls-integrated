@@ -612,15 +612,26 @@ async function sylSeedWinter(){
    같은 반이 이미 올라가 있으면 그 반은 이 데이터로 바뀐다(그래서 먼저 묻는다) */
 async function sylSeed(){
   if(SYL.missing){ toast('실라버스 표가 없습니다 — sql/syllabus.sql 을 먼저 실행해 주세요','err'); return; }
-  if(!confirm('서수원 2026 겨울학기 실라버스(Rachel·Mark·Lia·Lily·Sonya·Victoria 6명 · 21개 반)를 불러올까요?\n이미 올라간 같은 반은 이 데이터로 바뀝니다.')) return;
+  if(!confirm('서수원 2026 겨울학기 실라버스(Rachel·Mark·Lia·Lily·Sonya·Victoria 6명 · 21개 반 + Olivia 4개 반)를 불러올까요?\n이미 올라간 같은 반은 이 데이터로 바뀝니다.')) return;
   try{
-    if(typeof SYL_SEED_SEOSUWON==='undefined') await new Promise((ok,no)=>{ const sc=document.createElement('script'); sc.src=(SYL.host?'inwon-app/':'')+'syllabus-seed.js?v='+Date.now(); sc.onload=ok; sc.onerror=no; document.head.appendChild(sc); });
+    if(typeof SYL_SEED_SEOSUWON==='undefined' || typeof SYL_SEED_OLIVIA==='undefined') await new Promise((ok,no)=>{ const sc=document.createElement('script'); sc.src=(SYL.host?'inwon-app/':'')+'syllabus-seed.js?v='+Date.now(); sc.onload=ok; sc.onerror=no; document.head.appendChild(sc); });
     const known=new Set(); SYL.M.teachers.forEach(t=>t.levels.forEach(L=>L.classes.forEach(c=>known.add(t.key+'|'+c.cn))));
     const rows=[], skip=[];
-    SYL_SEED_SEOSUWON.forEach(p=>{ if(!known.has(p.teacher_key+'|'+p.class_name)){ skip.push(p.class_name); return; }
+    /* 올리비아 쌤 파일은 반 이름·담임 표기가 엑셀에 없다(시트 이름이 'MWF_1부_DSA2' 꼴) — 담임 영문이름 Olivia 의 반 중
+       레벨·부(WI1…)·요일이 같은 반을 명단에서 찾아 붙인다. 못 찾거나 둘 이상이면 건너뛰고 알린다(엉뚱한 반에 넣느니 비움). */
+    const oli=[];
+    if(typeof SYL_SEED_OLIVIA!=='undefined'){
+      SYL_SEED_OLIVIA.forEach(o=>{
+        const hit=[]; SYL.M.teachers.forEach(t=>{ if(!/olivia/i.test(t.name||'')) return; t.levels.forEach(L=>L.classes.forEach(c=>{
+          if(new RegExp('^\\['+o.level+'(\\([^)]*\\))?\\]?\\s*[A-Za-z]{2}'+o.bu+'\\s*/\\s*'+o.day+'\\s*/','i').test(c.cn)) hit.push({t:t,cn:c.cn}); })); });
+        if(hit.length!==1){ skip.push('Olivia '+o.level+' '+o.day+' '+o.bu+'부('+(hit.length?'반이 '+hit.length+'개 맞음':'명단에 없음')+')'); return; }
+        oli.push({teacher_key:hit[0].t.key,class_name:hit[0].cn,track:o.track,cols:o.cols,days:o.days});
+      });
+    }
+    SYL_SEED_SEOSUWON.concat(oli).forEach(p=>{ if(!known.has(p.teacher_key+'|'+p.class_name)){ skip.push(p.class_name); return; }
       rows.push({branch_id:SYL.brId,semester_id:SYL.semId,teacher_key:p.teacher_key,class_name:p.class_name,track:p.track,cols:p.cols,days:p.days,updated_by:session.username,updated_at:new Date().toISOString()}); });
     if(rows.length){ const r=await sb.from('syl_plans').upsert(rows,{onConflict:'branch_id,semester_id,teacher_key,class_name'}); if(r.error) throw r.error; rows.forEach(p=>SYL.plans.set(p.teacher_key+'|'+p.class_name,p)); }
-    sylPaint(); toast(rows.length+'개 반을 불러왔습니다'+(skip.length?' · 명단에 없어 건너뜀 '+skip.length+'개':''));
+    sylPaint(); toast(rows.length+'개 반을 불러왔습니다'+(skip.length?' · 건너뜀 '+skip.length+'개 — '+skip.join(', '):''));
   }catch(e){ console.error(e); toast('불러오지 못했습니다','err'); }
 }
 
