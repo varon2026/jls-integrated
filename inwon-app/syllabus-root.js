@@ -4,6 +4,8 @@
    학사관리 앱에만 있던 작은 함수 둘(getBranch·teacherKey)을 여기서 채워 준다. 학사관리 앱에서는 이 파일을 안 부른다. */
 if(typeof normTeacher!=='function') window.normTeacher=function(t){ return t? String(t).split('/')[0].trim() : t; };
 if(typeof teacherKey!=='function') window.teacherKey=function(name){ const ko=(String(name||'').match(/[가-힣]+/g)||[]).join(''); return ko||normTeacher(name); };
+/* el() 도 학사관리 앱(inwon-app/app.js)에만 있어서, 통합관리에서는 학사일정 '추가' 버튼이 ReferenceError 로 아무 반응이 없었다 */
+if(typeof el!=='function') window.el=function(id){ return document.getElementById(id); };
 if(typeof getBranch!=='function') window.getBranch=function(id){ return db.branches.find(b=>b.id===id); };
 /* 통합관리 허브에서 부르는 진입점 — body(wonmuBody) 안에 그린다 */
 function renderSyllabusNative(body){
