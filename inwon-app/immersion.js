@@ -69,6 +69,11 @@ function immModel(){
     list.push({cn:c.cn,n:c.students.length,tch:c.teacher.split('/')[0].trim()||'담임 미지정',students:c.students,
       t:ace?'a':'c',d:dayCode?(dayCode==='TT'?'화목':'월수금'):'요일미상',bu:bm?+bm[1]:0,room:banRoom(c.cn)||'',lv:ace&&grade?lv+'_'+grade:lv,lk:lk});
   });
+  /* 담임·조교 계정은 자기 반(담임이거나 몰입 선생님으로 지정된 반)만 본다. 예전엔 모든 선생님이 분원 전체 반을 봐서 정신없다는 지적.
+     본사·분원 관리자는 전체. 계정에 선생님 이름이 없으면 아무것도 안 보인다(남의 반을 보여주느니). */
+  if(!immCanEdit()){ const me=teacherKey((typeof session!=='undefined'&&session&&session.teacherName)||'');
+    for(let k=list.length-1;k>=0;k--){ const c=list[k], mt=(IMM.data&&IMM.data.cls[c.cn]&&IMM.data.cls[c.cn].mt)||'';
+      if(!me||(teacherKey(c.tch)!==me&&teacherKey(mt)!==me)) list.splice(k,1); } }
   const dOrd={'월수금':0,'화목':1,'요일미상':2};
   list.sort((a,b)=>dOrd[a.d]-dOrd[b.d]||a.bu-b.bu||(a.t<b.t?-1:a.t>b.t?1:0)||a.lv.localeCompare(b.lv,'en',{numeric:true}));
   list.forEach((c,i)=>{ c.i=i; c.sk=c.d+'|'+c.bu+'|'+c.t; });
@@ -376,7 +381,7 @@ function immBookSel(c){
 function immVolSel(c){ const cur=immC(c).vol||IMM.data.vol, ro=immCanEdit()?'':'disabled'; return `<span class="im-vw"><select ${ro} class="im-vs" onchange="immSetVol(${c.i},this.value)">${IMM.data.vols.map(v=>`<option${v===cur?' selected':''}>${immEsc(v)}</option>`).join('')}</select></span>`; }
 function immMain(){
   const M=immModel(); let h='';
-  if(!M.list.length) return '<div class="im-card im-empty">이번 학기 정규반 재원생이 없어요. 전체명단을 올리면 반이 자동으로 들어와요.</div>';
+  if(!M.list.length) return '<div class="im-card im-empty">'+(immCanEdit()?'이번 학기 정규반 재원생이 없어요. 전체명단을 올리면 반이 자동으로 들어와요.':'담임이나 몰입 선생님으로 지정된 반이 없어요.')+'</div>';
   let curD='';
   immBlocks().forEach(b=>{
     if(b.d!==curD){ if(curD) h+='</div></div>'; curD=b.d; const n=immBlocks().filter(x=>x.d===b.d).reduce((a,x)=>a+x.secs.reduce((q,s)=>q+s.cls.length,0),0);
@@ -395,7 +400,7 @@ function immMain(){
     h+='</div></div>';
   });
   if(curD) h+='</div></div>';
-  return h+immDelivery();
+  return h+(immCanEdit()?immDelivery():'');
 }
 function immAgg(){
   const M=immModel(), agg={};
@@ -485,7 +490,7 @@ function sylPaneImm(){
   let h='<div class="im">';
   if(IMM.missing) h+='<div class="im-warn"><b>몰입 설정 표(imm_settings)가 아직 없어요.</b> Supabase SQL Editor 에서 <code>sql/immersion.sql</code> 을 한 번 실행해 주세요. 그 전에는 고쳐도 저장되지 않아요(화면에서만 바뀌고 새로고침하면 사라져요).</div>';
   if(IMM.err) h+=`<div class="im-warn">${immEsc(IMM.err)}</div>`;
-  if(!ed) h+='<div class="im-ro">보기만 가능해요. 시간·몰입 선생님·교재는 분원 관리자가 정해요.</div>';
+  if(!ed) h+='<div class="im-ro">보기만 가능해요. 내 반만 보여요. 시간·몰입 선생님·교재는 분원 관리자가 정해요.</div>';
   h+=`<div class="im-bar"><div class="im-seg"><b class="${IMM.view==='tt'?'im-on':''}" onclick="immTab('tt')">시간표</b><b class="${IMM.view==='set'?'im-on':''}" onclick="immTab('set')">시간 설정</b></div><span class="im-sp"></span>`;
   if(IMM.view==='tt'){
     h+=`<div class="im-vol">한끝영 <select ${ed?'':'disabled'} onchange="immSetBaseVol(this.value)">${IMM.data.vols.map(v=>`<option${v===IMM.data.vol?' selected':''}>${immEsc(v)}</option>`).join('')}</select></div>`;
