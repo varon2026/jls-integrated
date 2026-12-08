@@ -220,11 +220,11 @@ function immCss(){
 .im .im-dl2 .im-hd2{display:flex;align-items:baseline;justify-content:space-between}
 .im .im-dl2 .im-hd2 h3{margin:0;font-size:22px;font-weight:800}
 .im .im-dl2 .im-hd2 span{font-size:13px;color:#9a93b0}
-.im .im-dl2 .im-g{display:grid;grid-template-columns:96px 56px 84px 132px 62px 54px 64px 70px 1fr;gap:6px;align-items:center;padding:11px 0;font-size:13.5px;border-bottom:1px solid #eee9f8;text-align:center}
+.im .im-dl2 .im-g{display:grid;grid-template-columns:96px 56px minmax(120px,auto) 132px 62px 54px 64px 70px 1fr;gap:6px;align-items:center;padding:11px 0;font-size:13.5px;border-bottom:1px solid #eee9f8;text-align:center}
 .im .im-dl2 .im-g.im-h{font-size:11.5px;color:#9a93b0;padding:16px 0 8px}
 .im .im-dl2 .im-g .im-l{text-align:left}
 .im .im-dl2 .im-rm{font-weight:800;font-size:15px;background:#fff;border-radius:8px;padding:3px 0}
-.im .im-dl2 .im-tn{font-weight:800}
+.im .im-dl2 .im-tn{font-weight:800;white-space:nowrap}
 .im .im-dl2 .im-cl{font-weight:700;color:#4a4560;white-space:nowrap;font-size:13px}
 .im .im-dl2 .im-mz{color:#e2557a;font-weight:700}
 .im .im-dl2 .im-iv{font-weight:800}
