@@ -36,6 +36,10 @@ function sylTeacherState(t){
 
 /* ── 상태 ─────────────────────────────────────────────────────── */
 const SYL={host:null, tab:'cal', tk:'', ci:0, events:[], plans:new Map(), missing:false, mi:0, M:null, brId:'', semId:''};
+/* 자주 넣는 학사일정 — 눌러서 이름·종류를 채운다. 기간(몰입·방학·내신)은 끝나는 날까지 넣으면 날마다 한 줄씩 들어가고,
+   선생님 양식의 학사일정 칸에 그 날짜마다 같은 글자가 미리 적힌다. */
+const SYL_PRESETS=[['몰입 기간','info'],['겨울방학','off'],['쉬는 날','off'],['DT','exam'],['AT','exam'],['모의고사','exam'],['내신 시작','info'],['내신 종료','info'],['Prep Day','info'],['영능 수능모의고사','exam']];
+function syPreset(t,k){ el('syEvTitle').value=t; el('syEvKind').value=k; }
 const SYL_KIND={off:'방학·공휴일', exam:'시험', info:'안내(개강·몰입 등)'};
 const SYL_AREA_BG={'단어':'#FFE8D9','문법':'#E9E3FB','독해':'#DCEBFA','듣기':'#D6F3EA','활용':'#FDF0C9','몰입':'#F1E6F8','CHESS':'#DCEBFA','말하기':'#D6F3EA','쓰기':'#FDF0C9','시험':'#FFE8D9','기타':'#ECEAF3'};
 const SYL_GRADE_KO={E5:'초5',E6:'초6',M1:'중1',M2:'중2',M3:'중3'};
@@ -384,6 +388,7 @@ function sylViewCss(){
   .syv .sv-panel{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px;overflow:auto;box-sizing:border-box}
   .syv .sv-panel h3{margin:0 0 10px;font-size:17px;font-weight:800}
   .syv .sv-acad{background:#f6f3ff;border:1px solid #e1d9fa;border-radius:12px;padding:10px 12px;margin-bottom:12px}
+  .syv .sv-pre{display:flex;flex-wrap:wrap;gap:5px;margin:0 0 8px}
   .syv .sv-acad h4{margin:0 0 8px;font-size:13px;color:var(--pri)}.syv .sv-acad h4 small{color:var(--mut);font-weight:500;margin-left:6px}
   .syv .sv-acad select,.syv .sv-acad input{width:100%;margin:0 0 6px;padding:8px 11px;border:1px solid var(--line);border-radius:10px;font:inherit;box-sizing:border-box;background:#fff}
   .syv .sv-acad .sv-row{display:flex;gap:6px}.syv .sv-acad .sv-row>*{flex:1}
@@ -539,10 +544,12 @@ function sylAcadBox(iso){
   if(!SYL.addOpen) return `<div style="margin-bottom:10px">${rows}<button class="sv-chip" style="margin-top:4px" onclick="SYL.addOpen=true;sylPaint()">+ 학사일정 추가</button></div>`;
   return `<div class="sv-acad"><h4>학사일정 추가 <small>관리자만 수정 · 담임은 못 고쳐요</small></h4>
     ${rows}
+    <div class="sv-pre">${SYL_PRESETS.map(x=>`<button class="sv-chip" onclick="syPreset('${x[0]}','${x[1]}')">${x[0]}</button>`).join('')}</div>
     <select id="syEvKind">${Object.keys(SYL_KIND).map(k=>`<option value="${k}">${SYL_KIND[k]}</option>`).join('')}</select>
     <input id="syEvTitle" placeholder="일정 이름 (예: 몰입 시작 · 설날 대체 공휴일)">
     <div class="sv-row"><select id="syEvDow"><option value="ALL">전체 요일반</option><option value="MWF">월수금반만</option><option value="TTH">화목반만</option></select>
     ${isAdmin?`<select id="syEvScope"><option value="all">전 분원 공통</option><option value="br">이 분원만</option></select>`:''}</div>
+    <div class="sv-row"><label style="font-size:12px;color:#8b88a0">끝나는 날(기간일 때만) <input type="date" id="syEvEnd" style="margin-left:4px"></label></div>
     <button class="sv-btnp" onclick="sylEvAdd('${iso}')">이 일정 추가</button>
     <button class="sv-chip" style="margin-top:6px;width:100%" onclick="SYL.addOpen=false;sylPaint()">닫기</button></div>`;
 }
@@ -755,13 +762,20 @@ async function sylEvAdd(iso){
   if(SYL.missing){ toast('실라버스 표가 없습니다 — sql/syllabus.sql 을 먼저 실행해 주세요','err'); return; }
   const title=(el('syEvTitle').value||'').trim(); if(!title){ toast('일정 이름을 적어 주세요','err'); return; }
   const scopeEl=document.getElementById('syEvScope'), scope=scopeEl?scopeEl.value:'br';
-  const row={branch_id:scope==='all'?null:SYL.brId, semester_id:SYL.semId, day:iso, title:title, kind:el('syEvKind').value, dow:el('syEvDow').value, updated_by:session.username};
-  const r=await sb.from('syl_events').insert(row).select('*');
+  const endIso=(el('syEvEnd')&&el('syEvEnd').value)||'', days=[iso];
+  if(endIso){ if(endIso<iso){ toast('끝나는 날이 시작일보다 빨라요','err'); return; }
+    for(let d=new Date(iso+'T00:00:00'); days.length<150; ){ d.setDate(d.getDate()+1); const x=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); if(x>endIso) break; days.push(x); } }
+  const rows=days.map(day=>({branch_id:scope==='all'?null:SYL.brId, semester_id:SYL.semId, day:day, title:title, kind:el('syEvKind').value, dow:el('syEvDow').value, updated_by:session.username}));
+  const r=await sb.from('syl_events').insert(rows).select('*');
   if(r.error){ console.error(r.error); toast('저장하지 못했습니다','err'); return; }
   await sylReloadEvents(); SYL.addOpen=false; sylPaint(); toast('추가했습니다');
 }
 async function sylEvDel(id){
-  const r=await sb.from('syl_events').delete().eq('id',id);
+  /* 기간으로 넣은 일정(같은 이름·종류·요일반이 여러 날)은 한 번에 지울 수 있게 묻는다 */
+  const me=SYL.events.find(e=>String(e.id)===String(id)); let ids=[id];
+  if(me){ const same=SYL.events.filter(e=>String(e.id)!==String(id)&&e.title===me.title&&e.kind===me.kind&&e.dow===me.dow&&e.branch_id===me.branch_id);
+    if(same.length && confirm('"'+me.title+'" 이 '+same.length+'일 더 있어요.\n확인 = 전부 지움 / 취소 = 이 날만 지움')) ids=ids.concat(same.map(e=>e.id)); }
+  const r=await sb.from('syl_events').delete().in('id',ids);
   if(r.error){ console.error(r.error); toast('삭제하지 못했습니다','err'); return; }
   await sylReloadEvents(); sylPaint();
 }
