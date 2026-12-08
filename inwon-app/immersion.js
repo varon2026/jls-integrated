@@ -126,7 +126,7 @@ function immBook(c){            /* [본문, 보조, 주문 키, 구분] */
   const vol=d.vol||IMM.data.vol; let sub=b.sub; if(b.vol) sub=vol; if(b.unit&&d.unit) sub=(sub?sub+' · ':'')+'Unit '+d.unit;
   return [b.name,sub,b.name+(b.vol?' · '+vol:''),g];
 }
-function immTime(s,c){ const sd=immSec(s), st=immTmin(sd.st); if(st==null) return ''; const sg=immSegs(sd,immC(c).o).find(x=>x.k==='m'); return '몰입 '+immFm(sg.s)+'–'+immFm(sg.s+sg.l); }
+function immTime(s,c,k){ k=k||'m'; const sd=immSec(s), st=immTmin(sd.st); if(st==null) return ''; const sg=immSegs(sd,immC(c).o).find(x=>x.k===k); return (k==='m'?'몰입 ':'정규 ')+immFm(sg.s)+'–'+immFm(sg.s+sg.l); }
 function immBlocks(){
   const M=immModel(), out=new Map();
   M.secs.forEach((s,i)=>{
@@ -179,6 +179,7 @@ function immCss(){
 .im .im-nm2.im-bd{margin:0;justify-self:start;font-size:14px;max-width:100%}
 .im .im-tc{display:block;font-size:12.5px;color:var(--mut)}
 .im .im-mt{display:block;font-size:11.5px;color:#8b6ee8;margin:2px 0 8px;line-height:1.5}
+.im .im-mt em.im-rg{color:#3fa57e}
 .im .im-mt em{display:block;font-style:normal;white-space:nowrap;font-weight:700}
 .im .im-ch .im-wtn{font-size:12.5px;color:#d9772a;font-weight:700}
 .im .im-lg{border:2.5px solid #d9d1f2;border-radius:16px;margin:6px 4px 10px;padding:4px 4px 6px;background:#fcfbff}
@@ -387,7 +388,7 @@ function immMain(){
     h+=`<div class="im-card"><div class="im-ch"><h2>${b.d} ${b.bus.sort().join('·')}</h2>${time}<span class="im-e">${ct}</span></div><div class="im-cols">`;
     cls.forEach(([s,c])=>{
       const miss=immMiss(c).length, d=immC(c), bk=immBk(c), bo=IMM.data.books[c.t].find(x=>x.id===bk), ed=immCanEdit();
-      h+=`<div class="im-col"><span class="im-lv ${c.t==='a'?'im-a':''}">${immEsc(c.lv)}</span><span class="im-mt"><i>${immEsc(immMt(c))}</i><em>${immTime(s,c)}</em></span>
+      h+=`<div class="im-col"><span class="im-lv ${c.t==='a'?'im-a':''}">${immEsc(c.lv)}</span><span class="im-mt"><i>${immEsc(immMt(c))}</i><em>${immTime(s,c)}</em><em class="im-rg">${immTime(s,c,'g')}</em></span>
       <div class="im-bkw">${immBookSel(c)}${bk===IMM_CUS?`<input ${ed?'':'disabled'} value="${immEsc(d.txt)}" placeholder="교재 이름 입력" onchange="immCset(IMM.model.list[${c.i}],'txt',this.value.trim());sylPaint()">`:''}${bo&&bo.vol?immVolSel(c):''}</div>
       <span class="im-nn">${c.n-miss}</span><span class="im-ms ${miss?'im-has':''}" onclick="immOpen('miss',${c.i})">${miss?`미수강 ${miss}명`:(ed?'미수강 고르기':'미수강 보기')}</span></div>`;
     });
