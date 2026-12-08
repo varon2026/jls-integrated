@@ -541,7 +541,7 @@ function sylAcadBox(iso){
   const isAdmin=session.role==='admin', list=sylEventsOn(iso,null);
   /* 입력칸은 '학사일정 추가'를 눌렀을 때만 펼친다 — 날짜만 보고 싶을 때 계속 떠 있어서 거슬린다는 운영자 요청 */
   const rows=list.map(e=>{ const mine=isAdmin||e.branch_id===SYL.brId; return `<div class="sv-evr"><span class="sv-hol ${e.kind==='info'?'imm':(e.kind==='exam'?'ex':'')}" style="margin:0">${esc(e.title)}</span><small class="sv-cl">${e.dow==='ALL'?'전체':(e.dow==='MWF'?'월수금':'화목')} · ${e.branch_id?'이 분원':'본사 공통'}</small><span class="sp"></span>${mine?`<button onclick="sylEvDel('${e.id}')">✕</button>`:'🔒'}</div>`; }).join('');
-  if(!SYL.addOpen) return `<div style="margin-bottom:10px">${rows}<button class="sv-chip" style="margin-top:4px" onclick="SYL.addOpen=true;sylPaint()">+ 학사일정 추가</button></div>`;
+  if(!SYL.addOpen) return `<div style="margin-bottom:10px">${rows}<button class="sv-chip" style="margin-top:4px" onclick="SYL.addOpen=true;sylPaint()">+ 학사일정 추가</button> <button class="sv-chip" style="margin-top:4px" onclick="sylEvManage()">등록한 일정 관리·삭제</button></div>`;
   return `<div class="sv-acad"><h4>학사일정 추가 <small>관리자만 수정 · 담임은 못 고쳐요</small></h4>
     ${rows}
     <div class="sv-pre">${SYL_PRESETS.map(x=>`<button class="sv-chip" onclick="syPreset('${x[0]}','${x[1]}')">${x[0]}</button>`).join('')}</div>
@@ -555,7 +555,7 @@ function sylAcadBox(iso){
 }
 function sylPanel(byDay){
   const iso=SYL.sel, canEdit=sylCanEditEvents();
-  if(!iso) return `<h3>날짜를 눌러 보세요</h3><div class="sv-empty">${canEdit?'학사일정(방학·공휴일·몰입·시험)을 추가하거나 ':''}그날의 시험을 확인할 수 있어요.</div>${canEdit&&!SYL.events.length&&/^sem_2026_winter$/.test(SYL.semId)?`<button class="sv-btnp" onclick="sylSeedWinter()">2026 겨울학기 기본 일정 넣기</button>`:''}`;
+  if(!iso) return `<h3>날짜를 눌러 보세요</h3><div class="sv-empty">${canEdit?'학사일정(방학·공휴일·몰입·시험)을 추가하거나 ':''}그날의 시험을 확인할 수 있어요.</div>${canEdit&&SYL.events.length?`<button class="sv-chip" onclick="sylEvManage()">등록한 일정 관리·삭제</button>`:''}${canEdit&&!SYL.events.length&&/^sem_2026_winter$/.test(SYL.semId)?`<button class="sv-btnp" onclick="sylSeedWinter()">2026 겨울학기 기본 일정 넣기</button>`:''}`;
   const d=sylD(iso);
   let h=`<h3>${d.getMonth()+1}월 ${d.getDate()}일 (${'일월화수목금토'[d.getDay()]}) 시험</h3>`;
   if(canEdit) h+=sylAcadBox(iso);
@@ -769,6 +769,24 @@ async function sylEvAdd(iso){
   const r=await sb.from('syl_events').insert(rows).select('*');
   if(r.error){ console.error(r.error); toast('저장하지 못했습니다','err'); return; }
   await sylReloadEvents(); SYL.addOpen=false; sylPaint(); toast('추가했습니다');
+}
+/* 등록한 학사일정을 이름별로 묶어서 보여주고 한 번에 지운다.
+   기간으로 넣은 일정(개강을 2월 말까지 넣으면 날마다 한 줄씩 들어감)을 하루씩 지우지 않아도 된다. 본사 공통은 본사만, 분원 일정은 그 분원이 지운다. */
+function sylEvManage(){
+  const isAdmin=session.role==='admin', g={};
+  SYL.events.slice().sort((a,b)=>a.day<b.day?-1:1).forEach(e=>{ const k=[e.branch_id||'',e.title,e.kind,e.dow].join('|'); (g[k]=g[k]||{e:e,days:[]}).days.push(e); });
+  const keys=Object.keys(g), fm=iso=>iso.slice(5).replace('-','/');
+  const rows=keys.map((k,i)=>{ const x=g[k], e=x.e, n=x.days.length, mine=isAdmin||e.branch_id===SYL.brId;
+    return `<div style="display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid #ece8f5"><div style="flex:1;min-width:0"><b>${esc(e.title)}</b> <small style="color:#8b88a0">${SYL_KIND[e.kind]||e.kind} · ${e.dow==='ALL'?'전체':(e.dow==='MWF'?'월수금':'화목')} · ${e.branch_id?'이 분원':'본사 공통'}</small><div style="font-size:12px;color:#8b88a0">${n===1?fm(x.days[0].day):fm(x.days[0].day)+' ~ '+fm(x.days[n-1].day)+' ('+n+'일)'}</div></div>${mine?`<button class="sv-chip" style="color:#c4566f" onclick="sylEvDelGroup(${i})">${n>1?'전체 삭제':'삭제'}</button>`:'<span style="font-size:12px;color:#b3adc4">잠김</span>'}</div>`; }).join('');
+  SYL._evGroups=keys.map(k=>g[k].days.map(e=>e.id));
+  openModal(`<div class="modal-head"><div><h3>등록한 학사일정</h3></div><button class="modal-x" onclick="closeModal()">×</button></div><div style="padding:6px 22px 20px">${rows||'<div style="padding:20px 0;color:#8b88a0">등록한 일정이 없어요.</div>'}</div>`);
+}
+async function sylEvDelGroup(i){
+  const ids=(SYL._evGroups||[])[i]; if(!ids||!ids.length) return;
+  if(!confirm(ids.length+'일치 일정을 지울까요?')) return;
+  const r=await sb.from('syl_events').delete().in('id',ids);
+  if(r.error){ console.error(r.error); toast('삭제하지 못했습니다','err'); return; }
+  await sylReloadEvents(); sylPaint(); sylEvManage(); toast('지웠습니다');
 }
 async function sylEvDel(id){
   /* 기간으로 넣은 일정(같은 이름·종류·요일반이 여러 날)은 한 번에 지울 수 있게 묻는다 */
