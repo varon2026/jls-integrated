@@ -491,13 +491,13 @@ function sylPaneImm(){
   if(IMM.missing) h+='<div class="im-warn"><b>몰입 설정 표(imm_settings)가 아직 없어요.</b> Supabase SQL Editor 에서 <code>sql/immersion.sql</code> 을 한 번 실행해 주세요. 그 전에는 고쳐도 저장되지 않아요(화면에서만 바뀌고 새로고침하면 사라져요).</div>';
   if(IMM.err) h+=`<div class="im-warn">${immEsc(IMM.err)}</div>`;
   if(!ed) h+='<div class="im-ro">보기만 가능해요. 내 반만 보여요. 시간·몰입 선생님·교재는 분원 관리자가 정해요.</div>';
-  h+=`<div class="im-bar"><div class="im-seg"><b class="${IMM.view==='tt'?'im-on':''}" onclick="immTab('tt')">시간표</b><b class="${IMM.view==='set'?'im-on':''}" onclick="immTab('set')">시간 설정</b></div><span class="im-sp"></span>`;
+  h+=`<div class="im-bar"><div class="im-seg"><b class="${IMM.view==='tt'?'im-on':''}" onclick="immTab('tt')">시간표</b><b class="${IMM.view==='set'?'im-on':''}" onclick="immTab('set')">시간 설정</b><b class="${IMM.view==='lu'?'im-on':''}" onclick="immTab('lu')">교재 라인업</b></div><span class="im-sp"></span>`;
   if(IMM.view==='tt'){
     h+=`<div class="im-vol">한끝영 <select ${ed?'':'disabled'} onchange="immSetBaseVol(this.value)">${IMM.data.vols.map(v=>`<option${v===IMM.data.vol?' selected':''}>${immEsc(v)}</option>`).join('')}</select></div>`;
     if(ed) h+='<button class="im-gbtn" onclick="IMM.modal={t:\'books\'};sylPaint()">교재 목록 수정</button>';
     h+=`<div class="im-seg">${[['all','전체'],['mwf','월수금'],['tt','화목']].map(x=>`<b class="${IMM.day===x[0]?'im-on':''}" onclick="IMM.day='${x[0]}';sylPaint()">${x[1]}</b>`).join('')}</div>`;
-  } else h+=`<span class="im-msg">${ed?'바꾸면 자동으로 저장돼요':''}</span>`;
-  h+='</div>'+(IMM.view==='tt'?immMain():immSetup())+immModal()+'</div>';
+  } else if(IMM.view==='set') h+=`<span class="im-msg">${ed?'바꾸면 자동으로 저장돼요':''}</span>`;
+  h+='</div>'+(IMM.view==='tt'?immMain():IMM.view==='lu'?(typeof immLineup==='function'?immLineup():'<div class="im-warn">라인업 파일(immersion-lineup.js)을 못 불러왔어요.</div>'):immSetup())+immModal()+'</div>';
   return h;
 }
 function immTab(v){ IMM.view=v; sylPaint(); }
