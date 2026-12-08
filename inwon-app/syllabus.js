@@ -444,7 +444,7 @@ function sylPaint(){
   const mgr=sylIsMgr(); let h=sylMissingBanner();
   if(!SYL.range){ sylHost().innerHTML=h+emptyState('학기를 읽지 못했습니다','학기 id 가 sem_연도_계절 모양이 아니면 날짜를 만들 수 없습니다.'); return; }
   const b=getBranch(SYL.brId)||{}, sem=(db.semesters.find(s=>s.id===SYL.semId)||{}).name||'';
-  const tabs=[['cal','시험 캘린더'],['syl','담임별 실라버스'],['cert','문법 인증 범위']];
+  const tabs=[['cal','시험 캘린더'],['syl','담임별 실라버스'],['cert','문법 인증 범위'],['imm','몰입시간표']];
   h+=`<div class="syv"><div class="sv-hd"><div><h1>시험·실라버스 캘린더</h1><div class="sv-sub0">${esc(b.name||'')} · ${esc(sem)}</div></div>
     <div class="sv-seg">${[['all','전체'],['ace','ACE'],['chess','CHESS']].map(x=>`<button class="${SYL.trk===x[0]?'on':''}" onclick="SYL.trk='${x[0]}';SYL.ci=-1;sylPaint()">${x[1]}</button>`).join('')}</div></div>
     <div class="sv-tabs">${tabs.map(x=>`<button class="${SYL.tab===x[0]?'on':''}" onclick="SYL.tab='${x[0]}';${x[0]==='cal'?'SYL.ci=-1;':''}sylPaint()">${x[1]}</button>`).join('')}</div>`;
@@ -454,6 +454,7 @@ function sylPaint(){
     const s=sylTeacherState(t);
     if(!s.done){ sylHost().innerHTML=h+`<div class="sy-lock"><b>아직 열리지 않았어요</b><p>분원 관리자가 <b>교재 배부</b>를 하면(한 권이라도) 실라버스 화면이 열리고 양식 업로드도 할 수 있습니다.<br>(지금 ${s.del} / ${s.all}권 배부됨)</p></div></div>`; return; } }
   if(SYL.tab==='cert') h+=sylPaneCert();
+  else if(SYL.tab==='imm') h+=(typeof sylPaneImm==='function'?sylPaneImm():'<div class="sv-empty">몰입시간표 파일을 불러오지 못했습니다. 새로고침(Ctrl+Shift+R) 해 주세요.</div>');
   else { if(SYL.tab==='syl') sylSylPick(); /* 수정 버튼이 '지금 보는 반'을 알아야 해서 오른쪽 내용을 먼저 만든다 */ const pane=SYL.tab==='syl'?sylPaneSyl():sylPaneCal(); h+=sylTools()+pane; }
   h+='</div>';
   sylHost().innerHTML=h;
