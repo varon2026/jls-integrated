@@ -81,14 +81,38 @@ function immSec(s){ const d=IMM.data.sec[s.k]; return d||{st:'',mi:80,rg:80}; }
 function immSecSet(sk,f,v){ if(!immCanEdit()) return; const d=IMM.data.sec[sk]=IMM.data.sec[sk]||{st:'',mi:80,rg:80}; d[f]=v; immSave(); }
 function immC(c){ const d=IMM.data.cls[c.cn]; return d||{mt:'',o:'i',bk:'',txt:'',unit:'',vol:null,ex:null,miss:[]}; }
 function immCset(c,f,v){ if(!immCanEdit()) return; const d=IMM.data.cls[c.cn]=IMM.data.cls[c.cn]||{mt:'',o:'i',bk:'',txt:'',unit:'',vol:null,ex:null,miss:[]}; d[f]=v; immSave(); }
+/* 몰입교재는 교재리스트(본사 기본 또는 분원이 고친 목록)에서 그 반 레벨의 '몰입' 교재를 읽어 자동으로 정한다.
+   · 몰입교재가 있으면 그 이름과 같은 교재를 우리 목록에서 찾는다(공백·대소문자 무시: 'E3+' = 'E 3+').
+   · 레벨에 몰입교재가 없으면(HM 등) '정규수업교재'.
+   · 이름이 둘 이상에 걸리면('구문돼지' ↔ 구문돼지 1·2, '한끝영 Basic / Inter') 어느 쪽인지 모르니 비워 두고 사람이 고른다.
+   사람이 직접 고른 값(cls.bk)이 있으면 그게 우선이고, 고르지 않은 반만 자동이다. */
+function immKey(x){ return String(x||'').replace(/^몰입교재\s*/,'').replace(/\s+/g,'').toLowerCase().replace(/words/g,'word'); }
+function immAuto(c){
+  if(c._auto!==undefined) return c._auto;
+  let r='';
+  try{
+    if(c.lk && typeof tbItems==='function'){
+      const it=tbItems(SYL.brId,SYL.semId,c.lk).items.filter(i=>i.a==='몰입'&&!i.none);
+      if(!it.length) r=IMM_REG;
+      else {
+        const k=immKey(it[0].n), L=IMM.data.books[c.t];
+        const ex=L.filter(b=>immKey(b.name)===k);
+        const pre=L.filter(b=>immKey(b.name).indexOf(k)===0);
+        r=ex.length===1?ex[0].id:(!ex.length&&pre.length===1?pre[0].id:'');
+      }
+    }
+  }catch(e){ r=''; }
+  c._auto=r; return r;
+}
+function immBk(c){ return immC(c).bk||immAuto(c); }
 function immMt(c){ return immC(c).mt||c.tch; }
 function immMiss(c){ const m=immC(c).miss||[]; return c.students.filter(s=>m.indexOf(s.code)>=0); }
 function immEx(c){ const e=immC(c).ex; return e==null?1:e; }
 function immBook(c){            /* [본문, 보조, 주문 키, 구분] */
-  const g=c.t==='c'?'CHESS':'ACE', d=immC(c), L=IMM.data.books[c.t];
-  if(d.bk===IMM_REG) return ['정규수업교재','몰입교재 안 씀','정규수업교재',g];
-  if(d.bk===IMM_CUS) return [d.txt||'(직접 입력)','',d.txt||'(직접 입력)',g];
-  const b=L.find(x=>x.id===d.bk); if(!b) return ['교재 고르기','','',g];
+  const g=c.t==='c'?'CHESS':'ACE', d=immC(c), L=IMM.data.books[c.t], bk=immBk(c);
+  if(bk===IMM_REG) return ['정규수업교재','몰입교재 안 씀','정규수업교재',g];
+  if(bk===IMM_CUS) return [d.txt||'(직접 입력)','',d.txt||'(직접 입력)',g];
+  const b=L.find(x=>x.id===bk); if(!b) return ['교재 고르기','','',g];
   const vol=d.vol||IMM.data.vol; let sub=b.sub; if(b.vol) sub=vol; if(b.unit&&d.unit) sub=(sub?sub+' · ':'')+'Unit '+d.unit;
   return [b.name,sub,b.name+(b.vol?' · '+vol:''),g];
 }
@@ -320,9 +344,9 @@ function immCss(){
 
 /* ── 시간표 화면 ─────────────────────────────────────────────── */
 function immBookSel(c){
-  const g=c.t==='c'?'CHESS':'ACE', d=immC(c), ro=immCanEdit()?'':'disabled';
-  let o=(d.bk?'':'<option value="" selected>교재 고르기</option>')+`<optgroup label="${g} 몰입교재">`+IMM.data.books[c.t].map(x=>`<option value="${immEsc(x.id)}"${d.bk===x.id?' selected':''}>${immEsc(x.name)}</option>`).join('')+'</optgroup>';
-  o+=`<option value="${IMM_REG}"${d.bk===IMM_REG?' selected':''}>정규수업교재</option><option value="${IMM_CUS}"${d.bk===IMM_CUS?' selected':''}>직접 입력…</option>`;
+  const g=c.t==='c'?'CHESS':'ACE', d=immC(c), bk=immBk(c), ro=immCanEdit()?'':'disabled';
+  let o=(bk?'':'<option value="" selected>교재 고르기</option>')+`<optgroup label="${g} 몰입교재">`+IMM.data.books[c.t].map(x=>`<option value="${immEsc(x.id)}"${bk===x.id?' selected':''}>${immEsc(x.name)}</option>`).join('')+'</optgroup>';
+  o+=`<option value="${IMM_REG}"${bk===IMM_REG?' selected':''}>정규수업교재</option><option value="${IMM_CUS}"${bk===IMM_CUS?' selected':''}>직접 입력…</option>`;
   return `<select ${ro} onchange="immSetBk(${c.i},this.value)">${o}</select>`;
 }
 function immVolSel(c){ const cur=immC(c).vol||IMM.data.vol, ro=immCanEdit()?'':'disabled'; return `<span class="im-vw"><select ${ro} class="im-vs" onchange="immSetVol(${c.i},this.value)">${IMM.data.vols.map(v=>`<option${v===cur?' selected':''}>${immEsc(v)}</option>`).join('')}</select></span>`; }
@@ -339,9 +363,9 @@ function immMain(){
     const time=b.st!=null?`<span class="im-t">${immFm(b.st)}–${immFm(b.st+b.tot)}</span>`:`<span class="im-t" style="color:#e2557a;font-size:15px;cursor:pointer" onclick="immTab('set')">시간 미입력 · 적으러 가기</span>`;
     h+=`<div class="im-card"><div class="im-ch"><h2>${b.d} ${b.bus.sort().join('·')}</h2>${time}<span class="im-e">${ct}</span></div><div class="im-cols">`;
     cls.forEach(([s,c])=>{
-      const miss=immMiss(c).length, d=immC(c), bo=IMM.data.books[c.t].find(x=>x.id===d.bk), ed=immCanEdit();
+      const miss=immMiss(c).length, d=immC(c), bk=immBk(c), bo=IMM.data.books[c.t].find(x=>x.id===bk), ed=immCanEdit();
       h+=`<div class="im-col"><span class="im-lv ${c.t==='a'?'im-a':''}">${immEsc(c.lv)}</span><span class="im-mt"><i>${immEsc(immMt(c))}</i> ${immTime(s,c).replace('몰입 ','')}</span>
-      <div class="im-bkw">${immBookSel(c)}${d.bk===IMM_CUS?`<input ${ed?'':'disabled'} value="${immEsc(d.txt)}" placeholder="교재 이름 입력" onchange="immCset(IMM.model.list[${c.i}],'txt',this.value.trim());sylPaint()">`:''}${bo&&bo.vol?immVolSel(c):''}</div>
+      <div class="im-bkw">${immBookSel(c)}${bk===IMM_CUS?`<input ${ed?'':'disabled'} value="${immEsc(d.txt)}" placeholder="교재 이름 입력" onchange="immCset(IMM.model.list[${c.i}],'txt',this.value.trim());sylPaint()">`:''}${bo&&bo.vol?immVolSel(c):''}</div>
       <span class="im-nn">${c.n-miss}</span><span class="im-ms ${miss?'im-has':''}" onclick="immOpen('miss',${c.i})">${miss?`미수강 ${miss}명`:(ed?'미수강 고르기':'미수강 보기')}</span></div>`;
     });
     h+='</div></div>';
@@ -351,7 +375,7 @@ function immMain(){
 }
 function immAgg(){
   const M=immModel(), agg={};
-  M.list.forEach(c=>{ const [a,sub,key,g]=immBook(c); if(!key) return; const k=g+'|'+key; const d=agg[k]=agg[k]||{g:g,key:key,reg:immC(c).bk===IMM_REG,rows:[]}; d.rows.push(c); });
+  M.list.forEach(c=>{ const [a,sub,key,g]=immBook(c); if(!key) return; const k=g+'|'+key; const d=agg[k]=agg[k]||{g:g,key:key,reg:immBk(c)===IMM_REG,rows:[]}; d.rows.push(c); });
   const ord=(g,k)=>{ const L=IMM.data.books[g==='CHESS'?'c':'a'], i=L.findIndex(b=>k===b.name||k.indexOf(b.name+' · ')===0); return i>=0?i:(k==='정규수업교재'?900:1000); };
   const all=Object.keys(agg).map(k=>agg[k]).sort((a,b)=>(a.g<b.g?-1:a.g>b.g?1:0)||ord(a.g,a.key)-ord(b.g,b.key)||(a.key<b.key?-1:1));
   const qty=x=>x.reg?0:x.rows.reduce((a,c)=>a+c.n-immMiss(c).length+immEx(c),0);
@@ -359,7 +383,7 @@ function immAgg(){
 }
 function immDelivery(){
   const {all,qty}=immAgg(), M=immModel(), ed=immCanEdit();
-  const unset=M.list.filter(c=>!immC(c).bk).length;
+  const unset=M.list.filter(c=>!immBk(c)).length;
   let o='<div class="im-card im-dl2"><div class="im-dtop"><span>교재 가져다 놓기</span><button class="im-save" onmousedown="immXlsx()">엑셀로 받기</button></div>';
   if(!all.length) return o+'<div class="im-empty">위에서 반마다 몰입교재를 고르면 여기에 교재별 권수가 모여요.</div></div>';
   if(!all.find(x=>x.g+'|'+x.key===IMM.ob)) IMM.ob=all[0].g+'|'+all[0].key;
@@ -453,11 +477,11 @@ function immSetO(i,o){ immCset(immL(i),'o',o); sylPaint(); }
 function immAllO(si,o){ if(!immCanEdit()) return; immModel().secs[si].cls.forEach(c=>{ const d=IMM.data.cls[c.cn]=IMM.data.cls[c.cn]||{mt:'',o:'i',bk:'',txt:'',unit:'',vol:null,ex:null,miss:[]}; d.o=o; }); immSave(); sylPaint(); }
 function immOpen(t,i){ IMM.modal={t:t,i:i}; sylPaint(); }
 function immTogMiss(i,code){ const c=immL(i); const d=immC(c), m=(d.miss||[]).slice(), k=m.indexOf(code); if(k>=0) m.splice(k,1); else m.push(code); immCset(c,'miss',m); sylPaint(); }
-function immInUse(id){ return Object.keys(IMM.data.cls).filter(k=>IMM.data.cls[k].bk===id).length; }
+function immInUse(id){ return immModel().list.filter(c=>immBk(c)===id).length; }
 function immBMsg(t){ IMM.bmsg=t; sylPaint(); }
-function immBEd(k,i,f,v){ if(!immCanEdit()) return; const b=IMM.data.books[k][i]; b[f]=typeof v==='string'?v.trim():v; if(f==='name'&&!b.name) b.name='(이름 없음)'; immSave(); sylPaint(); }
-function immBAdd(k){ if(!immCanEdit()) return; IMM.data.books[k].push({id:'b'+Date.now().toString(36),name:'새 교재',sub:'',vol:0,unit:0}); immSave(); sylPaint(); }
-function immBDel(k,i){ if(!immCanEdit()) return; const b=IMM.data.books[k][i], n=immInUse(b.id); if(n){ immBMsg(b.name+' — '+n+'개 반이 쓰는 중이라 지울 수 없어요. 먼저 그 반의 교재를 바꿔주세요.'); return; } IMM.data.books[k].splice(i,1); immSave(); sylPaint(); }
+function immBEd(k,i,f,v){ if(!immCanEdit()) return; IMM.model=null; const b=IMM.data.books[k][i]; b[f]=typeof v==='string'?v.trim():v; if(f==='name'&&!b.name) b.name='(이름 없음)'; immSave(); sylPaint(); }
+function immBAdd(k){ if(!immCanEdit()) return; IMM.model=null; IMM.data.books[k].push({id:'b'+Date.now().toString(36),name:'새 교재',sub:'',vol:0,unit:0}); immSave(); sylPaint(); }
+function immBDel(k,i){ if(!immCanEdit()) return; IMM.model=null; const b=IMM.data.books[k][i], n=immInUse(b.id); if(n){ immBMsg(b.name+' — '+n+'개 반이 쓰는 중이라 지울 수 없어요. 먼저 그 반의 교재를 바꿔주세요.'); return; } IMM.data.books[k].splice(i,1); immSave(); sylPaint(); }
 function immVEd(i,v){ if(!immCanEdit()) return; const old=IMM.data.vols[i]; IMM.data.vols[i]=v.trim()||old; if(IMM.data.vol===old) IMM.data.vol=IMM.data.vols[i]; Object.keys(IMM.data.cls).forEach(k=>{ if(IMM.data.cls[k].vol===old) IMM.data.cls[k].vol=IMM.data.vols[i]; }); immSave(); sylPaint(); }
 function immVAdd(){ if(!immCanEdit()) return; IMM.data.vols.push('새 권'); immSave(); sylPaint(); }
 function immVDel(i){ if(!immCanEdit()) return; if(IMM.data.vols.length<2){ immBMsg('한 개는 남겨야 해요.'); return; } const v=IMM.data.vols.splice(i,1)[0]; if(IMM.data.vol===v) IMM.data.vol=IMM.data.vols[0]; Object.keys(IMM.data.cls).forEach(k=>{ if(IMM.data.cls[k].vol===v) IMM.data.cls[k].vol=null; }); immSave(); sylPaint(); }
