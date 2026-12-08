@@ -1553,6 +1553,10 @@ async function call(action,payload){
         }catch(e){}
         if(!book) return {ok:false,msg:'등록되지 않은 교재입니다. 교재 등록 탭에서 먼저 등록해주세요.'};
       }
+      // 지내수 교재 구버전 차단: '지내수 '로 시작하고 '책책'으로 끝나지 않으면 입고 불가
+      if(payload.type==='입고'&&book.name.startsWith('지내수 ')&&!book.name.endsWith('책책')){
+        return {ok:false,msg:'⚠️ 구버전 교재입니다. '+book.name.replace(/\s*\(구버젼\)$/,'').trim()+' 책책 바코드로 입고해주세요.'};
+      }
       var isOut=payload.type==='출고';
       var isInitStock=payload.type==='초기재고';
       var isBranchOut=payload.type==='분원출고';
