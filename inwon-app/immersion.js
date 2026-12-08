@@ -77,8 +77,18 @@ function immModel(){
   IMM.model={key:IMM.key,list:list,secs:secs,teachers:[...new Set(list.map(c=>c.tch))].sort((a,b)=>a.localeCompare(b,'ko'))};
   return IMM.model;
 }
-function immSec(s){ const d=IMM.data.sec[s.k]; return d||{st:'',mi:80,rg:80}; }
-function immSecSet(sk,f,v){ if(!immCanEdit()) return; const d=IMM.data.sec[sk]=IMM.data.sec[sk]||{st:'',mi:80,rg:80}; d[f]=v; immSave(); }
+function immSec(s){ const d=IMM.data.sec[s.k]; return d||{st:'',mi:80,rg:80,br:0,wt:0}; }
+/* 한 부의 시간 구성: 몰입·정규 수업 + 수업 사이 휴게(br, 화목반 15분 등) + 수업 뒤 대기(wt, 월수금 1부가 3부 셔틀을 기다리며 숙제하는 20분 등).
+   예전엔 몰입+정규만 있어서 쉬는시간·대기시간을 적을 곳이 없었다. 저장 값에 br·wt 가 없으면 0 으로 읽는다. */
+function immDur(sd){ const mi=+sd.mi||0, rg=+sd.rg||0, br=+sd.br||0, wt=+sd.wt||0; return {mi:mi,rg:rg,br:br,wt:wt,tot:mi+br+rg}; }
+/* 순서(o)에 따라 [{k:'m'|'g'|'b'|'w', s:시작분, l:길이}] 로 펼친다 */
+function immSegs(sd,o){ const d=immDur(sd), st=immTmin(sd.st); if(st==null) return [];
+  const a=o==='i'?d.mi:d.rg, b=o==='i'?d.rg:d.mi, out=[{k:o==='i'?'m':'g',s:st,l:a}]; let t=st+a;
+  if(d.br){ out.push({k:'b',s:t,l:d.br}); t+=d.br; }
+  out.push({k:o==='i'?'g':'m',s:t,l:b}); t+=b;
+  if(d.wt) out.push({k:'w',s:t,l:d.wt});
+  return out; }
+function immSecSet(sk,f,v){ if(!immCanEdit()) return; const d=IMM.data.sec[sk]=IMM.data.sec[sk]||{st:'',mi:80,rg:80,br:0,wt:0}; d[f]=v; immSave(); }
 function immC(c){ const d=IMM.data.cls[c.cn]; return d||{mt:'',o:'i',bk:'',txt:'',unit:'',vol:null,ex:null,miss:[]}; }
 function immCset(c,f,v){ if(!immCanEdit()) return; const d=IMM.data.cls[c.cn]=IMM.data.cls[c.cn]||{mt:'',o:'i',bk:'',txt:'',unit:'',vol:null,ex:null,miss:[]}; d[f]=v; immSave(); }
 /* 몰입교재는 교재리스트(본사 기본 또는 분원이 고친 목록)에서 그 반 레벨의 '몰입' 교재를 읽어 자동으로 정한다.
@@ -116,13 +126,13 @@ function immBook(c){            /* [본문, 보조, 주문 키, 구분] */
   const vol=d.vol||IMM.data.vol; let sub=b.sub; if(b.vol) sub=vol; if(b.unit&&d.unit) sub=(sub?sub+' · ':'')+'Unit '+d.unit;
   return [b.name,sub,b.name+(b.vol?' · '+vol:''),g];
 }
-function immTime(s,c){ const sd=immSec(s), st=immTmin(sd.st); if(st==null) return ''; const o=immC(c).o, a=o==='i'?0:sd.rg; return '몰입 '+immFm(st+a)+'–'+immFm(st+a+sd.mi); }
+function immTime(s,c){ const sd=immSec(s), st=immTmin(sd.st); if(st==null) return ''; const sg=immSegs(sd,immC(c).o).find(x=>x.k==='m'); return '몰입 '+immFm(sg.s)+'–'+immFm(sg.s+sg.l); }
 function immBlocks(){
   const M=immModel(), out=new Map();
   M.secs.forEach((s,i)=>{
     if(IMM.day!=='all' && s.d!==(IMM.day==='mwf'?'월수금':'화목')) return;
-    const sd=immSec(s), st=immTmin(sd.st), k=st!=null?s.d+'|'+st+'|'+(sd.mi+sd.rg):'x|'+s.d+'|'+s.bu;
-    if(!out.has(k)) out.set(k,{d:s.d,st:st,tot:sd.mi+sd.rg,secs:[],bus:[]});
+    const sd=immSec(s), du=immDur(sd), st=immTmin(sd.st), k=st!=null?s.d+'|'+st+'|'+du.tot+'|'+du.wt:'x|'+s.d+'|'+s.bu;
+    if(!out.has(k)) out.set(k,{d:s.d,st:st,tot:du.tot,wt:du.wt,secs:[],bus:[]});
     const b=out.get(k); b.secs.push(s); if(b.bus.indexOf(s.bu+'부')<0) b.bus.push(s.bu+'부');
   });
   const dOrd={'월수금':0,'화목':1,'요일미상':2};
@@ -166,9 +176,20 @@ function immCss(){
 .im .im-col:last-child{padding-right:0}
 .im .im-lv,.im .im-nm2.im-bd{display:inline-block;font-size:15px;font-weight:800;margin-bottom:5px;white-space:nowrap;padding:3px 12px;border-radius:999px;background:#fde9dd;color:#b4592f}
 .im .im-lv.im-a,.im .im-nm2.im-bd.im-a{background:#dfeafb;color:#2b64b0}
-.im .im-nm2.im-bd{margin:0;justify-self:start}
+.im .im-nm2.im-bd{margin:0;justify-self:start;font-size:14px;max-width:100%}
 .im .im-tc{display:block;font-size:12.5px;color:var(--mut)}
-.im .im-mt{display:block;font-size:11.5px;color:#8b6ee8;margin:2px 0 8px}
+.im .im-mt{display:block;font-size:11.5px;color:#8b6ee8;margin:2px 0 8px;line-height:1.5}
+.im .im-mt em{display:block;font-style:normal;white-space:nowrap;font-weight:700}
+.im .im-ch .im-wtn{font-size:12.5px;color:#d9772a;font-weight:700}
+.im .im-lg{border:2.5px solid #d9d1f2;border-radius:16px;margin:6px 4px 10px;padding:4px 4px 6px;background:#fcfbff}
+.im .im-lg.im-g1{border-color:#f28b3c;background:#fff8f1}
+.im .im-lg.im-g2{border-color:#4a7fe8;background:#f3f7ff}
+.im .im-lgh{font-size:13px;font-weight:800;padding:6px 12px 2px;color:#6b6385}
+.im .im-lg.im-g1 .im-lgh{color:#b9560f}
+.im .im-lg.im-g2 .im-lgh{color:#1f4fb8}
+.im .im-lgd{display:flex;gap:14px;flex-wrap:wrap;justify-content:center;font-size:11.5px;color:var(--mut);padding:6px 0 4px}
+.im .im-lgd i{display:inline-block;width:14px;height:8px;border-radius:4px;margin-right:5px;vertical-align:middle}
+.im .im-row3 .im-tt small{display:block;font-size:11px;color:#d9772a;font-weight:700;text-align:right}
 .im .im-bkw{position:relative;min-height:50px}
 .im .im-bkw select{appearance:none;-webkit-appearance:none;border:0;background:transparent;font-size:12px;font-weight:700;text-align:center;text-align-last:center;cursor:pointer;color:#2f3138;max-width:100%;padding:2px 14px 2px 4px}
 .im .im-bkw:after{content:"▾";position:absolute;top:2px;right:6px;font-size:10px;color:#9a93b0;pointer-events:none}
@@ -280,8 +301,10 @@ function immCss(){
 .im .im-mb{position:relative;height:9px;background:#f3f3f6;border-radius:5px}
 .im .im-it.im-on .im-mb{background:#fff}
 .im .im-mb i{position:absolute;top:0;height:9px;border-radius:5px}
-.im i.im-m{background:var(--m)}
-.im i.im-g{background:var(--g)}
+.im i.im-m{background:#b49af2}
+.im i.im-g{background:#6fcfa6}
+.im i.im-b{background:#ffd27a}
+.im i.im-w{background:#ffb99a}
 .im .im-dt{background:#fff;border:1px solid #ece8f5;box-shadow:0 2px 8px rgba(139,110,232,.06);border-radius:16px;padding:22px 26px 12px}
 .im .im-dt h2{margin:0 0 16px;font-size:22px;font-weight:800}
 .im .im-row3{display:flex;gap:22px;margin-bottom:12px;font-size:12px;color:var(--mut);align-items:center;flex-wrap:wrap}
@@ -289,7 +312,7 @@ function immCss(){
 .im .im-row3 input{text-align:center;border:0;background:#faf8fe;border-radius:8px;padding:7px 0;font:inherit;font-size:14px;font-weight:700;color:#2f3138;width:58px;margin-left:6px}
 .im .im-row3 input.im-n{width:48px}
 .im .im-row3 input.im-bad{background:#fdecf1}
-.im .im-lr{display:grid;grid-template-columns:96px 150px 170px 1fr;align-items:center;gap:14px;padding:14px 0;border-top:1px solid var(--line)}
+.im .im-lr{display:grid;grid-template-columns:150px 190px 170px 1fr;align-items:center;gap:14px;padding:14px 0;border-top:1px solid var(--line)}
 .im .im-tsel select{appearance:none;-webkit-appearance:none;border:0;background:#faf8fe;border-radius:8px;padding:7px 22px 7px 12px;font:inherit;font-size:13px;font-weight:700;color:#2f3138;cursor:pointer;width:100%}
 .im .im-tsel{position:relative}
 .im .im-tsel:after{content:'▾';position:absolute;right:9px;top:8px;font-size:10px;color:#9a93b0;pointer-events:none}
@@ -297,9 +320,9 @@ function immCss(){
 .im .im-sg2{display:flex;background:#efebff;border-radius:8px;padding:2px}
 .im .im-sg2 b{flex:1;text-align:center;padding:5px 0;border-radius:6px;font-size:12.5px;font-weight:700;color:#6b6385;cursor:pointer}
 .im .im-sg2 b.im-on{background:#fff;color:#2f3138;box-shadow:0 1px 2px rgba(0,0,0,.12)}
-.im .im-pb{display:flex;gap:2px;height:10px}
+.im .im-pb{display:flex;gap:2px;height:12px}
 .im .im-pb i{display:block;border-radius:5px}
-.im .im-tl2{display:flex;justify-content:space-between;gap:8px;white-space:nowrap;font-size:11px;color:#6b6385;margin-top:5px}
+.im .im-tl2{display:flex;justify-content:space-between;flex-wrap:wrap;gap:2px 8px;white-space:nowrap;font-size:11px;color:#6b6385;margin-top:5px}
 .im .im-all{display:flex;gap:8px;margin:2px 0 8px;font-size:12px;color:var(--mut);align-items:center}
 .im .im-all button{border:0;background:#faf8fe;border-radius:999px;padding:5px 12px;font:inherit;font-size:12px;font-weight:700;color:#6b6385;cursor:pointer}
 .im .im-save{background:var(--pri);color:#fff;border:0;border-radius:999px;padding:9px 22px;font:inherit;font-weight:700;font-size:13px;cursor:pointer}
@@ -360,11 +383,11 @@ function immMain(){
     const cls=[]; b.secs.forEach(s=>s.cls.forEach(c=>cls.push([s,c]))); cls.sort((x,y)=>(x[1].t==='c'?0:1)-(y[1].t==='c'?0:1));
     const cnt=n=>n.map(t=>cls.filter(x=>x[1].t===t).reduce((a,x)=>a+x[1].n-immMiss(x[1]).length,0));
     const [ch,ac]=cnt(['c','a']), ct=[ch?`CHESS <b>${ch}</b>`:'',ac?`ACE <b>${ac}</b>`:''].filter(Boolean).join(' · ');
-    const time=b.st!=null?`<span class="im-t">${immFm(b.st)}–${immFm(b.st+b.tot)}</span>`:`<span class="im-t" style="color:#e2557a;font-size:15px;cursor:pointer" onclick="immTab('set')">시간 미입력 · 적으러 가기</span>`;
+    const time=b.st!=null?`<span class="im-t">${immFm(b.st)}–${immFm(b.st+b.tot)}</span>${b.wt?`<span class="im-wtn">숙제·대기 ${immFm(b.st+b.tot)}–${immFm(b.st+b.tot+b.wt)}</span>`:''}`:`<span class="im-t" style="color:#e2557a;font-size:15px;cursor:pointer" onclick="immTab('set')">시간 미입력 · 적으러 가기</span>`;
     h+=`<div class="im-card"><div class="im-ch"><h2>${b.d} ${b.bus.sort().join('·')}</h2>${time}<span class="im-e">${ct}</span></div><div class="im-cols">`;
     cls.forEach(([s,c])=>{
       const miss=immMiss(c).length, d=immC(c), bk=immBk(c), bo=IMM.data.books[c.t].find(x=>x.id===bk), ed=immCanEdit();
-      h+=`<div class="im-col"><span class="im-lv ${c.t==='a'?'im-a':''}">${immEsc(c.lv)}</span><span class="im-mt"><i>${immEsc(immMt(c))}</i> ${immTime(s,c).replace('몰입 ','')}</span>
+      h+=`<div class="im-col"><span class="im-lv ${c.t==='a'?'im-a':''}">${immEsc(c.lv)}</span><span class="im-mt"><i>${immEsc(immMt(c))}</i><em>${immTime(s,c)}</em></span>
       <div class="im-bkw">${immBookSel(c)}${bk===IMM_CUS?`<input ${ed?'':'disabled'} value="${immEsc(d.txt)}" placeholder="교재 이름 입력" onchange="immCset(IMM.model.list[${c.i}],'txt',this.value.trim());sylPaint()">`:''}${bo&&bo.vol?immVolSel(c):''}</div>
       <span class="im-nn">${c.n-miss}</span><span class="im-ms ${miss?'im-has':''}" onclick="immOpen('miss',${c.i})">${miss?`미수강 ${miss}명`:(ed?'미수강 고르기':'미수강 보기')}</span></div>`;
     });
@@ -408,20 +431,27 @@ function immSetup(){
   if(!M.secs.length) return '<div class="im-card im-empty">이번 학기 정규반 재원생이 없어요.</div>';
   if(IMM.sel>=M.secs.length) IMM.sel=0;
   const bdg=t=>`<span class="im-bd im-${t}">${t==='c'?'CHESS':'ACE'}</span>`;
+  /* 왼쪽 목록: 요일(월수금·화목)별 상자 안에서 시작 시간 순서. 시간을 안 적은 부는 맨 아래.
+     예전엔 반 이름 순서 그대로라 시간을 적어도 목록 순서가 안 바뀌었다. */
+  const order=M.secs.map((r,i)=>({r:r,i:i,st:immTmin(immSec(r).st)})).sort((a,b)=>({'월수금':0,'화목':1,'요일미상':2}[a.r.d]-{'월수금':0,'화목':1,'요일미상':2}[b.r.d])||(a.st==null?1e9:a.st)-(b.st==null?1e9:b.st)||a.r.bu-b.r.bu||(a.r.t<b.r.t?-1:1));
   let h='<div class="im-main"><div class="im-lst"><div class="im-ax">'+[10,14,18,22].map(x=>`<span style="left:${pos(x*60)}%">${x}</span>`).join('')+'</div>';
-  M.secs.forEach((r,i)=>{
-    const sd=immSec(r), s=immTmin(sd.st); let bars='';
-    if(s!=null) ['i','r'].forEach(f=>{ if(!r.cls.some(x=>immC(x).o===f)) return; const a=f==='i'?sd.mi:sd.rg, b=f==='i'?sd.rg:sd.mi;
-      bars+=`<div class="im-mb"><i class="im-${f==='i'?'m':'g'}" style="left:${pos(s)}%;width:${w(a)}%"></i><i class="im-${f==='i'?'g':'m'}" style="left:${pos(s+a)}%;width:${w(b)}%"></i></div>`; });
-    h+=`<div class="im-it ${i===IMM.sel?'im-on':''}" onclick="IMM.sel=${i};sylPaint()"><div><div><span class="im-nm2">${r.d} ${r.bu?r.bu+'부':'부 미지정'}</span>${bdg(r.t==='a'?'a':'c')}</div><div class="im-s">${s!=null?immFm(s)+'–'+immFm(s+sd.mi+sd.rg):'시간 입력'}</div></div><div class="im-bw">${bars}</div></div>`; });
-  h+='</div>';
-  const r=M.secs[IMM.sel], sd=immSec(r), s=immTmin(sd.st);
-  h+=`<div class="im-dt"><h2>${r.d} ${r.bu?r.bu+'부':'부 미지정'}${bdg(r.t==='a'?'a':'c')}</h2><div class="im-row3"><span>시작<input ${ro} class="${s==null?'im-bad':''}" value="${immEsc(sd.st)}" placeholder="13:10" onchange="immSecSet('${r.k}','st',this.value.trim());sylPaint()"></span><span>몰입<input ${ro} class="im-n" value="${sd.mi}" onchange="immSecSet('${r.k}','mi',Math.max(0,parseInt(this.value)||0));sylPaint()"> 분</span><span>정규<input ${ro} class="im-n" value="${sd.rg}" onchange="immSecSet('${r.k}','rg',Math.max(0,parseInt(this.value)||0));sylPaint()"> 분</span><span class="im-tt">${s!=null?immFm(s)+' – '+immFm(s+sd.mi+sd.rg):'시작 시간을 적어주세요 (예: 13:10)'}</span></div>
+  let cur='';
+  order.forEach(o=>{
+    const r=o.r, i=o.i, sd=immSec(r), s=o.st, du=immDur(sd); let bars='';
+    if(r.d!==cur){ if(cur) h+='</div>'; cur=r.d; h+=`<div class="im-lg ${r.d==='월수금'?'im-g1':r.d==='화목'?'im-g2':''}"><div class="im-lgh">${r.d}</div>`; }
+    if(s!=null) ['i','r'].forEach(f=>{ if(!r.cls.some(x=>immC(x).o===f)) return;
+      bars+=`<div class="im-mb">${immSegs(sd,f).map(g=>`<i class="im-${g.k}" style="left:${pos(g.s)}%;width:${w(g.l)}%"></i>`).join('')}</div>`; });
+    h+=`<div class="im-it ${i===IMM.sel?'im-on':''}" onclick="IMM.sel=${i};sylPaint()"><div><div><span class="im-nm2">${r.bu?r.bu+'부':'부 미지정'}</span>${bdg(r.t==='a'?'a':'c')}</div><div class="im-s">${s!=null?immFm(s)+'–'+immFm(s+du.tot)+(du.wt?' (+대기 '+du.wt+'분)':''):'시간 입력'}</div></div><div class="im-bw">${bars}</div></div>`; });
+  if(cur) h+='</div>';
+  h+='<div class="im-lgd"><span><i class="im-m"></i>몰입</span><span><i class="im-g"></i>정규</span><span><i class="im-b"></i>휴게</span><span><i class="im-w"></i>대기·숙제</span></div></div>';
+  const r=M.secs[IMM.sel], sd=immSec(r), s=immTmin(sd.st), du=immDur(sd);
+  const inp=(f,lab,u,cls)=>`<span>${lab}<input ${ro} class="im-n" value="${du[f]}" onchange="immSecSet('${r.k}','${f}',Math.max(0,parseInt(this.value)||0));sylPaint()"> ${u}</span>`;
+  h+=`<div class="im-dt"><h2>${r.d} ${r.bu?r.bu+'부':'부 미지정'}${bdg(r.t==='a'?'a':'c')}</h2><div class="im-row3"><span>시작<input ${ro} class="${s==null?'im-bad':''}" value="${immEsc(sd.st)}" placeholder="00:00" onchange="immSecSet('${r.k}','st',this.value.trim());sylPaint()"></span>${inp('mi','몰입','분')}${inp('rg','정규','분')}${inp('br','수업 중간 휴게','분')}${inp('wt','수업 뒤 대기·숙제','분')}<span class="im-tt">${s!=null?immFm(s)+' – '+immFm(s+du.tot)+(du.wt?`<small>대기 ~${immFm(s+du.tot+du.wt)}</small>`:''):'시작 시간을 적어주세요 (예: 13:10)'}</span></div>
   <div class="im-all" style="margin-bottom:2px"><span style="flex:1">레벨마다 <b>몰입 선생님</b>과 먼저 하는 수업을 골라요 (몰입 선생님은 담임과 달라도 돼요)</span>${ed?`전체 <button onclick="immAllO(${IMM.sel},'i')">몰입 먼저</button><button onclick="immAllO(${IMM.sel},'r')">정규 먼저</button>`:''}</div>`;
   r.cls.forEach(c=>{
-    const d=immC(c), f=d.o, a=f==='i'?sd.mi:sd.rg, b=f==='i'?sd.rg:sd.mi, l1=f==='i'?'몰입':'정규', l2=f==='i'?'정규':'몰입', mt=immMt(c);
+    const d=immC(c), f=d.o, mt=immMt(c), sg=immSegs(sd,f), nm={m:'몰입',g:'정규',b:'휴게',w:'대기'};
     h+=`<div class="im-lr"><span class="im-nm2 im-bd ${c.t==='a'?'im-a':''}">${immEsc(c.lv)}</span><div class="im-tsel"><select ${ro} onchange="immSetMt(${c.i},this.value)">${M.teachers.map(t=>`<option${t===mt?' selected':''}>${immEsc(t)}</option>`).join('')}</select><small>${mt!==c.tch?'담임 '+immEsc(c.tch):'담임과 같음'}</small></div><div class="im-sg2"><b class="${f==='i'?'im-on':''}" onclick="immSetO(${c.i},'i')">몰입 먼저</b><b class="${f==='r'?'im-on':''}" onclick="immSetO(${c.i},'r')">정규 먼저</b></div>
-    <div><div class="im-pb"><i class="im-${f==='i'?'m':'g'}" style="flex:${a||1}"></i><i class="im-${f==='i'?'g':'m'}" style="flex:${b||1}"></i></div>${s!=null?`<div class="im-tl2"><span>${l1} ${immFm(s)}–${immFm(s+a)}</span><span>${l2} ${immFm(s+a)}–${immFm(s+a+b)}</span></div>`:''}</div></div>`; });
+    <div><div class="im-pb">${(sg.length?sg:[{k:f==='i'?'m':'g',l:du.mi||1},{k:f==='i'?'g':'m',l:du.rg||1}]).map(g=>`<i class="im-${g.k}" style="flex:${g.l||1}"></i>`).join('')}</div>${s!=null?`<div class="im-tl2">${sg.map(g=>`<span>${nm[g.k]} ${immFm(g.s)}–${immFm(g.s+g.l)}</span>`).join('')}</div>`:''}</div></div>`; });
   return h+'</div></div>';
 }
 
