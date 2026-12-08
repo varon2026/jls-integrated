@@ -244,6 +244,13 @@ function sylExamsOf(c, day, cols){
       const left=tt.replace(/Lesson\s*\d+\s*(단어\s*시험)?|CHAT\s*\d+/g,'').replace(/^[\s,&]+|[\s,&]+$/g,'');
       if(left.indexOf('문인시')>=0) ex.push({t:'문인시',tx:left,bk:sylBookOf(c,'문법'),rev:false});
     });
+    /* 올리비아 쌤처럼 문법 인증시험을 'CH1 1차 문법인증시험'(문인시 아님)으로, TEST 줄이 아닌 다른 줄에 적은 반도 시험으로 읽는다.
+       예전엔 TEST 줄의 '문인시' 글자만 봐서 이런 반은 문인시가 하나도 안 잡혔다. '문법인증시험 대비'는 시험이 아니라 준비 수업이라 뺀다. */
+    const seenC={};
+    items.forEach(([h,t])=>t.split(/\s*\/\s*|\n/).forEach(seg=>{
+      const hasT=seg.indexOf('문법인증시험')>=0&&seg.indexOf('대비')<0, hasM=h!=='TEST'&&seg.indexOf('문인시')>=0;
+      if((hasT||hasM) && !seenC[seg]){ seenC[seg]=1; ex.push({t:'문인시',tx:seg.trim(),bk:sylBookOf(c,'문법'),rev:/review|REVIEW|Review|전 /.test(seg)}); }
+    }));
   }
   return ex;
 }
@@ -275,7 +282,7 @@ function sylSectionOf(book){
 }
 function sylChessNums(e){
   const t=e.tx, m=t.match(/^\s*문인시\s*\d\s*-\s*Chapter\s*([\d,\s]+)/);
-  let ns=(m?m[1]:t.replace(/문인시|Chapter|Ch\.?/gi,'')).match(/\d+/g)||[];
+  let ns=(m?m[1]:t.replace(/\d+\s*차/g,'').replace(/문법인증시험|문인시|Chapter|Ch\.?/gi,'')).match(/\d+/g)||[];   // 'CH1 1차 문법인증시험' 의 '1차'(몇 번째)를 챕터로 읽지 않는다
   if(!m && ns.length===1 && ns[0].length===2) ns=ns[0].split('');
   return ns.map(Number);
 }
