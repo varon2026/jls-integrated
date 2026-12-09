@@ -180,6 +180,8 @@ async function sylLoad(brId, semId){
     if(a.error) throw a.error; if(b.error) throw b.error;
     SYL.events=(a.data||[]).filter(e=>!e.branch_id || e.branch_id===brId).map(e=>({id:e.id,branch_id:e.branch_id||null,day:String(e.day).slice(0,10),title:e.title,kind:e.kind||'info',dow:e.dow||'ALL'}));
     (b.data||[]).forEach(p=>SYL.plans.set(p.teacher_key+'|'+p.class_name,p));
+    tbPendingChanges(brId, semId).forEach(c=>{ const fk=teacherKey(c.fromTeacher), tk=teacherKey(c.toTeacher), src=SYL.plans.get(fk+'|'+c.className);
+      if(src && !SYL.plans.has(tk+'|'+c.className)) SYL.plans.set(tk+'|'+c.className, Object.assign({},src,{teacher_key:tk})); });   // 담임 변경 예약 — 새 담임이 미리 볼 때 이전 담임 실라버스를 보여 줌
   }catch(e){ console.error('실라버스 표 불러오기 실패', e); SYL.missing=true; }
 }
 async function renderSyllabusInner(){
