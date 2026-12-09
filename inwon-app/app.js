@@ -7208,6 +7208,37 @@ function cancelClassMove(id){
       saveDB().then(ok=>{ hideSaving(); toast(ok?'반 이동 취소됨':'저장 실패',ok?'ok':'err'); render(); });
     });
 }
+/* 담임이 바뀌면 이전 담임이 해 둔 교재 배부·수령 확인과 실라버스를 새 담임 몫으로 복사한다.
+   두 표(tb_checks · syl_plans)는 담임 이름(teacher_key)으로 붙어 있어서, 담임만 바꾸면 새 담임은
+   빈 화면에서 처음부터 해야 했다(빅토리아→제임스 건). 이전 담임 것은 그대로 둔다(변경일 전까지 계속 쓰므로).
+   · 새 담임에게 이미 있는 줄은 덮어쓰지 않는다(ignoreDuplicates).
+   · 그 반의 레벨 교재 체크와 그 반 실라버스만 복사한다. 표가 없으면(SQL 미실행) 조용히 건너뛴다.
+   · 복사한 뒤 이전 담임이 고친 것은 따라가지 않는다. */
+async function inheritTeacherData(branchId, semId, className, fromTeacher, toTeacher){
+  const fk=teacherKey(fromTeacher), tk=teacherKey(toTeacher);
+  if(!fk || !tk || fk===tk) return {plans:0, checks:0};
+  const out={plans:0, checks:0}; const now=new Date().toISOString(), who=(session&&session.username)||null;
+  try{
+    const r=await sb.from('syl_plans').select('*').eq('branch_id',branchId).eq('semester_id',semId).eq('teacher_key',fk).eq('class_name',className);
+    if(!r.error && r.data && r.data.length){
+      const rows=r.data.map(x=>Object.assign({},x,{teacher_key:tk, updated_by:who, updated_at:now}));
+      const w=await sb.from('syl_plans').upsert(rows,{onConflict:'branch_id,semester_id,teacher_key,class_name',ignoreDuplicates:true});
+      if(!w.error) out.plans=rows.length; else console.warn('실라버스 복사 실패',w.error);
+    }
+  }catch(e){ console.warn('실라버스 복사 건너뜀',e); }
+  try{
+    const lk=(typeof tbLevelKey==='function')?tbLevelKey(className):null;
+    if(lk){
+      const r=await sb.from('tb_checks').select('*').eq('branch_id',branchId).eq('semester_id',semId).eq('teacher_key',fk).eq('level_key',lk);
+      if(!r.error && r.data && r.data.length){
+        const rows=r.data.map(x=>Object.assign({},x,{teacher_key:tk, updated_by:who, updated_at:now}));
+        const w=await sb.from('tb_checks').upsert(rows,{onConflict:'branch_id,semester_id,teacher_key,level_key,book_name',ignoreDuplicates:true});
+        if(!w.error) out.checks=rows.length; else console.warn('교재 배부 복사 실패',w.error);
+      }
+    }
+  }catch(e){ console.warn('교재 배부 복사 건너뜀',e); }
+  return out;
+}
 /* 담임 변경 등록 — 반 학생들 담임 교체 + 변경 이력 저장 */
 function changeTeacher(){
   const branchId = session.branchId, semId = state.semId;
@@ -7229,9 +7260,10 @@ function changeTeacher(){
     if(r.className===className) r.teacher = toTeacher;
   });
   showSaving('담임 변경 저장 중…');
-  saveDB().then(ok=>{
+  saveDB().then(async ok=>{
+    let inh=null; if(ok) inh=await inheritTeacherData(branchId, semId, className, fromTeacher, toTeacher);
     hideSaving();
-    toast(ok?(reserved?`담임 변경 예약됨 · ${date} 부터 ${fromTeacher} → ${toTeacher}`:`담임 변경 완료 · ${fromTeacher} → ${toTeacher}`):'저장 실패, 다시 시도하세요', ok?'ok':'err');
+    toast(ok?(reserved?`담임 변경 예약됨 · ${date} 부터 ${fromTeacher} → ${toTeacher}`:`담임 변경 완료 · ${fromTeacher} → ${toTeacher}`)+(inh&&(inh.plans||inh.checks)?` · 실라버스 ${inh.plans}개·교재 배부 ${inh.checks}건 복사`:''):'저장 실패, 다시 시도하세요', ok?'ok':'err');
     render();
   });
 }
