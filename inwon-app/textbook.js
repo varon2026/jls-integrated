@@ -147,8 +147,20 @@ async function tbSaveLevel(brId, semId, lk, items){
 /* ── 전체명단 → 선생님별 레벨·반 ────────────────────────────────── */
 function tbBuild(brId, semId){
   const byT = new Map();
-  activeRecordsOf(brId, semId).forEach(r=>{
-    const name = String(r.teacher||'').trim() || '담임 미지정';
+  /* 담임 변경 예약(변경일이 아직 안 온 것) — 이전 담임은 그날까지 자기 반을 그대로 보고,
+     새 담임도 미리 볼 수 있게 같은 반을 새 담임 몫에도 넣는다(담임이 바뀌기 전에 실라버스를 준비해야 해서).
+     예전엔 변경일 전엔 새 담임에게 반이 아예 안 보였다. */
+  const pend = new Map();
+  if(typeof db!=='undefined' && db && db.teacherChanges){
+    const kst=new Date(Date.now()+9*3600*1000).toISOString().slice(0,10);
+    db.teacherChanges.forEach(c=>{
+      if(c.branchId!==brId || c.semesterId!==semId || !c.date || c.date<=kst) return;
+      if(!pend.has(c.className)) pend.set(c.className,[]);
+      pend.get(c.className).push(c.toTeacher);
+    });
+  }
+  const put=(nameRaw, r)=>{
+    const name = String(nameRaw||'').trim() || '담임 미지정';
     const tk = teacherKey(name);
     if(!byT.has(tk)) byT.set(tk,{key:tk, name:name, classes:new Map()});
     const t=byT.get(tk);
@@ -157,6 +169,10 @@ function tbBuild(brId, semId){
     if(!cn) return;
     if(!t.classes.has(cn)) t.classes.set(cn,{cn:cn, n:0});
     t.classes.get(cn).n++;
+  };
+  activeRecordsOf(brId, semId).forEach(r=>{
+    put(r.teacher, r);
+    (pend.get(String(r.className||'').trim())||[]).forEach(nt=>{ if(teacherKey(nt)!==teacherKey(r.teacher)) put(nt, r); });
   });
   const unreadable=[];
   const teachers=[...byT.values()].map(t=>{
