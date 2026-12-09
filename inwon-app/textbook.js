@@ -93,6 +93,14 @@ function tbItems(brId, semId, lk){
   return {items:arr, changed:!!o && !same && !isOpt, mode: same||!o ? 'base' : (isOpt ? 'opt' : 'custom'), hasOpt:!!opt};
 }
 
+/* 담임 변경 예약(변경일 전) — 새 담임이 미리 볼 때 이전 담임의 교재 배부·실라버스를 화면에서만 빌려 보여 준다.
+   (등록 때 복사가 안 된 예약도, 복사 뒤 이전 담임이 고친 것도 변경일 전까지는 따라간다. 새 담임 몫이 이미 있으면 그걸 우선.)
+   변경일이 지나면 DB 에 있는 새 담임 몫만 쓴다 — 그 전에 복사돼 있지 않았다면 새 담임이 올려야 한다. */
+function tbPendingChanges(brId, semId){
+  if(typeof db==='undefined' || !db || !db.teacherChanges) return [];
+  const kst=new Date(Date.now()+9*3600*1000).toISOString().slice(0,10);
+  return db.teacherChanges.filter(c=>c.branchId===brId && c.semesterId===semId && c.date && c.date>kst && teacherKey(c.fromTeacher) && teacherKey(c.toTeacher) && teacherKey(c.fromTeacher)!==teacherKey(c.toTeacher));
+}
 /* ── 서버 읽기 · 쓰기 ──────────────────────────────────────────── */
 async function tbLoad(brId, semId){
   const tag = brId+'|'+semId;
@@ -106,6 +114,11 @@ async function tbLoad(brId, semId){
     if(b.error) throw b.error;
     (a.data||[]).forEach(r=> TB.levels.set(brId+'|'+semId+'|'+r.level_key, Array.isArray(r.items)?r.items:[]));
     (b.data||[]).forEach(r=> TB.checks.set(r.teacher_key+'|'+r.level_key+'|'+r.book_name, {delivered:!!r.delivered, received:!!r.received, mismatch:!!r.mismatch}));
+    tbPendingChanges(brId, semId).forEach(c=>{
+      const lk=tbLevelKey(c.className), fk=teacherKey(c.fromTeacher), tk=teacherKey(c.toTeacher); if(!lk) return;
+      [...TB.checks.keys()].forEach(k=>{ const p=k.split('|'); if(p[0]!==fk) return; const rest=p.slice(1).join('|'); if(p[1]!==lk && !rest.startsWith(lk+'|')) return;
+        const nk=tk+'|'+rest; if(!TB.checks.has(nk)) TB.checks.set(nk, Object.assign({},TB.checks.get(k))); });
+    });
     TB.loadedFor = tag;
   }catch(e){
     console.error('교재리스트 불러오기 실패', e);
