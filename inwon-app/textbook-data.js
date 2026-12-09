@@ -23,6 +23,9 @@ const TB_PDF_ALIAS={
   "몰입교재 한끝영 Basic / Inter":"Hankkeut Basic Inter",
   "몰입교재 한끝영 Inter":"Hankkeut Inter",
   "몰입교재 구문돼지":"Gumun Dwaeji",
+  /* 531 PROJECT — 둘 다 영문이 '531Project S' 로 같아서 한글을 빼면 서로 겹친다(2026-12-09). 파일이름을 아래 영문으로 올린다. */
+  "531Project 구문독해S":"531 PROJECT Gumun Dokhae S",
+  "531Project 수능어법S":"531 PROJECT Suneung Eobeop S",
   /* 고등·수능 교재 — 한글/한자만 다르고 영문이 겹쳐서(예: '절대 秀능맵 독해 유형 1' ↔ '듣기 유형 1' 은 둘 다 영문이 '1') 영문 부분으로는 못 찾았다(2026-12-03).
      그래서 파일이름을 아래 영문으로 올린다. 같은 교재가 이름만 둘인 것(내신공습 입문 1 / 입문1)은 한 파일로 연결된다. */
   "절대 秀능맵 독해 유형 1":"Jeoldae Suneung Map Reading Type 1",
