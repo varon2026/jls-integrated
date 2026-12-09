@@ -265,22 +265,22 @@ async function tbDeliverAll(){
    · 교재명과 파일이름은 '글자·숫자만 남기고' 비교한다(tbPdfKey) — 대괄호·빗금·괄호·공백이 달라도 같은 교재로 본다.
      (Storage 파일이름에는 [ ] / 같은 글자를 못 쓰는 경우가 있어서, 이름을 정확히 맞추라고 하면 거의 못 맞춘다.)
    · 폴더가 아직 없거나 읽을 수 없으면 버튼만 안 뜨고 나머지 화면은 그대로다(본사 계정에는 안내가 뜬다). */
-const TB_PDF = { bucket:'textbook-pdf', files:new Map(), loadedAt:0, err:'' };
+const TB_PDF = { bucket:'textbook-pdf', files:new Map(), slides:new Map(), loadedAt:0, err:'' };
 /* 교재명의 '&' 는 Storage 파일이름에 못 써서 분원이 'and' 로 바꿔 올린다(Health and Hobbies) — 비교할 때 낱말 'and' 는 없는 걸로 본다. 예전엔 'and' 가 글자로 남아 같은 교재가 안 이어졌다(2026-12-02).
    파일이름 끝의 .pdf 는 몇 번 붙어 있어도 뗀다 — 올릴 때 이름에 .pdf 를 직접 쓰면 '….pdf.pdf' 가 돼서 연결이 안 됐다(2026-12-01 Art & Architecture) */
 function tbPdfKey(n){ return String(n||'').normalize('NFC').replace(/(\.pdf)+$/i,'').toLowerCase().replace(/\band\b/g,' ').replace(/[^0-9a-z\u3131-\u318e\uac00-\ud7a3\u3400-\u9fff]/g,''); }
 async function tbPdfLoad(force){
   if(!force && TB_PDF.loadedAt && Date.now()-TB_PDF.loadedAt < 5*60*1000) return;     // 5분 안에는 다시 안 물어본다
   try{
-    const m=new Map(); let off=0;
+    const m=new Map(), sm=new Map(); let off=0;
     for(;;){
       const { data, error } = await sb.storage.from(TB_PDF.bucket).list('', { limit:1000, offset:off, sortBy:{column:'name',order:'asc'} });
       if(error) throw error;
-      (data||[]).forEach(f=>{ if(f && /\.pdf$/i.test(f.name)) m.set(tbPdfKey(f.name), f.name); });
+      (data||[]).forEach(f=>{ if(f && /\.pdf$/i.test(f.name)) m.set(tbPdfKey(f.name), f.name); else if(f && /\.slides$/i.test(f.name)) sm.set(tbPdfKey(f.name.replace(/\.slides$/i,'')), f.name); });
       if(!data || data.length<1000) break; off+=1000;
     }
-    TB_PDF.files=m; TB_PDF.err='';
-  }catch(e){ console.warn('교재 PDF 폴더를 읽지 못함', e); TB_PDF.files=new Map(); TB_PDF.err=String((e&&e.message)||e||'오류'); }
+    TB_PDF.files=m; TB_PDF.slides=sm; TB_PDF.err='';
+  }catch(e){ console.warn('교재 PDF 폴더를 읽지 못함', e); TB_PDF.files=new Map(); TB_PDF.slides=new Map(); TB_PDF.err=String((e&&e.message)||e||'오류'); }
   TB_PDF.loadedAt=Date.now();
 }
 /* 한글이 든 교재명의 PDF — Supabase Storage 는 파일이름의 한글을 받지 않는다('File name is invalid', 2026-12-02).
@@ -321,6 +321,18 @@ async function tbPdfRefresh(btn){
   if(btn){ btn.disabled=false; btn.textContent='PDF 새로고침'; }
 }
 function tbPdfHas(name){ return !!tbPdfFile(name); }
+/* 슬라이드쇼(.slides) — PDF 와 같은 폴더·같은 이름 규칙. 교재 PDF 와 이름이 같으면 PDF 버튼 옆에 [슬라이드] 가 같이 뜬다(slideshow.js). */
+function tbSlideFile(name){
+  const al=(typeof TB_PDF_ALIAS!=='undefined' && TB_PDF_ALIAS[name]) ? TB_PDF.slides.get(tbPdfKey(TB_PDF_ALIAS[name])) : null;
+  if(al) return al;
+  return TB_PDF.slides.get(tbPdfKey(name)) || null;
+}
+function tbSlideOpen(li,bi){
+  const t=tbCur(); if(!t) return; const it=t.levels[li].items[bi]; const f=tbSlideFile(it.n);
+  if(!f){ toast('이 교재의 슬라이드가 아직 없어요','err'); return; }
+  if(typeof slideOpen!=='function'){ toast('슬라이드 화면을 못 불러왔어요 — 새로고침(Ctrl+Shift+R) 해 보세요','err'); return; }
+  slideOpen(f,it.n);
+}
 async function tbPdfOpen(li,bi){
   const t=tbCur(); if(!t) return; const it=t.levels[li].items[bi]; const real=tbPdfFile(it.n);
   if(!real){ toast('이 교재의 PDF 가 아직 없어요','err'); return; }
@@ -485,7 +497,7 @@ function tbPaint(){
       if(k.mismatch) ex = isT ? `<span class="tb-neg" onclick="tbToggle(${li},${bi},'m')">받은 것과 달라요 ✕</span>` : '<span class="tb-neg">받은 것과 달라요</span>';
       else if(isT && k.delivered && !k.received) ex=`<span class="tb-neg" style="color:var(--ink-3)" onclick="tbToggle(${li},${bi},'m')">받은 것과 달라요</span>`;
       else if(isT && !k.delivered) ex='<span style="font-size:12px;color:var(--ink-3)">아직 배부 전</span>';
-      h += `<tr><td>${nameCell}${it.x?'<span class="tb-ext">외부교재</span>':''}${tbPdfHas(it.n)?`<span class="tb-pdf" title="학생용 PDF 열기" onclick="tbPdfOpen(${li},${bi})">PDF</span>`:''}</td><td class="a">${esc(it.a)}${tbGradeTag(L,li,bi,it,mgr)}</td><td class="s">${dCk}</td><td class="s">${rCk}</td><td>${ex}</td></tr>`;
+      h += `<tr><td>${nameCell}${it.x?'<span class="tb-ext">외부교재</span>':''}${tbPdfHas(it.n)?`<span class="tb-pdf" title="학생용 PDF 열기" onclick="tbPdfOpen(${li},${bi})">PDF</span>`:''}${tbSlideFile(it.n)?`<span class="tb-pdf tb-sl" title="수업용 슬라이드쇼 — 답은 키를 누르면 나옵니다" onclick="tbSlideOpen(${li},${bi})">슬라이드</span>`:''}</td><td class="a">${esc(it.a)}${tbGradeTag(L,li,bi,it,mgr)}</td><td class="s">${dCk}</td><td class="s">${rCk}</td><td>${ex}</td></tr>`;
     });
     h += '</table>';
   });
