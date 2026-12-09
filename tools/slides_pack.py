@@ -87,8 +87,16 @@ def run(pn):
         a=np.array(fi.convert('RGB')).astype(int); nz=(a.min(2)<235)
         ys,xs=np.nonzero(nz); crop=(int(xs.min()),int(ys.min()),int(xs.max())+1,int(ys.max())+1)
         fi=fi.crop(crop); bi=bi.crop(crop); W,H=fi.size
-    main,notes=note_split(ans)
-    allr=[r for r,_,_ in ans]+shapes; groups=[]
+    def merge_line(items):
+        out=[]
+        for r,t,sz in sorted(items,key=lambda x:(round((x[0].y0+x[0].y1)/6),x[0].x0)):
+            if out and abs((r.y0+r.y1)/2-(out[-1][0].y0+out[-1][0].y1)/2)<3 and -4<=r.x0-out[-1][0].x1<8:
+                out[-1]=(out[-1][0]|r,out[-1][1]+t,out[-1][2])
+            else: out.append((fitz.Rect(r),t,sz))
+        return out
+    ans_m=merge_line(ans)
+    main,notes=note_split(ans_m)
+    allr=[r for r,_,_ in ans_m]+shapes; groups=[]
     if allr and not cover:
         from PIL import ImageFilter
         diff=ImageChops.difference(fi,bi).convert('L').point(lambda v:255 if v>24 else 0)
@@ -99,9 +107,15 @@ def run(pn):
         mainr=[r for r in allr if not isnote(r)]
         asg={}; ok=bool(nums); keyval={}
         for r in allr:
-            cand=[n for n in nums if n.y0-3<=(r.y0+r.y1)/2 and n.x0<=r.x0+6]
+            # 번호 단(왼쪽·오른쪽 줄)을 먼저 정하고, 그 단 안에서 바로 위 번호를 고른다 — 예전엔 오른쪽 단 번호가 y 만 조금 더 아래여도
+            # 왼쪽 단 정답이 그쪽으로 붙어, '1 4 / 2 5 / 3 6' 배치에서 2번·5번 답이 같이 나왔다.
+            colx=sorted({round(n.x0/25) for n in nums})
+            ok_c=[c for c in colx if c*25<=r.x0+6]
+            if not ok_c: ok=False;break
+            cx_=max(ok_c)
+            cand=[n for n in nums if round(n.x0/25)==cx_ and n.y0-3<=(r.y0+r.y1)/2]
             if not cand: ok=False;break
-            n=max(cand,key=lambda n:(n.y0,n.x0))
+            n=max(cand,key=lambda n:n.y0)
             asg.setdefault((round(n.y0),round(n.x0)),[]).append(r); keyval[(round(n.y0),round(n.x0))]=n
         sets=[]
         mid=(tb.x0+tb.x1)/2
@@ -146,12 +160,20 @@ if __name__=='__main__':
     pages=[p-1 for p in ARGS.pages] if ARGS.pages else range(len(d))
     meta=[run(p) for p in pages]
     chapters=[]
-    for p in pages:
-        t=d[p].get_text()
-        m=re.search(r'CHAPTER\s*(\d+)',t,re.I)
-        if m and len(t)<400:
-            title=' '.join(x.strip() for x in t.splitlines() if x.strip() and not re.match(r'(CHAPTER|C\s*H\s*A)',x.strip(),re.I))[:60]
-            chapters.append({'p':p+1,'t':'Chapter '+m.group(1)+' '+title})
+    for m_ in meta:
+        if not m_['cover']: continue
+        t=d[m_['p']-1].get_text(); ls=[x.strip() for x in t.splitlines() if x.strip()]
+        mm=re.search(r'C\s*h\s*a\s*p\s*t\s*e\s*r\s*(\d+)',t,re.I)
+        if mm:
+            i=[k for k,x in enumerate(ls) if re.fullmatch(r'C\s*h\s*a\s*p\s*t\s*e\s*r\s*\d+',x,re.I)]
+            tl=[]
+            for x in ls[i[0]+1:] if i else []:
+                if x.startswith('Unit'): break
+                tl.append(x)
+            chapters.append({'p':m_['p'],'t':'Chapter '+mm.group(1)+' '+' '.join(tl)[:50]})
+        else:
+            m2=[x for x in ls if not x.startswith('Unit') and '모의고사' in x]
+            if m2: chapters.append({'p':m_['p'],'t':m2[0]})
     blob=bytearray(); pgs=[]
     for m_ in meta:
         e=dict(m_)
