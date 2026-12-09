@@ -361,8 +361,12 @@ function kstToday(){ const d=new Date(Date.now()+9*3600*1000); return d.toISOStr
 function applyDueTeacherChanges(d){
   const td = kstToday();
   const last = new Map();
+  /* 새 담임 본인이 들어오면 변경일 전이라도 그 반을 자기 반으로 미리 보여 준다(이 브라우저 메모리에서만 —
+     이전 담임·관리자 화면과 DB 는 변경일까지 그대로). 내 반 현황·미통과·시험채점 등 모든 화면이 같은 학생 목록을 쓴다. */
+  const me = (typeof session!=='undefined' && session && session.role==='teacher') ? teacherKey(session.teacherName||'') : '';
   (d.teacherChanges||[]).forEach(c=>{
-    if(!c.date || c.date>td) return;
+    if(!c.date) return;
+    if(c.date>td && !(me && teacherKey(c.toTeacher)===me)) return;
     if(teacherKey(c.fromTeacher)===teacherKey(c.toTeacher)) return;
     const k=c.branchId+'|'+c.semesterId+'|'+c.className, o=last.get(k);
     if(!o || String(c.date)>=String(o.date)) last.set(k,c);
