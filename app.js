@@ -1306,13 +1306,14 @@ function nwWdListHtml(cur,lv,mode){
   const opt=(v,l,cur_)=>'<option value="'+esc(v)+'"'+(v===cur_?' selected':'')+'>'+esc(l)+'</option>';
   let sel='<div class="wl-fl">';
   if(admin) sel+='<label>분원<select onchange="nwWdSet(\'wdBr\',this.value)">'+opt('all','전체 분원',br)+brs.map(b=>opt(b.id,b.name,br)).join('')+'</select></label>';
-  sel+='<label>학년<select onchange="nwWdSet(\'wdGr\',this.value)">'+opt('all','전체 학년',gr)+grs.map(k=>opt(k,k==='-'?'학년 미상':NW_GR_LABEL[k],gr)).join('')+'</select></label>'
-    +'<button class="wl-xl" onclick="nwWdExport()">엑셀 다운로드</button></div>';
-  /* 사유 칩 — 분원·학년으로 거른 안에서의 인원수. 0명인 사유는 숨긴다 */
+  sel+='<label>학년<select onchange="nwWdSet(\'wdGr\',this.value)">'+opt('all','전체 학년',gr)+grs.map(k=>opt(k,k==='-'?'학년 미상':NW_GR_LABEL[k],gr)).join('')+'</select></label>';
+  /* 퇴원사유 — 칩 열네 개가 줄줄이 늘어서 번잡하다는 지적(2026-12-09)으로 드롭다운으로 합쳤다. 괄호 안은 분원·학년으로 거른 인원 */
   const cnt=new Map(); F.base.forEach(x=>cnt.set(x.rc||'',(cnt.get(x.rc||'')||0)+1));
   const order=NW_REASONS.map(x=>x[0]).concat(['']);
-  const chips='<div class="wl-ch"><span class="'+(rc==='all'?'on':'')+'" onclick="nwWdSet(\'wdRc\',\'all\')">전체 <b>'+F.base.length+'</b></span>'
-    +order.filter(c=>cnt.get(c)).map(c=>'<span class="'+(rc===c?'on':'')+'" onclick="nwWdSet(\'wdRc\',\''+c+'\')">'+esc(c?nwReasonLabel(c):'미기재')+' <b>'+cnt.get(c)+'</b></span>').join('')+'</div>';
+  sel+='<label>퇴원사유<select onchange="nwWdSet(\'wdRc\',this.value)">'+opt('all','전체 사유 ('+F.base.length+')',rc)
+    +order.filter(c=>cnt.get(c)).map(c=>opt(c,(c?nwReasonLabel(c):'미기재')+' ('+cnt.get(c)+')',rc)).join('')+'</select></label>'
+    +'<button class="wl-xl" onclick="nwWdExport()">엑셀 다운로드</button></div>';
+  const chips='';
   const pages=Math.max(1,Math.ceil(F.list.length/NW_PAGE)); let pg=Math.min(state.wdPage||0,pages-1); if(pg<0) pg=0;
   const rows=F.list.slice(pg*NW_PAGE,pg*NW_PAGE+NW_PAGE);
   const tbl='<div class="nw-tw"><table class="wl-t"><thead><tr><th>No</th>'+(admin?'<th>분원</th>':'')+'<th>이름</th><th>학교·학년</th><th>반</th><th>담임</th><th>퇴원일</th><th>퇴원사유</th><th>메모</th></tr></thead><tbody>'
