@@ -86,7 +86,7 @@ const TABLES = [
   { key:'users', table:'users', fromRow:r=>({id:r.id,username:r.username,password:r.password,role:r.role,branchId:r.branch_id,teacherName:r.teacher_name,isManager:!!r.is_manager,menus:r.menus,title:r.title||null,active:r.active!==false,canManage:!!r.can_manage,canEdit:!!r.can_edit||r.title==='team'}) },   /* 팀장은 항상 수정 가능 — 예전에 뷰어로 만든 팀장 계정도 DB를 안 고치고 바로 풀린다 */
   { key:'semesters', table:'semesters', fromRow:r=>({id:r.id,name:r.name}) },
   { key:'students', table:'students', fromRow:r=>({id:r.id,code:r.code,name:r.name,school:r.school,grade:r.grade,parentPhone:r.parent_phone||''}) },
-  { key:'semesterRecords', table:'semester_records', fromRow:r=>({id:r.id,studentId:r.student_id,branchId:r.branch_id,semesterId:r.semester_id,className:r.class_name,classLabel:r.class_label,teacher:r.teacher,targetType:r.target_type,status:r.status,origin:r.origin,enrollDate:r.enroll_date,withdrawDate:r.withdraw_date,transfer:!!r.transfer,transferIn:!!r.transfer_in,transferTo:r.transfer_to,kind:r.kind||'regular',grade:r.grade||''}) },
+  { key:'semesterRecords', table:'semester_records', fromRow:r=>({id:r.id,studentId:r.student_id,branchId:r.branch_id,semesterId:r.semester_id,className:r.class_name,classLabel:r.class_label,teacher:r.teacher,targetType:r.target_type,status:r.status,origin:r.origin,enrollDate:r.enroll_date,withdrawDate:r.withdraw_date,transfer:!!r.transfer,transferIn:!!r.transfer_in,transferTo:r.transfer_to,kind:r.kind||'regular',grade:r.grade||'',withdrawReason:r.withdraw_reason||'',withdrawMemo:r.withdraw_memo||''}) },
   { key:'studentMovements', table:'student_movements', fromRow:r=>({id:r.id,studentId:r.student_id,branchId:r.branch_id,semesterId:r.semester_id,type:r.type,date:r.date,memo:r.memo}) },
   { key:'counselingHistories', table:'counseling_histories', fromRow:r=>({id:r.id,studentId:r.student_id,branchId:r.branch_id,semesterId:r.semester_id,date:r.date,type:r.type,content:r.content,counselor:r.counselor,batchId:r.batch_id,mistag:!!r.mistag}) },
   { key:'mcExemptions', table:'mc_exemptions', fromRow:r=>({id:r.id,studentId:r.student_id,branchId:r.branch_id,semesterId:r.semester_id,stage:r.stage}) },
@@ -1226,33 +1226,123 @@ function nwSemStart(semId){
   const m=String(semId||'').match(/sem_(\d+)_(\w+)/); if(!m) return null;
   const mo={spring:3,summer:6,fall:9,winter:12}[m[2]]; return mo?new Date(+m[1],mo-1,1):null;
 }
+/* 퇴원일 — 기록의 퇴원일, 없으면 퇴원 이동이력의 날짜(인원 현황과 같은 폴백) */
+function nwWdDate(r){
+  let dt=r.withdrawDate;
+  if(!dt){ const mv=(db.studentMovements||[]).find(m=>m.studentId===r.studentId&&m.branchId===r.branchId&&m.semesterId===r.semesterId&&m.type==='withdraw'); dt=mv&&mv.date; }
+  return dt?String(dt).slice(0,10):'';
+}
+/* 한 기록이 신규/퇴원 비교에 세어지는지 — 숫자(nwCount)와 퇴원생 명단(nwWdRows)이 같은 식을 써야 둘이 안 어긋난다 */
+function nwMatch(r, st, lv, mode, wd){
+  if(wd){ if(r.transfer || !(r.status==='withdraw'||(r.status==='active'&&r.withdrawDate))) return false; }   // 인원현황 학기 전체 퇴원과 같은 기준(전출 제외)
+  else if(enrollMonth(r)==null || r.transferIn) return false;
+  if(lv==='chess' && !isChess(r.className)) return false;
+  if(lv==='ace' && isChess(r.className)) return false;
+  if(mode==='d30'){
+    const dt = wd ? nwWdDate(r) : r.enrollDate;   // 퇴원일 없으면 이동이력 날짜
+    const m=String(dt||'').match(/(\d{4})-(\d{1,2})-(\d{1,2})/); if(!m||!st) return false;
+    const days=Math.round((new Date(+m[1],+m[2]-1,+m[3])-st)/86400000);
+    if(days>30) return false;                                          // 개강 전(전달 말)은 개강일로 본다
+  }
+  return true;
+}
 function nwCount(branchId, semId, lv, mode, kind){
   const recs=recordsOf(branchId, semId);
   if(!recs.length) return null;                                   // 자료 없음
-  const st=nwSemStart(semId);
-  let n=0;
-  const wd=kind==='wd';
-  recs.forEach(r=>{
-    if(wd){ if(r.transfer || !(r.status==='withdraw'||(r.status==='active'&&r.withdrawDate))) return; }   // 인원현황 학기 전체 퇴원과 같은 기준(전출 제외)
-    else if(enrollMonth(r)==null || r.transferIn) return;
-    if(lv==='chess' && !isChess(r.className)) return;
-    if(lv==='ace' && isChess(r.className)) return;
-    if(mode==='d30'){
-      let dt=r.enrollDate;
-      if(wd){ dt=r.withdrawDate; if(!dt){ const mv=(db.studentMovements||[]).find(m=>m.studentId===r.studentId&&m.branchId===r.branchId&&m.semesterId===r.semesterId&&m.type==='withdraw'); dt=mv&&mv.date; } }   // 퇴원일 없으면 이동이력 날짜
-      const m=String(dt||'').match(/(\d{4})-(\d{1,2})-(\d{1,2})/); if(!m||!st) return;
-      const days=Math.round((new Date(+m[1],+m[2]-1,+m[3])-st)/86400000);
-      if(days>30) return;                                          // 개강 전(전달 말)은 개강일로 본다
-    }
-    n++;
-  });
-  return n;
+  const st=nwSemStart(semId), wd=kind==='wd';
+  return recs.filter(r=>nwMatch(r,st,lv,mode,wd)).length;
 }
 function nwSet(k,v){ state[k]=v; render(); }
 function nwPill(d,p,big,inv){
   if(d==null) return '<span class="nw-pl na">자료 없음</span>';
   const cls=d===0?'fl':((d>0)!==!!inv?'up':'dn'), ar=d>0?'▲':(d<0?'▼':'■');
   return '<span class="nw-pl '+cls+(big?' big':'')+'">'+ar+' '+Math.abs(d)+(p!=null?' <small>('+(p>0?'+':'')+p+'%)</small>':'')+'</span>';
+}
+/* ── 퇴원생 명단 (경영 분석 › 퇴원생 비교 맨 아래, 2026-12-09 운영자 요청) ─────────────────────
+   위 숫자(nwCount)와 같은 기준(nwMatch)으로 뽑은 학생을 이름까지 보여준다 — 숫자를 눌러 확인하는 용도.
+   · 분원 드롭다운(본사만) · 학년 드롭다운 · 퇴원사유 칩(항목별 필터) · 20명씩 끊어 보기 · 엑셀(필터 결과 전체)
+   · 위의 '학기 전체/개강 후 30일'·'전체/CHESS/ACE' 토글도 그대로 따라간다(숫자와 명단이 같아야 해서).
+   · 퇴원사유는 inwon-app 의 WITHDRAW_REASONS 와 같은 10개(+옛 분류). 두 파일에 같은 목록이 있으니 고치면 양쪽 다. */
+const NW_REASONS=[['academy','타학원 이동'],['teacher','담임 불만'],['schedule','스케줄(시간이동 불가) / 폐강'],['peer','교우 관계'],['moving','이사 / 어학연수 / 캠프 / 여행(장기)'],['graduate','졸업'],['bus','차량 불만'],['fee','학원비 부담'],['grade','성적 불만족'],['health','건강상의 문제'],
+  ['personal','개인 사유 (옛 분류)'],['burden','학습 부담 (옛 분류)'],['other','기타 (옛 분류)']];
+const NW_REASON_MERGED={closed:'schedule'};
+const NW_GR_LABEL={E5:'초5',E6:'초6',M1:'중1',M2:'중2',M3:'중3'};
+const NW_PAGE=20;
+function nwReasonCode(c){ c=String(c||''); return NW_REASON_MERGED[c]||c; }
+function nwReasonLabel(c){ c=nwReasonCode(c); const f=NW_REASONS.find(x=>x[0]===c); return f?f[1]:(c?'기타':'미기재'); }
+function nwGradeKey(r,st){
+  const g=String((r&&r.grade)||(st&&st.grade)||'').trim(); if(!g) return '';
+  const b=banGrade(g); if(b) return b;
+  const d=(g.match(/\d+/)||[])[0]; if(!d) return '';
+  const mid=/중|M/i.test(g)||/중/.test(String((st&&st.school)||''));
+  return (mid?'M':'E')+d;
+}
+function nwSchoolShort(sc){ let s=String(sc||'').replace('초등학교','초').replace('중학교','중').replace('고등학교','고'); if(s.startsWith('수원')&&s.length>3) s=s.slice(2); return s; }
+function nwWdRows(cur, lv, mode){
+  const st=nwSemStart(cur), out=[];
+  branchList().forEach(b=>recordsOf(b.id,cur).forEach(r=>{
+    if(!nwMatch(r,st,lv,mode,true)) return;
+    const s=getStudent(r.studentId)||{}, gk=nwGradeKey(r,s);
+    out.push({ br:b.id, brName:b.name, name:s.name||'(이름 없음)', school:nwSchoolShort(s.school), gk, gr:NW_GR_LABEL[gk]||'',
+      cls:r.classLabel||r.className||'', teacher:r.teacher||'', date:nwWdDate(r), rc:nwReasonCode(r.withdrawReason), reason:nwReasonLabel(r.withdrawReason), memo:r.withdrawMemo||'' });
+  }));
+  out.sort((a,b)=>String(b.date).localeCompare(String(a.date))||String(a.name).localeCompare(String(b.name),'ko'));
+  return out;
+}
+/* 분원·학년으로 거른 뒤(사유 칩 숫자용) → 사유까지 거른 것(표·엑셀용) */
+function nwWdFiltered(cur,lv,mode){
+  const all=nwWdRows(cur,lv,mode), br=state.wdBr||'all', gr=state.wdGr||'all', rc=state.wdRc||'all';
+  const base=all.filter(x=>(br==='all'||x.br===br)&&(gr==='all'||x.gk===gr));
+  return { all, base, list: rc==='all'?base:base.filter(x=>(x.rc||'')===rc) };
+}
+function nwWdSet(k,v){ state[k]=v; state.wdPage=0; render(); }
+function nwWdPage(n){ state.wdPage=n; render(); }
+function nwWdListHtml(cur,lv,mode){
+  const F=nwWdFiltered(cur,lv,mode), brs=branchList(), admin=brs.length>1;
+  if(!F.all.length) return '<div class="wl"><div class="wl-hd"><h4>퇴원생 명단</h4></div><div class="wl-empty">이 조건에 해당하는 퇴원생이 없습니다</div></div>';
+  const br=state.wdBr||'all', gr=state.wdGr||'all', rc=state.wdRc||'all';
+  const grs=['E5','E6','M1','M2','M3'].filter(k=>F.all.some(x=>x.gk===k));
+  if(F.all.some(x=>!x.gk)) grs.push('-');
+  const opt=(v,l,cur_)=>'<option value="'+esc(v)+'"'+(v===cur_?' selected':'')+'>'+esc(l)+'</option>';
+  let sel='<div class="wl-fl">';
+  if(admin) sel+='<label>분원<select onchange="nwWdSet(\'wdBr\',this.value)">'+opt('all','전체 분원',br)+brs.map(b=>opt(b.id,b.name,br)).join('')+'</select></label>';
+  sel+='<label>학년<select onchange="nwWdSet(\'wdGr\',this.value)">'+opt('all','전체 학년',gr)+grs.map(k=>opt(k,k==='-'?'학년 미상':NW_GR_LABEL[k],gr)).join('')+'</select></label>'
+    +'<button class="wl-xl" onclick="nwWdExport()">엑셀 다운로드</button></div>';
+  /* 사유 칩 — 분원·학년으로 거른 안에서의 인원수. 0명인 사유는 숨긴다 */
+  const cnt=new Map(); F.base.forEach(x=>cnt.set(x.rc||'',(cnt.get(x.rc||'')||0)+1));
+  const order=NW_REASONS.map(x=>x[0]).concat(['']);
+  const chips='<div class="wl-ch"><span class="'+(rc==='all'?'on':'')+'" onclick="nwWdSet(\'wdRc\',\'all\')">전체 <b>'+F.base.length+'</b></span>'
+    +order.filter(c=>cnt.get(c)).map(c=>'<span class="'+(rc===c?'on':'')+'" onclick="nwWdSet(\'wdRc\',\''+c+'\')">'+esc(c?nwReasonLabel(c):'미기재')+' <b>'+cnt.get(c)+'</b></span>').join('')+'</div>';
+  const pages=Math.max(1,Math.ceil(F.list.length/NW_PAGE)); let pg=Math.min(state.wdPage||0,pages-1); if(pg<0) pg=0;
+  const rows=F.list.slice(pg*NW_PAGE,pg*NW_PAGE+NW_PAGE);
+  const tbl='<div class="nw-tw"><table class="wl-t"><thead><tr><th>No</th>'+(admin?'<th>분원</th>':'')+'<th>이름</th><th>학교·학년</th><th>반</th><th>담임</th><th>퇴원일</th><th>퇴원사유</th><th>메모</th></tr></thead><tbody>'
+    +(rows.length?rows.map((x,i)=>'<tr><td class="no">'+(pg*NW_PAGE+i+1)+'</td>'+(admin?'<td>'+esc(x.brName)+'</td>':'')+'<td class="nm">'+esc(x.name)+'</td><td>'+esc(nwSchoolShort(x.school)+(x.gr?' · '+x.gr:'')||'-')+'</td>'+'<td class="cl">'+esc(x.cls)+'</td><td>'+esc(x.teacher)+'</td><td class="dt">'+esc(x.date||'-')+'</td><td><span class="wl-rs r-'+(x.rc||'none')+'">'+esc(x.reason)+'</span></td><td class="mm">'+esc(x.memo)+'</td></tr>').join('')
+      :'<tr><td colspan="'+(admin?9:8)+'" class="wl-empty">조건에 맞는 학생이 없습니다</td></tr>')+'</tbody></table></div>';
+  let pgr='';
+  if(pages>1){
+    const nums=[]; for(let i=0;i<pages;i++){ if(i===0||i===pages-1||Math.abs(i-pg)<=2) nums.push(i); else if(nums[nums.length-1]!==-1) nums.push(-1); }
+    pgr='<div class="wl-pg"><button '+(pg===0?'disabled':'onclick="nwWdPage('+(pg-1)+')"')+'>‹</button>'
+      +nums.map(i=>i===-1?'<span class="dot">…</span>':'<button class="'+(i===pg?'on':'')+'" onclick="nwWdPage('+i+')">'+(i+1)+'</button>').join('')
+      +'<button '+(pg===pages-1?'disabled':'onclick="nwWdPage('+(pg+1)+')"')+'>›</button><span class="inf">'+F.list.length+'명 · '+NW_PAGE+'명씩</span></div>';
+  } else pgr='<div class="wl-pg"><span class="inf">'+F.list.length+'명</span></div>';
+  return '<div class="wl"><div class="wl-hd"><h4>퇴원생 명단</h4><div class="nw-sub">'+esc(semNameFromId(cur))+' · 위 숫자와 같은 기준 · 전출 제외</div></div>'+sel+chips+tbl+pgr+'</div>';
+}
+async function nwWdExport(){
+  try{
+    if(typeof ExcelJS==='undefined' || typeof wdBuildWorkbook!=='function'){ toast('엑셀 도구를 불러오지 못했습니다. 새로고침(Ctrl+Shift+R) 후 다시 눌러 주세요','err'); return; }
+    const cur=prevSemId(state.semId), lv=state.nwLvWd||'all', mode=state.nwModeWd||'all';
+    const F=nwWdFiltered(cur,lv,mode); if(!F.list.length){ toast('내보낼 학생이 없어요','err'); return; }
+    const brs=branchList(), br=state.wdBr||'all', gr=state.wdGr||'all', rc=state.wdRc||'all';
+    const brName=br==='all'?(brs.length>1?'전체 분원':(brs[0]||{}).name||''):((brs.find(b=>b.id===br)||{}).name||'');
+    const filters=[brName, gr==='all'?'전체 학년':(gr==='-'?'학년 미상':NW_GR_LABEL[gr]), rc==='all'?'전체 사유':(rc?nwReasonLabel(rc):'사유 미기재'), lv==='all'?'CHESS+ACE':lv.toUpperCase(), mode==='d30'?'개강 후 30일':'학기 전체'];
+    const wb=wdBuildWorkbook(ExcelJS,{ title:'퇴원생 명단', sem:semNameFromId(cur), filters, multiBranch:brs.length>1&&br==='all', reasons:NW_REASONS.map(x=>x[1]).concat([]), rows:F.list });
+    const buf=await wb.xlsx.writeBuffer();
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+    a.download='퇴원생명단_'+semNameFromId(cur).replace(/\s+/g,'')+(br==='all'?'':'_'+brName)+'.xlsx';
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+    toast('엑셀을 다운로드했습니다','ok');
+  }catch(e){ console.error(e); toast('엑셀 생성 실패','err'); }
 }
 /* 신규생·퇴원생 비교를 나란히 — 퇴원은 늘어나면 나쁜 것이라 증감 색을 반대로(늘면 분홍) */
 /* 본사는 전 분원, 분원 계정은 자기 분원 것만(branchList) — 2026-12-07 분원 요청. 담임은 안 보임 */
@@ -1286,8 +1376,9 @@ function nwBlock(kind){
     +rows.map(r=>'<tr><td>'+esc(r.b.name)+'</td><td class="cn">'+(r.c==null?'—':r.c)+'</td><td>'+(r.p==null?'—':r.p)+'</td><td>'+(r.y==null?'—':r.y)+'</td><td>'+pill(r.c,r.p)+'</td><td>'+pill(r.c,r.y)+'</td></tr>').join('')
     +'<tr class="sum"><td>합계</td><td class="cn">'+(T.c==null?'—':T.c)+'</td><td>'+(T.p==null?'—':T.p)+'</td><td>'+(T.y==null?'—':T.y)+'</td><td>'+pill(T.c,T.p)+'</td><td>'+pill(T.c,T.y)+'</td></tr></tbody></table></div>';
   h+='<div class="nw-note">'+(mode==='d30'?'개강일(그 학기 첫 달 1일)부터 30일 안에 '+(wd?'퇴원한':'입학한')+' 학생만 세어 세 학기를 같은 조건으로 비교합니다. ':'이번 학기는 명단이 아직 다 올라오지 않았다면 작게 보일 수 있어요. ')
-    +'자료 없음 = 그 학기 명단이 아직 없는 분원(새로 연 분원이거나 업로드 전)</div></div>';
-  return h;
+    +'자료 없음 = 그 학기 명단이 아직 없는 분원(새로 연 분원이거나 업로드 전)</div>';
+  if(wd) h+=nwWdListHtml(cur,lv,mode);   // 퇴원생 명단(분원·학년·사유 필터, 20명씩, 엑셀)
+  return h+'</div>';
 }
 /* 축 눈금 정리 — 500 등 깔끔한 단위로 (1·2·2.5·5 ×10ⁿ) */
 function mgNice(maxVal, targetTicks, unit){ targetTicks=targetTicks||5;
