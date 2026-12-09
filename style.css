@@ -946,3 +946,33 @@ tr.sum .col-now{background:#f5f1fc}
 .nw-t tr.sum td{border-top:2px solid #ddd5f0;border-bottom:0;font-weight:800;font-size:16px}
 .nw-note{font-size:12px;color:#9a93b0;margin-top:14px;line-height:1.7}
 @media(max-width:900px){.nw-hero{flex-direction:column}.nw-grid{grid-template-columns:repeat(2,1fr)}}
+
+/* ── 퇴원생 명단 (경영 분석 › 퇴원생 비교 아래) — 파스텔, 박스 위 색 띠 없음 ── */
+.wl{margin-top:22px;padding-top:20px;border-top:1px solid #ece8f5;text-align:center}
+.wl-hd{display:flex;flex-direction:column;align-items:flex-start;gap:3px;margin-bottom:12px}
+.wl-hd h4{margin:0;font-size:16px;font-weight:800;color:#2f3138}
+.wl-fl{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:flex-start;margin-bottom:10px}
+.wl-fl label{display:flex;align-items:center;gap:7px;font-size:12.5px;font-weight:700;color:#7b6aa8}
+.wl-fl select{font:inherit;font-size:13px;font-weight:700;color:#4b3a8f;background:#f5f2fb;border:1px solid #e1d8f8;border-radius:10px;padding:7px 12px;cursor:pointer}
+.wl-xl{margin-left:auto;font:inherit;font-size:13px;font-weight:800;color:#3c9a74;background:#e3f5ec;border:0;border-radius:10px;padding:8px 16px;cursor:pointer}
+.wl-xl:hover{background:#d3efe2}
+.wl-ch{display:flex;flex-wrap:wrap;gap:7px;justify-content:flex-start;margin-bottom:12px}
+.wl-ch span{font-size:12.5px;font-weight:700;color:#6b6385;background:#f5f2fb;border-radius:999px;padding:6px 13px;cursor:pointer;white-space:nowrap}
+.wl-ch span b{margin-left:3px;color:#8b6ee8;font-weight:800}
+.wl-ch span.on{background:#8b6ee8;color:#fff}.wl-ch span.on b{color:#fff}
+.wl-t{border-collapse:collapse;width:100%;min-width:760px}
+.wl-t th{font-size:12px;color:#9a93b0;font-weight:700;padding:10px 8px;text-align:center;border-bottom:1px solid #e6e0f3;background:#fcfbff;white-space:nowrap}
+.wl-t td{padding:10px 8px;text-align:center;border-bottom:1px solid #f1eef8;font-size:13px;font-weight:600;color:#6b6385}
+.wl-t td.no{color:#b3adc6;font-size:12px}.wl-t td.nm{color:#2f3138;font-weight:800}.wl-t td.dt{font-variant-numeric:tabular-nums;white-space:nowrap}
+.wl-t td.cl{font-size:12px}.wl-t td.mm{font-size:12px;color:#9a93b0;max-width:200px;text-align:left}
+.wl-t tbody tr:hover td{background:#faf8ff}
+.wl-rs{display:inline-block;font-size:12px;font-weight:700;padding:4px 11px;border-radius:999px;background:#f1edf9;color:#6b6385;white-space:nowrap}
+.wl-rs.r-academy{background:#e6effc;color:#4a74b8}.wl-rs.r-teacher{background:#fde8ee;color:#d46a88}.wl-rs.r-schedule{background:#fff3dc;color:#b98a2e}
+.wl-rs.r-peer{background:#fde9f6;color:#c0689f}.wl-rs.r-moving{background:#e3f5ec;color:#3c9a74}.wl-rs.r-graduate{background:#eceaf3;color:#7b7692}
+.wl-rs.r-bus{background:#e6f6f8;color:#3d97a3}.wl-rs.r-fee{background:#fdeee3;color:#c27a45}.wl-rs.r-grade{background:#efe6fb;color:#7d56c4}.wl-rs.r-health{background:#e8f6e4;color:#5b9a49}
+.wl-rs.r-none{background:#f4f2f7;color:#b3adc6}
+.wl-pg{display:flex;gap:6px;justify-content:center;align-items:center;margin-top:14px}
+.wl-pg button{min-width:32px;height:32px;border:0;border-radius:9px;background:#f5f2fb;color:#6b6385;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.wl-pg button.on{background:#8b6ee8;color:#fff}.wl-pg button:disabled{opacity:.4;cursor:default}
+.wl-pg .dot{color:#b3adc6}.wl-pg .inf{margin-left:10px;font-size:12.5px;color:#9a93b0;font-weight:600}
+.wl-empty{padding:26px;color:#9a93b0;font-size:13.5px;font-weight:600}
