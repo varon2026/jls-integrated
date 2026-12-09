@@ -1865,6 +1865,7 @@ function applyReadOnlyBanner(){
   } else if(!ro && b){ b.remove(); }
 }
 function enterApp(){
+  applyDueTeacherChanges(db);   // 통합앱 안에서는 DB 를 로그인 정보보다 먼저 받아서, 새 담임 미리보기는 여기서 한 번 더 적용
   el('loginView').style.display='none';
   el('appView').style.display='block';
   applyReadOnlyBanner();
