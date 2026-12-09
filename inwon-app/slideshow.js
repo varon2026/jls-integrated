@@ -31,12 +31,32 @@ function slideImg(pi,kind){            // kind 'q'|'a' — 쪽 그림을 처음 
   SLIDE.imgs.set(k,p); return p;
 }
 /* 화면(view) = 쪽의 위 절반 / 아래 절반 / 한 장 전체. 답 묶음은 가운데 높이가 그 화면 안에 있는 것만 그 화면의 몫이다. */
+/* 쪽을 화면 크기에 맞춰 몇 조각으로 나눌지 정한다(slidePartsFor): 가로가 꽉 차는 글씨 크기의 72% 이상이 되는 가장 적은 조각 수.
+   16:9 화면이면 보통 2조각(위·아래 절반), 세로로 긴 화면이면 1조각. 나누는 높이는 자료에 적힌 '잘라도 되는 빈 띠'(cuts) 중 가장 가까운 곳 —
+   문제·그림·답이 중간에 잘리지 않게(예전엔 빈 띠를 못 가려서 03·04번 답이 다음 화면으로 넘어갔다). 표지(cover)는 안 나눈다. */
+function slidePartsFor(pg,W,H){
+  if(!SLIDE.split || pg.cover || !pg.cuts || !pg.cuts.length) return [0,pg.h];
+  const pad=Math.round(pg.h*0.012), rlim=W/pg.w; let k=1;
+  for(k=1;k<=4;k++){ const r=Math.min(rlim,H/(pg.h/k+2*pad)); if(r>=0.72*rlim) break; }
+  if(k>4) k=4; if(k<=1) return [0,pg.h];
+  const b=[0];
+  for(let j=1;j<k;j++){
+    const t=pg.h*j/k; let best=null;
+    pg.cuts.forEach(c=>{ if(c>b[b.length-1]+pg.h*0.12 && Math.abs(c-t)<pg.h*0.2 && (best===null||Math.abs(c-t)<Math.abs(best-t))) best=c; });
+    b.push(best===null?Math.round(t):best);
+  }
+  b.push(pg.h); return b;
+}
 function slideViews(){
-  const vs=[]; SLIDE.d.pages.forEach((pg,pi)=>{
-    if(SLIDE.split && pg.sy>0){ vs.push({pi,part:0,y0:0,y1:pg.sy,d0:0,d1:Math.min(pg.h,pg.sy+14)}); vs.push({pi,part:1,y0:pg.sy,y1:pg.h,d0:Math.max(0,pg.sy-14),d1:pg.h}); }
-    else vs.push({pi,part:0,y0:0,y1:pg.h,d0:0,d1:pg.h,whole:true});
+  const vs=[], W=window.innerWidth, H=window.innerHeight;
+  SLIDE.d.pages.forEach((pg,pi)=>{
+    const bd=slidePartsFor(pg,W,H), pad=Math.round(pg.h*0.012);
+    for(let k=0;k<bd.length-1;k++){
+      const y0=bd[k], y1=bd[k+1], v={pi,part:k,y0,y1,d0:k?Math.max(0,y0-pad):0,d1:k<bd.length-2?Math.min(pg.h,y1+pad):pg.h,whole:bd.length===2,g:[]};
+      (pg.g||[]).forEach((g,gi)=>{ const cy=(g.u[1]+g.u[3])/2; if(cy>=y0&&(cy<y1||y1>=pg.h)) v.g.push(gi); });
+      vs.push(v);
+    }
   });
-  vs.forEach(v=>{ const pg=SLIDE.d.pages[v.pi]; v.g=[]; (pg.g||[]).forEach((g,k)=>{ const cy=(g[1]+g[3])/2; if(cy>=v.y0&&(cy<v.y1||v.y1>=pg.h)) v.g.push(k); }); });
   return vs;
 }
 function slideView(){ return SLIDE.vs[SLIDE.vi]; }
@@ -65,7 +85,7 @@ async function slideOpen(file, label){
     slideAsk(prog.page, vi, next);
   } else slideGo(0);
 }
-function slideDesc(vi){ const v=SLIDE.vs[vi], pg=SLIDE.d.pages[v.pi]; return pg.p+'쪽'+(v.whole?'':(v.part?' 아래':' 위')); }
+function slideDesc(vi){ const v=SLIDE.vs[vi], pg=SLIDE.d.pages[v.pi]; const n=SLIDE.vs.filter(x=>x.pi===v.pi).length; return pg.p+'쪽'+(n>1?' ('+(v.part+1)+'/'+n+')':''); }
 function slideAsk(pgNo,vi,next){
   const m=document.createElement('div'); m.className='ss-ask';
   m.innerHTML='<div class="ss-askbox"><b>지난번에 '+slideDesc(vi)+'까지 했어요</b><div>'+slideDesc(next)+'부터 이어서 할까요?</div>'
@@ -98,12 +118,12 @@ function slideBuild(){
   const sel=ov.querySelector('.ss-sel'); if(sel){ sel.onclick=e=>e.stopPropagation(); sel.onchange=()=>{ if(sel.value) slideGoPage(parseInt(sel.value,10)-1); sel.value=''; sel.blur(); }; }
   document.addEventListener('keydown',slideKey,true);
   ov.addEventListener('mousemove',slideShowBar); ov.addEventListener('touchstart',slideShowBar,{passive:true});
-  window.addEventListener('resize',slideFit);
+  window.addEventListener('resize',slideResize);
   slideShowBar(); slideModeLabel();
 }
 function slideShowBar(){ const ov=SLIDE.ov; if(!ov) return; ov.classList.add('bar'); clearTimeout(SLIDE.hideT); SLIDE.hideT=setTimeout(()=>{ if(SLIDE.ov && !document.activeElement.classList.contains('ss-in')) SLIDE.ov.classList.remove('bar'); },2800); }
 function slideEsc(s){ return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
-function slideModeLabel(){ const o=SLIDE.ov; if(!o) return; const b=o.querySelector('[data-c="mode"]'); if(b) b.textContent='답: '+(SLIDE.mode==='each'?'하나씩':'한 번에'); const c=o.querySelector('[data-c="split"]'); if(c) c.textContent='화면: '+(SLIDE.split?'반쪽씩':'한 장'); }
+function slideModeLabel(){ const o=SLIDE.ov; if(!o) return; const b=o.querySelector('[data-c="mode"]'); if(b) b.textContent='답: '+(SLIDE.mode==='each'?'하나씩':'한 번에'); const c=o.querySelector('[data-c="split"]'); if(c) c.textContent='화면: '+(SLIDE.split?'나눠서':'한 장'); }
 function slideCmd(c){
   if(c==='first') slideGoView(0); else if(c==='prev') slideBack(); else if(c==='next') slideNext();
   else if(c==='close') slideClose(); else if(c==='reveal') slideToggleAll();
@@ -141,7 +161,7 @@ async function slideGoView(vi){
   await slideImg(pi,'q'); if(!SLIDE.ov) return;
   SLIDE.ov.querySelector('.ss-q').src=SLIDE.urls.get(pi+'q');
   SLIDE.ov.querySelector('.ss-in').value=String(d.pages[pi].p);
-  slideFit(); await slidePaintAns();
+  slideFit(); const vw=SLIDE.ov.querySelector('.ss-view'); vw.classList.remove('ss-in'); void vw.offsetWidth; vw.classList.add('ss-in'); await slidePaintAns();
   const nx=SLIDE.vs[vi+1]; if(nx){ slideImg(nx.pi,'q'); slideImg(nx.pi,'a'); }       // 다음 화면 그림을 미리 풀어 둔다
   slideSave();
 }
@@ -154,10 +174,19 @@ async function slidePaintAns(){
   if(!SLIDE.s) return;
   const a=await slideImg(v.pi,'a'); if(!a) return;
   const upto=SLIDE.mode==='each' ? SLIDE.s : v.g.length;
+  const NOTE=1.5;       // 작은 파란 힌트 글씨는 1.5배로 키워 보여 준다(운영자: 애들이 잘 안 보인다)
   for(let k=0;k<Math.min(upto,v.g.length);k++){
-    const g=pg.g[v.g[k]]; const x=Math.max(0,g[0]),y=Math.max(0,g[1]),w=Math.min(pg.w,g[2])-x,h=Math.min(pg.h,g[3])-y;
-    if(w>0&&h>0) cx.drawImage(a,x,y,w,h,x,y,w,h);
+    const g=pg.g[v.g[k]];
+    const put=(r,f)=>{ const x=Math.max(0,r[0]),y=Math.max(0,r[1]),w=Math.min(pg.w,r[2])-x,h=Math.min(pg.h,r[3])-y; if(w<=0||h<=0) return;
+      if(!f||f<=1){ cx.drawImage(a,x,y,w,h,x,y,w,h); return; }
+      const ff=Math.max(1,Math.min(f,(pg.w-10-x)/w)), dh=h*ff, dy=Math.max(0,Math.min(pg.h-dh,y+h/2-dh/2)); cx.drawImage(a,x,y,w,h,x,dy,w*ff,dh); };
+    if(g.b) put(g.b,1);
+    (g.n||[]).forEach(r=>put(r,NOTE));
   }
+}
+function slideResize(){
+  if(!SLIDE.ov||!SLIDE.d) return; clearTimeout(SLIDE.rsT);
+  SLIDE.rsT=setTimeout(()=>{ const pi=slideView().pi, part=slideView().part; SLIDE.vs=slideViews(); let vi=SLIDE.vs.findIndex(v=>v.pi===pi&&v.part===part); if(vi<0) vi=SLIDE.vs.findIndex(v=>v.pi===pi); SLIDE.vi=Math.max(0,vi); SLIDE.s=0; slideFit(); slidePaintAns(); },200);
 }
 function slideFit(){
   const ov=SLIDE.ov; if(!ov||!SLIDE.d) return; const v=slideView(); if(!v) return; const pg=SLIDE.d.pages[v.pi];
@@ -193,7 +222,7 @@ function slideClose(){
   const ov=SLIDE.ov; if(!ov) return;
   clearTimeout(SLIDE.saveT);
   try{ slideSaveNow(slideRec()); }catch(e){}
-  document.removeEventListener('keydown',slideKey,true); window.removeEventListener('resize',slideFit);
+  document.removeEventListener('keydown',slideKey,true); window.removeEventListener('resize',slideResize);
   try{ if(document.fullscreenElement) document.exitFullscreen(); }catch(e){}
   SLIDE.urls.forEach(u=>URL.revokeObjectURL(u)); SLIDE.urls=new Map(); SLIDE.imgs=new Map();
   ov.remove(); SLIDE.ov=null; SLIDE.d=null;
@@ -206,6 +235,8 @@ function slideCss(){
   .ss-load{color:#fff;font-size:18px}
   .ss-stage{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
   .ss-view{position:relative;overflow:hidden;background:#fff}
+  @keyframes ssin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+  .ss-in{animation:ssin .22s ease-out}
   .ss-bar{pointer-events:auto}
   .ss-pg{position:absolute;left:0;background:#fff}
   .ss-q,.ss-ac{position:absolute;left:0;top:0;width:100%;height:100%;display:block}

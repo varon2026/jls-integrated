@@ -19,7 +19,7 @@ F=ARGS.pdf if ARGS else ''
 OUT=tempfile.mkdtemp(prefix='slides_')
 CYS=(0x00aeef,0x008dd0)   # 정답 글자색 둘: 밝은 하늘색(정답·힌트) / 조금 진한 파랑(설명 쪽의 핵심 글자 s·es·ies…)
 CY=0x00aeef; GREEN=0x39b54a
-d=fitz.open(F) if F else None; DPI=110
+d=fitz.open(F) if F else None; DPI=220    # 110 이면 큰 화면에서 흐렸다(2026-12-09 운영자 지적)
 def spans(pg):
     for b in pg.get_text('dict')['blocks']:
         for l in b.get('lines',[]):
@@ -27,30 +27,51 @@ def spans(pg):
                 if s['text'].strip(): yield s
 def is_cy(c):   # 하늘색(정답 색) 도형인지 — 동그라미·밑줄·화살표 등 그림도 정답이라 같이 숨긴다
     return c is not None and len(c)==3 and abs(c[0]-0.0)<0.06 and abs(c[1]-0.68)<0.07 and abs(c[2]-0.94)<0.07
-def split_y(img,H):
-    """반으로 나눌 높이: 가운데 근처에서 글자·그림이 없는 가장 넓은 빈 띠의 한가운데(줄 중간이 잘리지 않게)."""
+def safe_cuts(full,H,boxes):
+    """화면을 나눠도 되는 곳(잘라도 문제·그림·답이 안 잘리는 빈 띠의 가운데) 목록.
+    '답을 지운 그림'이 아니라 '답이 들어 있는 전체 그림'에서 찾는다 — 답을 지우면 그림과 답 줄 사이가 비어 보여서 거기서 잘렸다(1쪽 03·04번)."""
     import numpy as np
-    g=np.array(img.convert('L')); ink=(g<235).sum(1)>2
-    lo,hi=int(H*0.38),int(H*0.62); best=(0,H//2); run=0; start=lo
-    for y in range(lo,hi):
-        if not ink[y]:
-            if run==0: start=y
-            run+=1
-            if run>best[0]: best=(run,start+run//2)
-        else: run=0
-    return best[1]
+    g=np.array(full.convert('L')); ink=(g<246).sum(1)>0
+    cuts=[]; y=0; minrun=max(8,int(H*0.008))
+    while y<H:
+        if ink[y]: y+=1; continue
+        y0=y
+        while y<H and not ink[y]: y+=1
+        if y-y0>=minrun and y0>0 and y<H:
+            c=(y0+y)//2
+            if not any(b[1]-2<=c<=b[3]+2 for b in boxes): cuts.append(int(c))
+    return cuts
+def is_cover(img):
+    """노란 표지(챕터 표지) — 반으로 나누면 안 된다."""
+    import numpy as np
+    a=np.array(img.resize((img.width//8,img.height//8)).convert('RGB')).astype(int)
+    yel=(a[...,0]>235)&(a[...,1]>215)&(a[...,2]<90)
+    return bool(yel.mean()>0.30)
+def note_split(ans_items):
+    """정답 글자 중 '*힌트 문장'(작은 설명)과 짧은 정답을 나눈다. 힌트는 화면에서 크게 키워 보여 주려고 따로 둔다."""
+    notes=[]; main=[]; cur=None
+    for r,t in sorted(ans_items,key=lambda x:(round(x[0].y0/3),x[0].x0)):
+        if t.startswith('*'): cur=[fitz.Rect(r)]; notes.append(cur)
+        elif cur is not None and abs(r.y0-cur[0].y0)<3 and r.x0>=cur[-1].x1-2 and r.x0-cur[-1].x1<14: cur.append(r)
+        else: cur=None; main.append(r)
+    nr=[]
+    for c in notes:
+        u=fitz.Rect(c[0])
+        for r in c[1:]: u|=r
+        nr.append(u)
+    return main,nr
 def run(pn):
     pg=d[pn]; tb=pg.trimbox if pg.trimbox!=pg.mediabox else pg.rect
     nums=[]; ans=[]; shapes=[]
     for s in spans(pg):
         if re.fullmatch(r'0\d|1\d|20',s['text'].strip()) and s['color'] not in (0x231f20,0x6d6e71)+CYS and s['size']>=9 and s['bbox'][1]<pg.rect.height*0.9: nums.append(fitz.Rect(s['bbox']))
-        if s['color'] in CYS: ans.append(fitz.Rect(s['bbox']))
+        if s['color'] in CYS: ans.append((fitz.Rect(s['bbox']),s['text'].strip()))
     for dr in pg.get_drawings():
         if is_cy(dr.get('color')) or is_cy(dr.get('fill')):
             r=fitz.Rect(dr['rect']); r=fitz.Rect(r.x0-3,r.y0-3,r.x1+3,r.y1+3)    # 3pt 여유 — 1pt 이면 얇은 선이 '완전히 덮이지' 않아 안 지워진다
             if r.width<260 and r.height<80: shapes.append(r)
     full=pg.get_pixmap(dpi=DPI,clip=tb)
-    for r in ans: pg.add_redact_annot(r,fill=False)
+    for r,_ in ans: pg.add_redact_annot(r,fill=False)
     if ans: pg.apply_redactions(images=fitz.PDF_REDACT_IMAGE_NONE,graphics=fitz.PDF_REDACT_LINE_ART_NONE)
     for r in shapes: pg.add_redact_annot(r,fill=False)
     if shapes: pg.apply_redactions(images=fitz.PDF_REDACT_IMAGE_NONE,graphics=fitz.PDF_REDACT_LINE_ART_REMOVE_IF_COVERED,text=fitz.PDF_REDACT_TEXT_NONE)
@@ -58,12 +79,22 @@ def run(pn):
     fi=Image.frombytes('RGB',[full.width,full.height],full.samples)
     bi=Image.frombytes('RGB',[base.width,base.height],base.samples)
     W,H=fi.size; sc=DPI/72
-    allr=ans+shapes; groups=[]
-    if allr:
+    cover=is_cover(fi); crop=(0,0,W,H)
+    if cover:     # 표지: 가장자리 흰 띠를 잘라낸다
+        import numpy as np
+        a=np.array(fi.convert('RGB')).astype(int); nz=(a.min(2)<235)
+        ys,xs=np.nonzero(nz); crop=(int(xs.min()),int(ys.min()),int(xs.max())+1,int(ys.max())+1)
+        fi=fi.crop(crop); bi=bi.crop(crop); W,H=fi.size
+    main,notes=note_split(ans)
+    allr=[r for r,_ in ans]+shapes; groups=[]
+    if allr and not cover:
         from PIL import ImageFilter
         diff=ImageChops.difference(fi,bi).convert('L').point(lambda v:255 if v>24 else 0)
         a=fi.convert('RGBA'); a.putalpha(diff.filter(ImageFilter.MaxFilter(3)))
-        a.save(f'{OUT}/a{pn+1:03d}.webp',quality=85,method=4)
+        a.save(f'{OUT}/a{pn+1:03d}.webp',quality=88,method=4)
+        notekey={id(n):n for n in notes}
+        def isnote(r): return any(n.contains(r) or (abs(r.y0-n.y0)<3 and n.x0-1<=r.x0 and r.x1<=n.x1+1) for n in notes)
+        mainr=[r for r in allr if not isnote(r)]
         asg={}; ok=bool(nums)
         for r in allr:
             cand=[n for n in nums if n.y0-3<=(r.y0+r.y1)/2 and n.x0<=r.x0+6]
@@ -80,17 +111,26 @@ def run(pn):
                 if cl and r.y0-cl[-1][1]<16: cl[-1][1]=max(cl[-1][1],r.y1); cl[-1][2].append(r)
                 else: cl.append([r.y0,r.y1,[r]])
             sets=[c[2] for c in cl]
+        def px(u,pad=(6,4)): return [round((u.x0-tb.x0)*sc-pad[0]*2),round((u.y0-tb.y0)*sc-pad[1]*2),round((u.x1-tb.x0)*sc+pad[0]*2),round((u.y1-tb.y0)*sc+pad[1]*2)]
         for rs in sets:
-            u=fitz.Rect(rs[0])
-            for r in rs[1:]: u|=r
-            bx=diff.crop((int((u.x0-tb.x0)*sc),int((u.y0-tb.y0)*sc),int((u.x1-tb.x0)*sc)+1,int((u.y1-tb.y0)*sc)+1)).getbbox()
+            ms=[r for r in rs if not isnote(r)]; ns=[r for r in rs if isnote(r)]
+            def union(L):
+                u=fitz.Rect(L[0])
+                for r in L[1:]: u|=r
+                return u
+            g={'b':None,'n':[]}
+            if ms: g['b']=px(union(ms))
+            for n in notes:           # 이 묶음의 힌트 문장들(한 문장 = 한 덩어리)
+                if any(n.intersects(r) for r in ns): g['n'].append(px(n,(2,2)))
+            parts=[x for x in ([g['b']] if g['b'] else [])+g['n']]
+            if not parts: continue
+            ux=[min(p[0] for p in parts),min(p[1] for p in parts),max(p[2] for p in parts),max(p[3] for p in parts)]
+            bx=diff.crop(tuple(max(0,v) for v in ux)).getbbox()
             if not bx: continue       # 바뀐 곳이 없는 빈 묶음은 건너뛴다(키를 한 번 더 눌러야 하는 헛걸음 방지)
-            groups.append([(u.x0-tb.x0)*sc-6,(u.y0-tb.y0)*sc-4,(u.x1-tb.x0)*sc+6,(u.y1-tb.y0)*sc+4])
-    # 표지처럼 글이 거의 없는 쪽은 반으로 안 나눈다
-    nt=len([1 for _ in spans(pg)])
-    sy=split_y(bi,H) if nt>=12 else 0
-    bi.save(f'{OUT}/q{pn+1:03d}.webp',quality=82,method=4)
-    return {'p':pn+1,'w':W,'h':H,'a':bool(allr),'sy':sy,'g':[[round(v) for v in g] for g in groups]}
+            g['u']=ux; groups.append(g)
+    cuts=[] if cover else safe_cuts(fi,H,[g['u'] for g in groups])
+    bi.save(f'{OUT}/q{pn+1:03d}.webp',quality=86,method=4)
+    return {'p':pn+1,'w':W,'h':H,'a':bool(groups),'cover':cover,'cuts':cuts,'g':groups}
 if __name__=='__main__':
     pages=[p-1 for p in ARGS.pages] if ARGS.pages else range(len(d))
     meta=[run(p) for p in pages]
@@ -111,4 +151,4 @@ if __name__=='__main__':
         pgs.append(e)
     head=json.dumps({'title':ARGS.title,'pages':pgs,'chapters':chapters},ensure_ascii=False).encode('utf-8')
     open(ARGS.out,'wb').write(struct.pack('>I',len(head))+head+blob)
-    print('쪽',len(pgs),'답 있는 쪽',sum(1 for x in pgs if x['a']),'반쪽 나눔 쪽',sum(1 for x in pgs if x['sy']),'장',len(chapters),'크기 %.1fMB'%((len(head)+len(blob))/1e6))
+    print('쪽',len(pgs),'답 있는 쪽',sum(1 for x in pgs if x['a']),'반쪽 나눔 쪽',sum(1 for x in pgs if x['cuts']),'장',len(chapters),'크기 %.1fMB'%((len(head)+len(blob))/1e6))
