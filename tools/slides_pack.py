@@ -48,30 +48,32 @@ def is_cover(img):
     yel=(a[...,0]>235)&(a[...,1]>215)&(a[...,2]<90)
     return bool(yel.mean()>0.30)
 def note_split(ans_items):
-    """정답 글자 중 '*힌트 문장'(작은 설명)과 짧은 정답을 나눈다. 힌트는 화면에서 크게 키워 보여 주려고 따로 둔다."""
-    notes=[]; main=[]; cur=None
-    for r,t in sorted(ans_items,key=lambda x:(round(x[0].y0/3),x[0].x0)):
-        if t.startswith('*'): cur=[fitz.Rect(r)]; notes.append(cur)
-        elif cur is not None and abs(r.y0-cur[0].y0)<3 and r.x0>=cur[-1].x1-2 and r.x0-cur[-1].x1<14: cur.append(r)
-        else: cur=None; main.append(r)
-    nr=[]
-    for c in notes:
-        u=fitz.Rect(c[0])
-        for r in c[1:]: u|=r
-        nr.append(u)
-    return main,nr
+    """정답 글자 중 '*힌트 문장'(작은 설명)과 짧은 정답을 나눈다. 힌트는 화면에서 크게 키워 보여 주려고 따로 둔다.
+    예전엔 '*' 뒤 글자 사이가 14pt 넘게 벌어지면 거기서 끊겨, 힌트 앞부분은 크게·뒷부분은 작게 겹쳐 그려져 글자가 뭉개졌다.
+    지금은 '*' 로 시작한 줄의 오른쪽 글자 전부 + 바로 아래 이어지는 같은 크기 줄까지 한 힌트로 본다."""
+    notes=[]; main=[]
+    for r,t,sz in sorted(ans_items,key=lambda x:(round(x[0].y0/3),x[0].x0)):
+        if t.startswith('*'): notes.append({'r':fitz.Rect(r),'sz':sz,'lines':[fitz.Rect(r)]}); continue
+        hit=None
+        for n in notes:
+            same=any(abs((r.y0+r.y1)/2-(l.y0+l.y1)/2)<max(3,n['sz']*0.5) and r.x0>=l.x0-2 for l in n['lines'])
+            nxt=(0<=r.y0-n['r'].y1<=n['sz']*0.7 and r.x0>=n['r'].x0-4 and 0.7*n['sz']<=sz<=1.3*n['sz'])
+            if same or nxt: hit=n; break
+        if hit: hit['r']|=r; hit['lines'].append(fitz.Rect(r))
+        else: main.append(r)
+    return main,[n['r'] for n in notes]
 def run(pn):
     pg=d[pn]; tb=pg.trimbox if pg.trimbox!=pg.mediabox else pg.rect
-    nums=[]; ans=[]; shapes=[]
+    nums=[]; ans=[]; shapes=[]; nvals={}
     for s in spans(pg):
-        if re.fullmatch(r'0\d|1\d|20',s['text'].strip()) and s['color'] not in (0x231f20,0x6d6e71)+CYS and s['size']>=9 and s['bbox'][1]<pg.rect.height*0.9: nums.append(fitz.Rect(s['bbox']))
-        if s['color'] in CYS: ans.append((fitz.Rect(s['bbox']),s['text'].strip()))
+        if re.fullmatch(r'0\d|[1-4]\d',s['text'].strip()) and s['color'] not in (0x231f20,0x6d6e71)+CYS and s['size']>=9 and s['bbox'][1]<pg.rect.height*0.9: nums.append(fitz.Rect(s['bbox'])); nvals[id(nums[-1])]=int(s['text'].strip())
+        if s['color'] in CYS: ans.append((fitz.Rect(s['bbox']),s['text'].strip(),s['size']))
     for dr in pg.get_drawings():
         if is_cy(dr.get('color')) or is_cy(dr.get('fill')):
             r=fitz.Rect(dr['rect']); r=fitz.Rect(r.x0-3,r.y0-3,r.x1+3,r.y1+3)    # 3pt 여유 — 1pt 이면 얇은 선이 '완전히 덮이지' 않아 안 지워진다
             if r.width<260 and r.height<80: shapes.append(r)
     full=pg.get_pixmap(dpi=DPI,clip=tb)
-    for r,_ in ans: pg.add_redact_annot(r,fill=False)
+    for r,_,_ in ans: pg.add_redact_annot(r,fill=False)
     if ans: pg.apply_redactions(images=fitz.PDF_REDACT_IMAGE_NONE,graphics=fitz.PDF_REDACT_LINE_ART_NONE)
     for r in shapes: pg.add_redact_annot(r,fill=False)
     if shapes: pg.apply_redactions(images=fitz.PDF_REDACT_IMAGE_NONE,graphics=fitz.PDF_REDACT_LINE_ART_REMOVE_IF_COVERED,text=fitz.PDF_REDACT_TEXT_NONE)
@@ -86,7 +88,7 @@ def run(pn):
         ys,xs=np.nonzero(nz); crop=(int(xs.min()),int(ys.min()),int(xs.max())+1,int(ys.max())+1)
         fi=fi.crop(crop); bi=bi.crop(crop); W,H=fi.size
     main,notes=note_split(ans)
-    allr=[r for r,_ in ans]+shapes; groups=[]
+    allr=[r for r,_,_ in ans]+shapes; groups=[]
     if allr and not cover:
         from PIL import ImageFilter
         diff=ImageChops.difference(fi,bi).convert('L').point(lambda v:255 if v>24 else 0)
@@ -95,22 +97,28 @@ def run(pn):
         notekey={id(n):n for n in notes}
         def isnote(r): return any(n.contains(r) or (abs(r.y0-n.y0)<3 and n.x0-1<=r.x0 and r.x1<=n.x1+1) for n in notes)
         mainr=[r for r in allr if not isnote(r)]
-        asg={}; ok=bool(nums)
+        asg={}; ok=bool(nums); keyval={}
         for r in allr:
             cand=[n for n in nums if n.y0-3<=(r.y0+r.y1)/2 and n.x0<=r.x0+6]
             if not cand: ok=False;break
             n=max(cand,key=lambda n:(n.y0,n.x0))
-            asg.setdefault((round(n.y0),round(n.x0)),[]).append(r)
+            asg.setdefault((round(n.y0),round(n.x0)),[]).append(r); keyval[(round(n.y0),round(n.x0))]=n
         sets=[]
         mid=(tb.x0+tb.x1)/2
         if ok:       # 문제 번호별(왼쪽 단 → 오른쪽 단, 위 → 아래)
-            for k in sorted(asg,key=lambda k:(k[1]>mid-60,k[0])): sets.append(asg[k])
+            def sec(k):       # 같은 번호가 위아래 두 구역에 있으면 위 구역이 먼저(구역 번호 = 같은 번호 중 더 위에 있는 개수)
+                v=nvals[id(keyval[k])]
+                return sum(1 for n2 in nums if nvals[id(n2)]==v and n2.y0<keyval[k].y0-20)
+            # 번호 순서대로(01, 02, 03…). 예전엔 왼쪽 단 먼저라서 가로로 01 02 / 03 04 로 놓인 쪽에서 02 가 03 뒤로 밀렸다.
+            for k in sorted(asg,key=lambda k:(sec(k),nvals[id(keyval[k])])): sets.append(asg[k])
         else:        # 번호가 없는 쪽(설명·표): 위아래로 붙은 것끼리 한 덩어리, 위 → 아래
-            cl=[]
-            for r in sorted(allr,key=lambda r:r.y0):
-                if cl and r.y0-cl[-1][1]<16: cl[-1][1]=max(cl[-1][1],r.y1); cl[-1][2].append(r)
-                else: cl.append([r.y0,r.y1,[r]])
-            sets=[c[2] for c in cl]
+            # 번호를 못 찾은 쪽: 왼쪽 단·오른쪽 단을 따로 묶는다(예전엔 양옆 문제가 한 덩어리라 키 한 번에 둘이 같이 나왔다 — 2026-12-09 운영자 지적)
+            for col in (0,1):
+                cl=[]
+                for r in sorted([r for r in allr if (((r.x0+r.x1)/2>mid)==bool(col))],key=lambda r:r.y0):
+                    if cl and r.y0-cl[-1][1]<16: cl[-1][1]=max(cl[-1][1],r.y1); cl[-1][2].append(r)
+                    else: cl.append([r.y0,r.y1,[r]])
+                sets+=[c[2] for c in cl]
         def px(u,pad=(6,4)): return [round((u.x0-tb.x0)*sc-pad[0]*2),round((u.y0-tb.y0)*sc-pad[1]*2),round((u.x1-tb.x0)*sc+pad[0]*2),round((u.y1-tb.y0)*sc+pad[1]*2)]
         for rs in sets:
             ms=[r for r in rs if not isnote(r)]; ns=[r for r in rs if isnote(r)]
@@ -122,7 +130,10 @@ def run(pn):
             if ms: g['b']=px(union(ms))
             for n in notes:           # 이 묶음의 힌트 문장들(한 문장 = 한 덩어리)
                 if any(n.intersects(r) for r in ns): g['n'].append(px(n,(2,2)))
-            parts=[x for x in ([g['b']] if g['b'] else [])+g['n']]
+            def grown(r):        # 화면에서 1.5배로 키워 그릴 때 실제 차지하는 자리(slideshow.js slidePaintAns 와 같은 계산)
+                w=r[2]-r[0]; h=r[3]-r[1]; ff=max(1,min(1.5,(W-10-r[0])/max(1,w))); dh=h*ff
+                dy=max(0,min(H-dh,r[1]+h/2-dh/2)); return [r[0],round(dy),round(r[0]+w*ff),round(dy+dh)]
+            parts=[x for x in ([g['b']] if g['b'] else [])+[grown(q) for q in g['n']]]
             if not parts: continue
             ux=[min(p[0] for p in parts),min(p[1] for p in parts),max(p[2] for p in parts),max(p[3] for p in parts)]
             bx=diff.crop(tuple(max(0,v) for v in ux)).getbbox()
