@@ -2,11 +2,13 @@
    교사용 PDF 로 수업하던 선생님들을 위한 화면. 문제만 크게 띄우고, 키를 누르면 답이 나온다.
    · 자료는 tools/slides_pack.py 가 만든 .slides 파일 하나(Supabase Storage 'textbook-pdf' 비공개 폴더). 쪽마다 '문제 그림'과 '답 그림'이 따로 들어 있어서
      답을 화면 위에 겹쳐 그리는 방식이다(PDF 를 그대로 띄우면 답이 보인다).
-   · 답 나오는 방식은 선생님이 고른다: 한 번에 / 한 문제씩(번호별). 번호를 못 찾은 쪽은 한 번에만 나온다(meta.mode==='all').
+   · 쪽이 세로라 가로 화면에 그대로 띄우면 글씨가 작다 → 기본은 '반쪽씩'(위 절반 → 아래 절반)으로 화면 폭에 꽉 채운다(선생님이 '한 장 전체'로 바꿀 수 있음).
+     반으로 가르는 높이(sy)는 tools/slides_pack.py 가 가운데 근처의 빈 띠에서 잡아 둔다. 표지처럼 글이 적은 쪽은 sy=0 이라 안 나눈다.
+   · 답(파란 글씨·동그라미 등)은 처음엔 없고 키를 누를 때마다 묶음(문제 번호별 / 번호 없는 쪽은 위아래 붙은 줄 덩어리)이 하나씩 나온다. '한 번에'로 바꾸면 보이는 화면의 답이 한꺼번에 나온다.
    · 이어하기: 닫을 때 마지막 쪽을 저장(slide_progress, 선생님 계정×교재). 답까지 다 봤으면 다음 쪽부터, 아니면 그 쪽부터 다시 연다.
      담임 계정은 읽기 전용이라 saveDB 를 안 쓰고 표에 직접 쓴다(미통과 관리·실라버스와 같은 이유). 표가 없으면 이 브라우저(localStorage)에만 기억한다.
    · 클래스 이름은 전부 ss- 로 시작(사이트의 흔한 이름과 겹쳐 화면이 사라진 적이 있어서). */
-const SLIDE = { ov:null, d:null, i:0, s:0, mode:'each', imgs:new Map(), urls:new Map(), cur:null, saveT:0, hideT:0, tableOk:true };
+const SLIDE = { ov:null, d:null, vs:[], vi:0, s:0, mode:'each', split:true, imgs:new Map(), urls:new Map(), cur:null, saveT:0, hideT:0, tableOk:true };
 
 function slideUserKey(){ try{ return String((session && (session.userId||session.username)) || 'anon'); }catch(e){ return 'anon'; } }
 function slideLsKey(bk){ return 'jls_slide_'+slideUserKey()+'_'+bk; }
@@ -28,7 +30,17 @@ function slideImg(pi,kind){            // kind 'q'|'a' — 쪽 그림을 처음 
   const p=new Promise(res=>{ const im=new Image(); im.onload=()=>res(im); im.onerror=()=>res(null); im.src=u; });
   SLIDE.imgs.set(k,p); return p;
 }
-function slideSteps(pg){ return !pg.a ? 0 : (pg.mode==='each' && SLIDE.mode==='each' ? pg.g.length : 1); }
+/* 화면(view) = 쪽의 위 절반 / 아래 절반 / 한 장 전체. 답 묶음은 가운데 높이가 그 화면 안에 있는 것만 그 화면의 몫이다. */
+function slideViews(){
+  const vs=[]; SLIDE.d.pages.forEach((pg,pi)=>{
+    if(SLIDE.split && pg.sy>0){ vs.push({pi,part:0,y0:0,y1:pg.sy,d0:0,d1:Math.min(pg.h,pg.sy+14)}); vs.push({pi,part:1,y0:pg.sy,y1:pg.h,d0:Math.max(0,pg.sy-14),d1:pg.h}); }
+    else vs.push({pi,part:0,y0:0,y1:pg.h,d0:0,d1:pg.h,whole:true});
+  });
+  vs.forEach(v=>{ const pg=SLIDE.d.pages[v.pi]; v.g=[]; (pg.g||[]).forEach((g,k)=>{ const cy=(g[1]+g[3])/2; if(cy>=v.y0&&(cy<v.y1||v.y1>=pg.h)) v.g.push(k); }); });
+  return vs;
+}
+function slideView(){ return SLIDE.vs[SLIDE.vi]; }
+function slideSteps(v){ v=v||slideView(); return !v||!v.g.length ? 0 : (SLIDE.mode==='each' ? v.g.length : 1); }
 
 async function slideOpen(file, label){
   slideCss();
@@ -40,34 +52,39 @@ async function slideOpen(file, label){
   try{
     SLIDE.d=await slideLoadPack(file);
   }catch(e){ console.error('슬라이드 열기 실패',e); ov.remove(); SLIDE.ov=null; toast('슬라이드를 열지 못했어요 — 잠시 뒤 다시 눌러 주세요','err'); return; }
-  SLIDE.cur={file,bk,label:label||SLIDE.d.title||file}; SLIDE.i=0; SLIDE.s=0; SLIDE.imgs=new Map(); SLIDE.urls=new Map();
+  SLIDE.cur={file,bk,label:label||SLIDE.d.title||file}; SLIDE.vi=0; SLIDE.s=0; SLIDE.imgs=new Map(); SLIDE.urls=new Map();
+  try{ SLIDE.split=localStorage.getItem('jls_slide_split')!=='0'; }catch(e){ SLIDE.split=true; }
+  SLIDE.vs=slideViews();
   const prog=await slideProgGet(bk);
   slideBuild();
   if(prog && prog.page>0){
-    const pg=Math.min(prog.page,SLIDE.d.pages.length);
-    const next=prog.done ? Math.min(pg+1,SLIDE.d.pages.length) : pg;
-    slideAsk(pg, next);
+    const pi=Math.max(0,Math.min(prog.page,SLIDE.d.pages.length)-1);
+    let vi=SLIDE.vs.findIndex(v=>v.pi===pi && (v.part===(prog.part||0) || v.whole));
+    if(vi<0) vi=SLIDE.vs.findIndex(v=>v.pi===pi); if(vi<0) vi=0;
+    const next=prog.done ? Math.min(vi+1,SLIDE.vs.length-1) : vi;
+    slideAsk(prog.page, vi, next);
   } else slideGo(0);
 }
-function slideAsk(pg,next){
+function slideDesc(vi){ const v=SLIDE.vs[vi], pg=SLIDE.d.pages[v.pi]; return pg.p+'쪽'+(v.whole?'':(v.part?' 아래':' 위')); }
+function slideAsk(pgNo,vi,next){
   const m=document.createElement('div'); m.className='ss-ask';
-  m.innerHTML='<div class="ss-askbox"><b>지난번에 '+pg+'쪽까지 했어요</b><div>'+(next!==pg?'다음 '+next+'쪽부터 이어서 할까요?':pg+'쪽부터 이어서 할까요?')+'</div>'
-    +'<button class="ss-b pri" data-a="r">'+next+'쪽부터 이어서</button><button class="ss-b" data-a="s">처음부터</button></div>';
-  m.onclick=e=>{ const a=e.target.getAttribute&&e.target.getAttribute('data-a'); if(!a) return; m.remove(); slideGo(a==='r'?next-1:0); };
+  m.innerHTML='<div class="ss-askbox"><b>지난번에 '+slideDesc(vi)+'까지 했어요</b><div>'+slideDesc(next)+'부터 이어서 할까요?</div>'
+    +'<button class="ss-b pri" data-a="r">'+slideDesc(next)+'부터 이어서</button><button class="ss-b" data-a="s">처음부터</button></div>';
+  m.onclick=e=>{ const a=e.target.getAttribute&&e.target.getAttribute('data-a'); if(!a) return; m.remove(); slideGoView(a==='r'?next:0); };
   SLIDE.ov.appendChild(m);
 }
 function slideBuild(){
   const ov=SLIDE.ov, d=SLIDE.d;
   const chap=(d.chapters||[]).map(c=>'<option value="'+c.p+'">'+slideEsc(c.t)+'</option>').join('');
   ov.innerHTML=
-   '<div class="ss-stage"><div class="ss-pg"><img class="ss-q" alt=""><canvas class="ss-ac"></canvas></div></div>'
+   '<div class="ss-stage"><div class="ss-view"><div class="ss-pg"><img class="ss-q" alt=""><canvas class="ss-ac"></canvas></div></div></div>'
   +'<div class="ss-bar"><div class="ss-l"><button class="ss-b" data-c="first" title="첫 쪽 (Home)">⏮ 처음</button>'
   +'<button class="ss-b" data-c="prev" title="이전 (←)">◀</button>'
   +'<span class="ss-no"><input class="ss-in" type="text" inputmode="numeric" value="1"> / '+d.pages.length+'</span>'
   +'<button class="ss-b" data-c="next" title="다음 (스페이스 · →)">▶</button>'
   +(chap?'<select class="ss-sel" title="챕터로 이동"><option value="">목차</option>'+chap+'</select>':'')+'</div>'
   +'<div class="ss-t">'+slideEsc(SLIDE.cur.label)+'</div>'
-  +'<div class="ss-r"><button class="ss-b" data-c="mode" title="답 나오는 방식 (M)"></button><button class="ss-b" data-c="reveal" title="답 보기·숨기기 (R)">답 보기</button><button class="ss-b" data-c="close" title="닫기 (Esc)">✕ 닫기</button></div></div>'
+  +'<div class="ss-r"><button class="ss-b" data-c="mode" title="답 나오는 방식 (M)"></button><button class="ss-b" data-c="split" title="화면 나누기 (S)"></button><button class="ss-b" data-c="reveal" title="답 보기·숨기기 (R)">답 보기</button><button class="ss-b" data-c="close" title="닫기 (Esc)">✕ 닫기</button></div></div>'
   +'<div class="ss-hint">스페이스·→ 답 / 다음 쪽 · ← 이전 · R 답 전체 · M 방식 · Home 처음 · Esc 닫기</div>';
   ov.onclick=e=>{
     const c=e.target.getAttribute&&e.target.getAttribute('data-c');
@@ -77,8 +94,8 @@ function slideBuild(){
   };
   const inp=ov.querySelector('.ss-in');
   inp.onclick=e=>{ e.stopPropagation(); inp.select(); };
-  inp.onkeydown=e=>{ e.stopPropagation(); if(e.key==='Enter'){ const n=parseInt(inp.value,10); if(n>=1&&n<=d.pages.length) slideGo(n-1); inp.blur(); } if(e.key==='Escape'){ inp.blur(); } };
-  const sel=ov.querySelector('.ss-sel'); if(sel){ sel.onclick=e=>e.stopPropagation(); sel.onchange=()=>{ if(sel.value) slideGo(parseInt(sel.value,10)-1); sel.value=''; sel.blur(); }; }
+  inp.onkeydown=e=>{ e.stopPropagation(); if(e.key==='Enter'){ const n=parseInt(inp.value,10); if(n>=1&&n<=d.pages.length) slideGoPage(n-1); inp.blur(); } if(e.key==='Escape'){ inp.blur(); } };
+  const sel=ov.querySelector('.ss-sel'); if(sel){ sel.onclick=e=>e.stopPropagation(); sel.onchange=()=>{ if(sel.value) slideGoPage(parseInt(sel.value,10)-1); sel.value=''; sel.blur(); }; }
   document.addEventListener('keydown',slideKey,true);
   ov.addEventListener('mousemove',slideShowBar); ov.addEventListener('touchstart',slideShowBar,{passive:true});
   window.addEventListener('resize',slideFit);
@@ -86,11 +103,12 @@ function slideBuild(){
 }
 function slideShowBar(){ const ov=SLIDE.ov; if(!ov) return; ov.classList.add('bar'); clearTimeout(SLIDE.hideT); SLIDE.hideT=setTimeout(()=>{ if(SLIDE.ov && !document.activeElement.classList.contains('ss-in')) SLIDE.ov.classList.remove('bar'); },2800); }
 function slideEsc(s){ return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
-function slideModeLabel(){ const b=SLIDE.ov&&SLIDE.ov.querySelector('[data-c="mode"]'); if(b) b.textContent='답: '+(SLIDE.mode==='each'?'한 문제씩':'한 번에'); }
+function slideModeLabel(){ const o=SLIDE.ov; if(!o) return; const b=o.querySelector('[data-c="mode"]'); if(b) b.textContent='답: '+(SLIDE.mode==='each'?'하나씩':'한 번에'); const c=o.querySelector('[data-c="split"]'); if(c) c.textContent='화면: '+(SLIDE.split?'반쪽씩':'한 장'); }
 function slideCmd(c){
-  if(c==='first') slideGo(0); else if(c==='prev') slideBack(); else if(c==='next') slideNext();
+  if(c==='first') slideGoView(0); else if(c==='prev') slideBack(); else if(c==='next') slideNext();
   else if(c==='close') slideClose(); else if(c==='reveal') slideToggleAll();
-  else if(c==='mode'){ SLIDE.mode=SLIDE.mode==='each'?'all':'each'; try{ localStorage.setItem('jls_slide_mode',SLIDE.mode); }catch(e){} slideModeLabel(); SLIDE.s=Math.min(SLIDE.s,slideSteps(SLIDE.d.pages[SLIDE.i])); slidePaintAns(); slideSave(); }
+  else if(c==='mode'){ SLIDE.mode=SLIDE.mode==='each'?'all':'each'; try{ localStorage.setItem('jls_slide_mode',SLIDE.mode); }catch(e){} slideModeLabel(); SLIDE.s=Math.min(SLIDE.s,slideSteps()); slidePaintAns(); slideSave(); }
+  else if(c==='split'){ const pi=slideView().pi; SLIDE.split=!SLIDE.split; try{ localStorage.setItem('jls_slide_split',SLIDE.split?'1':'0'); }catch(e){} SLIDE.vs=slideViews(); slideModeLabel(); slideGoPage(pi); }
 }
 function slideKey(e){
   if(!SLIDE.ov) return;
@@ -98,76 +116,83 @@ function slideKey(e){
   const k=e.key; let used=true;
   if(k===' '||k==='ArrowRight'||k==='Enter'||k==='PageDown') slideNext();
   else if(k==='ArrowLeft'||k==='Backspace'||k==='PageUp') slideBack();
-  else if(k==='Home') slideGo(0); else if(k==='End') slideGo(SLIDE.d.pages.length-1);
+  else if(k==='Home') slideGoView(0); else if(k==='End') slideGoView(SLIDE.vs.length-1);
   else if(k==='r'||k==='R'||k==='ㄱ') slideToggleAll();
   else if(k==='m'||k==='M'||k==='ㅡ') slideCmd('mode');
+  else if(k==='s'||k==='S'||k==='ㄴ') slideCmd('split');
   else if(k==='Escape') slideClose();
   else used=false;
   if(used){ e.preventDefault(); e.stopPropagation(); slideShowBar(); }
 }
 function slideNext(){
-  const pg=SLIDE.d.pages[SLIDE.i], n=slideSteps(pg);
-  if(SLIDE.s<n){ SLIDE.s++; slidePaintAns(); slideSave(); }
-  else if(SLIDE.i<SLIDE.d.pages.length-1) slideGo(SLIDE.i+1);
+  if(SLIDE.s<slideSteps()){ SLIDE.s++; slidePaintAns(); slideSave(); }
+  else if(SLIDE.vi<SLIDE.vs.length-1) slideGoView(SLIDE.vi+1);
 }
 function slideBack(){
   if(SLIDE.s>0){ SLIDE.s--; slidePaintAns(); slideSave(); }
-  else if(SLIDE.i>0) slideGo(SLIDE.i-1);
+  else if(SLIDE.vi>0) slideGoView(SLIDE.vi-1);
 }
-function slideToggleAll(){ const n=slideSteps(SLIDE.d.pages[SLIDE.i]); if(!n) return; SLIDE.s=SLIDE.s>=n?0:n; slidePaintAns(); slideSave(); }
-async function slideGo(i){
-  const d=SLIDE.d; i=Math.max(0,Math.min(d.pages.length-1,i)); SLIDE.i=i; SLIDE.s=0;
-  const q=await slideImg(i,'q'); if(!SLIDE.ov) return;
-  const im=SLIDE.ov.querySelector('.ss-q'); im.src=SLIDE.urls.get(i+'q');
-  SLIDE.ov.querySelector('.ss-in').value=String(d.pages[i].p);
-  await slidePaintAns(); slideFit();
-  if(i+1<d.pages.length){ slideImg(i+1,'q'); slideImg(i+1,'a'); }       // 다음 쪽을 미리 풀어 둔다
+function slideToggleAll(){ const n=slideSteps(); if(!n) return; SLIDE.s=SLIDE.s>=n?0:n; slidePaintAns(); slideSave(); }
+function slideGoPage(pi){ const vi=SLIDE.vs.findIndex(v=>v.pi===pi); slideGoView(vi<0?0:vi); }
+function slideGo(pi){ slideGoPage(pi); }
+async function slideGoView(vi){
+  vi=Math.max(0,Math.min(SLIDE.vs.length-1,vi)); SLIDE.vi=vi; SLIDE.s=0;
+  const v=SLIDE.vs[vi], pi=v.pi, d=SLIDE.d;
+  await slideImg(pi,'q'); if(!SLIDE.ov) return;
+  SLIDE.ov.querySelector('.ss-q').src=SLIDE.urls.get(pi+'q');
+  SLIDE.ov.querySelector('.ss-in').value=String(d.pages[pi].p);
+  slideFit(); await slidePaintAns();
+  const nx=SLIDE.vs[vi+1]; if(nx){ slideImg(nx.pi,'q'); slideImg(nx.pi,'a'); }       // 다음 화면 그림을 미리 풀어 둔다
   slideSave();
 }
 async function slidePaintAns(){
-  const pg=SLIDE.d.pages[SLIDE.i], cv=SLIDE.ov&&SLIDE.ov.querySelector('.ss-ac'); if(!cv) return;
+  const v=slideView(), pg=SLIDE.d.pages[v.pi], cv=SLIDE.ov&&SLIDE.ov.querySelector('.ss-ac'); if(!cv) return;
   cv.width=pg.w; cv.height=pg.h; const cx=cv.getContext('2d'); cx.clearRect(0,0,pg.w,pg.h);
-  const btn=SLIDE.ov.querySelector('[data-c="reveal"]');
-  if(!pg.a){ btn.style.visibility='hidden'; return; } btn.style.visibility='visible';
-  const n=slideSteps(pg); btn.textContent=SLIDE.s>=n?'답 숨기기':'답 보기';
+  const btn=SLIDE.ov.querySelector('[data-c="reveal"]'), n=slideSteps(v);
+  if(!n){ btn.style.visibility='hidden'; return; } btn.style.visibility='visible';
+  btn.textContent=SLIDE.s>=n?'답 숨기기':'답 보기';
   if(!SLIDE.s) return;
-  const a=await slideImg(SLIDE.i,'a'); if(!a) return;
-  if(SLIDE.mode==='each' && pg.mode==='each'){
-    for(let k=0;k<Math.min(SLIDE.s,pg.g.length);k++){ const g=pg.g[k]; const x=Math.max(0,g[0]),y=Math.max(0,g[1]),w=Math.min(pg.w,g[2])-x,h=Math.min(pg.h,g[3])-y; if(w>0&&h>0) cx.drawImage(a,x,y,w,h,x,y,w,h); }
-  } else cx.drawImage(a,0,0);
+  const a=await slideImg(v.pi,'a'); if(!a) return;
+  const upto=SLIDE.mode==='each' ? SLIDE.s : v.g.length;
+  for(let k=0;k<Math.min(upto,v.g.length);k++){
+    const g=pg.g[v.g[k]]; const x=Math.max(0,g[0]),y=Math.max(0,g[1]),w=Math.min(pg.w,g[2])-x,h=Math.min(pg.h,g[3])-y;
+    if(w>0&&h>0) cx.drawImage(a,x,y,w,h,x,y,w,h);
+  }
 }
 function slideFit(){
-  const ov=SLIDE.ov; if(!ov||!SLIDE.d) return; const pg=SLIDE.d.pages[SLIDE.i], box=ov.querySelector('.ss-pg'); if(!pg||!box) return;
-  const W=window.innerWidth, H=window.innerHeight, r=Math.min(W/pg.w,H/pg.h);
-  box.style.width=Math.floor(pg.w*r)+'px'; box.style.height=Math.floor(pg.h*r)+'px';
+  const ov=SLIDE.ov; if(!ov||!SLIDE.d) return; const v=slideView(); if(!v) return; const pg=SLIDE.d.pages[v.pi];
+  const vw=ov.querySelector('.ss-view'), box=ov.querySelector('.ss-pg'); if(!vw||!box) return;
+  const hv=v.d1-v.d0, W=window.innerWidth, H=window.innerHeight, r=Math.min(W/pg.w,H/hv);
+  vw.style.width=Math.floor(pg.w*r)+'px'; vw.style.height=Math.floor(hv*r)+'px';
+  box.style.width=Math.floor(pg.w*r)+'px'; box.style.height=Math.floor(pg.h*r)+'px'; box.style.top=(-Math.round(v.d0*r))+'px';
 }
 /* 이어하기 — 표 slide_progress(sql/slide_progress.sql). 표가 없으면 localStorage 만 쓴다. */
 async function slideProgGet(bk){
   let rec=null;
-  try{ const r=await sb.from('slide_progress').select('page,done,mode').eq('user_key',slideUserKey()).eq('book_key',bk).maybeSingle();
+  try{ const r=await sb.from('slide_progress').select('page,part,done,mode').eq('user_key',slideUserKey()).eq('book_key',bk).maybeSingle();
        if(r.error) throw r.error; SLIDE.tableOk=true; if(r.data) rec=r.data; }
   catch(e){ SLIDE.tableOk=false; console.warn('slide_progress 표를 못 읽음 — 이 브라우저에만 기억해요',e); }
   if(!rec){ try{ const j=JSON.parse(localStorage.getItem(slideLsKey(bk))||'null'); if(j) rec=j; }catch(e){} }
   return rec;
 }
+function slideRec(){ const v=slideView(), n=slideSteps(v); return { page:SLIDE.d.pages[v.pi].p, part:v.part, done: n===0 || SLIDE.s>=n }; }
 function slideSave(){
   const c=SLIDE.cur, d=SLIDE.d; if(!c||!d) return;
-  const pg=d.pages[SLIDE.i], n=slideSteps(pg);
-  const rec={ page:pg.p, done: n===0 || SLIDE.s>=n };
+  const rec=slideRec();
   try{ localStorage.setItem(slideLsKey(c.bk),JSON.stringify(rec)); }catch(e){}
   clearTimeout(SLIDE.saveT);
   SLIDE.saveT=setTimeout(()=>slideSaveNow(rec),700);
 }
 async function slideSaveNow(rec){
   const c=SLIDE.cur; if(!c||!SLIDE.tableOk) return;
-  try{ const r=await sb.from('slide_progress').upsert([{user_key:slideUserKey(),book_key:c.bk,page:rec.page,done:rec.done,mode:SLIDE.mode,updated_at:new Date().toISOString()}],{onConflict:'user_key,book_key'});
+  try{ const r=await sb.from('slide_progress').upsert([{user_key:slideUserKey(),book_key:c.bk,page:rec.page,part:rec.part||0,done:rec.done,mode:SLIDE.mode,updated_at:new Date().toISOString()}],{onConflict:'user_key,book_key'});
        if(r.error) throw r.error; }
   catch(e){ SLIDE.tableOk=false; console.warn('이어하기 저장 실패(표가 없을 수 있음)',e); }
 }
 function slideClose(){
   const ov=SLIDE.ov; if(!ov) return;
   clearTimeout(SLIDE.saveT);
-  try{ const pg=SLIDE.d.pages[SLIDE.i], n=slideSteps(pg); slideSaveNow({page:pg.p,done:n===0||SLIDE.s>=n}); }catch(e){}
+  try{ slideSaveNow(slideRec()); }catch(e){}
   document.removeEventListener('keydown',slideKey,true); window.removeEventListener('resize',slideFit);
   try{ if(document.fullscreenElement) document.exitFullscreen(); }catch(e){}
   SLIDE.urls.forEach(u=>URL.revokeObjectURL(u)); SLIDE.urls=new Map(); SLIDE.imgs=new Map();
@@ -180,7 +205,9 @@ function slideCss(){
   .ss-ov{position:fixed;inset:0;z-index:100000;background:#1d1b24;display:flex;align-items:center;justify-content:center;font-family:inherit;user-select:none}
   .ss-load{color:#fff;font-size:18px}
   .ss-stage{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
-  .ss-pg{position:relative;background:#fff;box-shadow:0 4px 30px rgba(0,0,0,.4)}
+  .ss-view{position:relative;overflow:hidden;background:#fff}
+  .ss-bar{pointer-events:auto}
+  .ss-pg{position:absolute;left:0;background:#fff}
   .ss-q,.ss-ac{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
   .ss-bar{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px;background:rgba(40,36,52,.92);color:#fff;transform:translateY(-100%);transition:transform .2s;z-index:2}
   .ss-ov.bar .ss-bar{transform:none}

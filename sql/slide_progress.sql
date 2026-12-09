@@ -18,3 +18,6 @@ drop policy if exists slide_progress_all on public.slide_progress;
 create policy slide_progress_all on public.slide_progress for all using (true) with check (true);
 
 -- 되돌리기(표 삭제):  drop table public.slide_progress;
+
+-- 2026-12-09 추가: 반쪽씩 보기라 '쪽의 위/아래 절반'까지 기억한다. (이미 위 표를 만들었으면 이 줄만 실행)
+alter table public.slide_progress add column if not exists part int not null default 0;
