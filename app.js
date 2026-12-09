@@ -1266,16 +1266,18 @@ function nwPill(d,p,big,inv){
 const NW_REASONS=[['academy','타학원 이동'],['teacher','담임 불만'],['schedule','스케줄(시간이동 불가) / 폐강'],['peer','교우 관계'],['moving','이사 / 어학연수 / 캠프 / 여행(장기)'],['graduate','졸업'],['bus','차량 불만'],['fee','학원비 부담'],['grade','성적 불만족'],['health','건강상의 문제'],
   ['personal','개인 사유 (옛 분류)'],['burden','학습 부담 (옛 분류)'],['other','기타 (옛 분류)']];
 const NW_REASON_MERGED={closed:'schedule'};
-const NW_GR_LABEL={E5:'초5',E6:'초6',M1:'중1',M2:'중2',M3:'중3'};
 const NW_PAGE=20;
 function nwReasonCode(c){ c=String(c||''); return NW_REASON_MERGED[c]||c; }
 function nwReasonLabel(c){ c=nwReasonCode(c); const f=NW_REASONS.find(x=>x[0]===c); return f?f[1]:(c?'기타':'미기재'); }
+/* 학년은 초1~고3 전부 쓴다(예전엔 초5~중3 다섯 개만 알아서 저학년 학생이 학년 칸이 비고 드롭다운에도 안 떴다).
+   학생 기록의 학년 → 학생 정보의 학년 → 그래도 없으면 반 이름 속 학년(E5·M1)으로 읽는다. 끝내 못 읽으면 '' = 학년 미상. */
 function nwGradeKey(r,st){
-  const g=String((r&&r.grade)||(st&&st.grade)||'').trim(); if(!g) return '';
-  const b=banGrade(g); if(b) return b;
-  const d=(g.match(/\d+/)||[])[0]; if(!d) return '';
-  const mid=/중|M/i.test(g)||/중/.test(String((st&&st.school)||''));
-  return (mid?'M':'E')+d;
+  const ex={E5:'초5',E6:'초6',M1:'중1',M2:'중2',M3:'중3'};
+  const ok=k=>GRADE_ORDER.indexOf(k)>=0;   // gradeKey 는 못 읽으면 '기타'/원문을 돌려주므로 초1~고3 일 때만 인정
+  let k=gradeKey(String((r&&r.grade)||'')); if(ok(k)) return k;
+  k=gradeKey(String((st&&st.grade)||'')); if(ok(k)) return k;
+  const m=String((r&&(r.classLabel||r.className))||'').match(/(?:^|[_\/\s])(E[56]|M[123])(?=$|[_\/\s(])/i);
+  return m?ex[m[1].toUpperCase()]:'';
 }
 function nwSchoolShort(sc){ let s=String(sc||'').replace('초등학교','초').replace('중학교','중').replace('고등학교','고'); if(s.startsWith('수원')&&s.length>3) s=s.slice(2); return s; }
 function nwWdRows(cur, lv, mode){
@@ -1283,7 +1285,7 @@ function nwWdRows(cur, lv, mode){
   branchList().forEach(b=>recordsOf(b.id,cur).forEach(r=>{
     if(!nwMatch(r,st,lv,mode,true)) return;
     const s=getStudent(r.studentId)||{}, gk=nwGradeKey(r,s);
-    out.push({ br:b.id, brName:b.name, name:s.name||'(이름 없음)', school:nwSchoolShort(s.school), gk, gr:NW_GR_LABEL[gk]||'',
+    out.push({ br:b.id, brName:b.name, name:s.name||'(이름 없음)', school:nwSchoolShort(s.school), gk, gr:gk,
       cls:r.classLabel||r.className||'', teacher:r.teacher||'', date:nwWdDate(r), rc:nwReasonCode(r.withdrawReason), reason:nwReasonLabel(r.withdrawReason), memo:r.withdrawMemo||'' });
   }));
   out.sort((a,b)=>String(b.date).localeCompare(String(a.date))||String(a.name).localeCompare(String(b.name),'ko'));
@@ -1292,7 +1294,7 @@ function nwWdRows(cur, lv, mode){
 /* 분원·학년으로 거른 뒤(사유 칩 숫자용) → 사유까지 거른 것(표·엑셀용) */
 function nwWdFiltered(cur,lv,mode){
   const all=nwWdRows(cur,lv,mode), br=state.wdBr||'all', gr=state.wdGr||'all', rc=state.wdRc||'all';
-  const base=all.filter(x=>(br==='all'||x.br===br)&&(gr==='all'||x.gk===gr));
+  const base=all.filter(x=>(br==='all'||x.br===br)&&(gr==='all'||(gr==='-'?!x.gk:x.gk===gr)));
   return { all, base, list: rc==='all'?base:base.filter(x=>(x.rc||'')===rc) };
 }
 function nwWdSet(k,v){ state[k]=v; state.wdPage=0; render(); }
@@ -1301,12 +1303,12 @@ function nwWdListHtml(cur,lv,mode){
   const F=nwWdFiltered(cur,lv,mode), brs=branchList(), admin=brs.length>1;
   if(!F.all.length) return '<div class="wl"><div class="wl-hd"><h4>퇴원생 명단</h4></div><div class="wl-empty">이 조건에 해당하는 퇴원생이 없습니다</div></div>';
   const br=state.wdBr||'all', gr=state.wdGr||'all', rc=state.wdRc||'all';
-  const grs=['E5','E6','M1','M2','M3'].filter(k=>F.all.some(x=>x.gk===k));
+  const grs=GRADE_ORDER.filter(k=>F.all.some(x=>x.gk===k));
   if(F.all.some(x=>!x.gk)) grs.push('-');
   const opt=(v,l,cur_)=>'<option value="'+esc(v)+'"'+(v===cur_?' selected':'')+'>'+esc(l)+'</option>';
   let sel='<div class="wl-fl">';
   if(admin) sel+='<label>분원<select onchange="nwWdSet(\'wdBr\',this.value)">'+opt('all','전체 분원',br)+brs.map(b=>opt(b.id,b.name,br)).join('')+'</select></label>';
-  sel+='<label>학년<select onchange="nwWdSet(\'wdGr\',this.value)">'+opt('all','전체 학년',gr)+grs.map(k=>opt(k,k==='-'?'학년 미상':NW_GR_LABEL[k],gr)).join('')+'</select></label>';
+  sel+='<label>학년<select onchange="nwWdSet(\'wdGr\',this.value)">'+opt('all','전체 학년',gr)+grs.map(k=>opt(k,k==='-'?'학년 미상':k,gr)).join('')+'</select></label>';
   /* 퇴원사유 — 칩 열네 개가 줄줄이 늘어서 번잡하다는 지적(2026-12-09)으로 드롭다운으로 합쳤다. 괄호 안은 분원·학년으로 거른 인원 */
   const cnt=new Map(); F.base.forEach(x=>cnt.set(x.rc||'',(cnt.get(x.rc||'')||0)+1));
   const order=NW_REASONS.map(x=>x[0]).concat(['']);
@@ -1335,7 +1337,7 @@ async function nwWdExport(){
     const F=nwWdFiltered(cur,lv,mode); if(!F.list.length){ toast('내보낼 학생이 없어요','err'); return; }
     const brs=branchList(), br=state.wdBr||'all', gr=state.wdGr||'all', rc=state.wdRc||'all';
     const brName=br==='all'?(brs.length>1?'전체 분원':(brs[0]||{}).name||''):((brs.find(b=>b.id===br)||{}).name||'');
-    const filters=[brName, gr==='all'?'전체 학년':(gr==='-'?'학년 미상':NW_GR_LABEL[gr]), rc==='all'?'전체 사유':(rc?nwReasonLabel(rc):'사유 미기재'), lv==='all'?'CHESS+ACE':lv.toUpperCase(), mode==='d30'?'개강 후 30일':'학기 전체'];
+    const filters=[brName, gr==='all'?'전체 학년':(gr==='-'?'학년 미상':gr), rc==='all'?'전체 사유':(rc?nwReasonLabel(rc):'사유 미기재'), lv==='all'?'CHESS+ACE':lv.toUpperCase(), mode==='d30'?'개강 후 30일':'학기 전체'];
     const wb=wdBuildWorkbook(ExcelJS,{ title:'퇴원생 명단', sem:semNameFromId(cur), filters, multiBranch:brs.length>1&&br==='all', reasons:NW_REASONS.map(x=>x[1]).concat([]), rows:F.list });
     const buf=await wb.xlsx.writeBuffer();
     const a=document.createElement('a');
