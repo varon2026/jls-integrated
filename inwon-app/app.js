@@ -350,7 +350,31 @@ async function fetchAllTables(target, missing){
   }));
 }
 /* 불러온 데이터 후처리 — 처음 불러올 때와 자동 새로고침 때 똑같이 적용해야 화면이 안 달라진다 */
+/* 담임 변경 예약 — 변경일이 아직 안 온 변경은 이력만 저장하고 반 담임은 그대로 둔다.
+   예전엔 변경일을 미래로 넣어도 저장하는 순간 학생 담임이 바로 바뀌어, 아직 재직 중인
+   이전 담임이 자기 반(실라버스·미통과 등)을 못 봤다. 이제 변경일이 오면 불러올 때마다
+   '이전 담임으로 남은 학생'의 담임을 새 담임으로 바꿔 준다(저장은 관리자가 다음에 저장할 때 같이).
+   · 반마다 변경일이 오늘 이전인 가장 늦은 변경 한 건만 본다(A→B→C 는 C 기준).
+   · 이전 담임으로 남은 학생만 바꾼다 — 한 명만 따로 다른 선생님으로 둔 경우는 안 건드린다. */
+/* 기존 today() 는 UTC 날짜라 한국 시간 0~9시엔 어제로 나온다 — 예약은 한국 날짜로 본다 */
+function kstToday(){ const d=new Date(Date.now()+9*3600*1000); return d.toISOString().slice(0,10); }
+function applyDueTeacherChanges(d){
+  const td = kstToday();
+  const last = new Map();
+  (d.teacherChanges||[]).forEach(c=>{
+    if(!c.date || c.date>td) return;
+    if(teacherKey(c.fromTeacher)===teacherKey(c.toTeacher)) return;
+    const k=c.branchId+'|'+c.semesterId+'|'+c.className, o=last.get(k);
+    if(!o || String(c.date)>=String(o.date)) last.set(k,c);
+  });
+  if(!last.size) return;
+  (d.semesterRecords||[]).forEach(r=>{
+    const c=last.get(r.branchId+'|'+r.semesterId+'|'+r.className);
+    if(c && r.teacher!==c.toTeacher && teacherKey(r.teacher)===teacherKey(c.fromTeacher)) r.teacher=c.toTeacher;
+  });
+}
 function postProcessLoadedDB(d){
+  applyDueTeacherChanges(d);
   /* 반 라벨은 명단을 올린 시점의 규칙으로 굳어 저장된다. 그래서 반이름 읽는 규칙을
      고쳐도(예: TT 를 화목으로 인식) 명단을 다시 올리기 전까지는 옛 라벨이 그대로 보였다.
      → 정규반은 반이름에서 매번 다시 만든다. 내신반·미배정은 이름 그대로 쓰므로 손대지 않는다. */
@@ -5233,7 +5257,7 @@ function renderStudentManagement(){
           <div class="field"><label>새 담임</label><input id="tcTo" placeholder="새 담임명"></div>
         </div>
         <div class="form-row">
-          <div class="field"><label>변경일 (새 담임 수업 시작일)</label><input id="tcDate" type="date" value="${today()}"></div>
+          <div class="field"><label>변경일 (새 담임 수업 시작일 · 오늘 이후면 그날부터 적용)</label><input id="tcDate" type="date" value="${today()}"></div>
         </div>
         <button class="btn primary" style="width:100%" onclick="changeTeacher()">담임 변경 등록</button>
         ${(()=>{
@@ -5247,7 +5271,7 @@ function renderStudentManagement(){
               return `<div class="tc-hist">
                 <span>${esc(label)}</span>
                 <span class="tc-flow">${esc(c.fromTeacher)} → <b>${esc(c.toTeacher)}</b></span>
-                <span class="tc-date num">${esc(c.date)}</span>
+                <span class="tc-date num">${esc(c.date)}${c.date>kstToday()?' <b style="color:var(--warn)">예약</b>':''}</span>
                 <button class="tc-del" onclick="deleteTeacherChange('${c.id}')">변경 취소</button>
               </div>`;
             }).join('')}
@@ -7199,13 +7223,15 @@ function changeTeacher(){
     fromTeacher, toTeacher, date });
   // 해당 반 모든 레코드(재원·퇴원 포함)의 현재 담임을 새 담임으로 갱신
   // (인원마감표는 teacherChanges 이력으로 월별 실적을 쪼개므로, 현재 담임은 최신값으로 둠)
-  recordsOf(branchId, semId).forEach(r=>{
+  // 변경일이 미래면 예약 — 반 담임은 그대로 두고, 그날이 되면 불러올 때 applyDueTeacherChanges 가 바꾼다
+  const reserved = date > kstToday();
+  if(!reserved) recordsOf(branchId, semId).forEach(r=>{
     if(r.className===className) r.teacher = toTeacher;
   });
   showSaving('담임 변경 저장 중…');
   saveDB().then(ok=>{
     hideSaving();
-    toast(ok?`담임 변경 완료 · ${fromTeacher} → ${toTeacher}`:'저장 실패, 다시 시도하세요', ok?'ok':'err');
+    toast(ok?(reserved?`담임 변경 예약됨 · ${date} 부터 ${fromTeacher} → ${toTeacher}`:`담임 변경 완료 · ${fromTeacher} → ${toTeacher}`):'저장 실패, 다시 시도하세요', ok?'ok':'err');
     render();
   });
 }
@@ -7218,7 +7244,7 @@ function deleteTeacherChange(id){
     `「${label}」의 담임 변경(${ch.fromTeacher} → ${ch.toTeacher})을 취소할까요?\n\n이 반의 담임이 이전 담임(${ch.fromTeacher})으로 되돌아갑니다.`,
     ()=>{
       // 이 반 학생들 담임을 변경 전으로 원복
-      (db.semesterRecords||[]).forEach(r=>{
+      if(!(ch.date && ch.date>kstToday())) (db.semesterRecords||[]).forEach(r=>{   // 아직 예약 상태면 담임이 안 바뀌었으니 되돌릴 것도 없다
         if(r.className===ch.className && r.branchId===ch.branchId && r.semesterId===ch.semesterId){
           r.teacher = ch.fromTeacher;
         }
