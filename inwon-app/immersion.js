@@ -495,6 +495,7 @@ function sylPaneImm(){
   if(IMM.view==='tt'){
     h+=`<div class="im-vol">한끝영 <select ${ed?'':'disabled'} onchange="immSetBaseVol(this.value)">${IMM.data.vols.map(v=>`<option${v===IMM.data.vol?' selected':''}>${immEsc(v)}</option>`).join('')}</select></div>`;
     if(ed) h+='<button class="im-gbtn" onclick="IMM.modal={t:\'books\'};sylPaint()">교재 목록 수정</button>';
+    h+='<button class="im-gbtn" onclick="immTtXlsx()">시간표 엑셀</button>';
     h+=`<div class="im-seg">${[['all','전체'],['mwf','월수금'],['tt','화목']].map(x=>`<b class="${IMM.day===x[0]?'im-on':''}" onclick="IMM.day='${x[0]}';sylPaint()">${x[1]}</b>`).join('')}</div>`;
   } else if(IMM.view==='set') h+=`<span class="im-msg">${ed?'바꾸면 자동으로 저장돼요':''}</span>`;
   h+='</div>'+(IMM.view==='tt'?immMain():IMM.view==='lu'?(typeof immLineup==='function'?immLineup():'<div class="im-warn">라인업 파일(immersion-lineup.js)을 못 불러왔어요.</div>'):immSetup())+immModal()+'</div>';
@@ -534,5 +535,32 @@ async function immXlsx(){
     const buf=await wb.xlsx.writeBuffer(), a=document.createElement('a');
     a.href=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
     a.download=(b.name||'분원')+'_몰입교재_가져다놓기_'+sem+'.xlsx'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+  }catch(e){ console.error(e); toast('엑셀을 만들지 못했습니다','err'); }
+}
+
+/* 시간표 엑셀 — 화면 '시간표' 탭과 같은 묶음(부·시간대)을 요일 전체로 내려받는다(보고 있는 요일 필터와 무관). */
+async function immTtXlsx(){
+  if(typeof ExcelJS==='undefined' || typeof immBuildTimetableXlsx!=='function'){ toast('엑셀 도구를 불러오지 못했습니다. 새로고침(Ctrl+Shift+R) 후 다시 눌러 주세요','err'); return; }
+  const keep=IMM.day; IMM.day='all'; let blocks; try{ blocks=immBlocks(); } finally{ IMM.day=keep; }
+  const B=blocks.map(bl=>{
+    const secs=bl.secs, rows=[]; let wait='';
+    secs.forEach(s=>{ const sd=immSec(s), st=immTmin(sd.st);
+      s.cls.forEach(c=>{
+        const sg=st!=null?immSegs(sd,immC(c).o):[], m=sg.find(x=>x.k==='m'), g=sg.find(x=>x.k==='g'), w=sg.find(x=>x.k==='w');
+        if(w&&!wait) wait='숙제·대기 '+immFm(w.s)+'–'+immFm(w.s+w.l);
+        const bk=immBook(c);
+        rows.push({g:c.t==='c'?'CHESS':'ACE',lv:c.lv,tch:c.tch,mt:immMt(c),mtime:m?immFm(m.s)+'–'+immFm(m.s+m.l):'',rtime:g?immFm(g.s)+'–'+immFm(g.s+g.l):'',room:c.room||'',n:c.n-immMiss(c).length,book:(bk[0]==='교재 고르기'?'':bk[0]+(bk[1]?' · '+bk[1]:''))});
+      }); });
+    rows.sort((a,b)=>(a.g==='CHESS'?0:1)-(b.g==='CHESS'?0:1)||a.lv.localeCompare(b.lv,'en',{numeric:true}));
+    const bus=bl.bus.join('·'), tm=bl.st!=null?'  '+immFm(bl.st)+'–'+immFm(bl.st+bl.tot):'  (시간 미정)';
+    return {d:bl.d,title:bl.d+' '+bus+tm,wait:wait,rows:rows};
+  }).filter(b=>b.rows.length);
+  if(!B.length){ toast('시간표에 넣을 반이 없어요','err'); return; }
+  const br=getBranch(SYL.brId)||{}, sem=(db.semesters.find(x=>x.id===SYL.semId)||{}).name||'';
+  try{
+    const wb=immBuildTimetableXlsx(ExcelJS,B,(br.name||'')+' · '+sem+' 몰입 시간표');
+    const buf=await wb.xlsx.writeBuffer(), a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+    a.download=(br.name||'분원')+'_몰입시간표_'+sem+'.xlsx'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),2000);
   }catch(e){ console.error(e); toast('엑셀을 만들지 못했습니다','err'); }
 }
