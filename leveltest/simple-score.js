@@ -47,6 +47,8 @@ function ssNum(id) {
   const n = Number(v);
   return { ok: !isNaN(n), empty: false, n: n, el: el };
 }
+/* 폭을 860px 로 좁히면 'Speaking - Complexity 회화 문장 수준' 같은 긴 평가 이름이 칸을 밀어내 드롭다운이 잘렸다(운영자 지적) — 이름 칸이 줄어들고 줄바꿈되게 한다 */
+const SS_CSS = `<style>.ss-wrap .answer-row{grid-template-columns:44px minmax(0,1fr) 86px !important}.ss-wrap .answer-meta{min-width:0;white-space:normal !important;overflow-wrap:anywhere;font-size:16px !important;text-align:center}</style>`;
 const SS_INPUT_STYLE = "width:96px;height:44px;border-radius:12px;border:2px solid #d9d0f5;background:#faf8ff;text-align:center;font-size:20px;color:#3a3560";
 function ssRow(label, id, max, val, unit, oninput) {
   return `<div style="display:flex;align-items:center;gap:14px;padding:11px 0;border-bottom:1px solid #efebfa;font-size:18px">
@@ -87,7 +89,7 @@ function simpleChessInput(student, prev) {
   const saved = (prev && prev.simple && prev.simpleAreas) || [];
 
   /* 가로로 화면 끝까지 퍼지면 읽기 힘들어서(운영자 지적) 가운데 860px 안에 모은다 */
-  app.innerHTML = `<div style="max-width:860px;margin:0 auto">
+  app.innerHTML = `<div class="ss-wrap" style="max-width:860px;margin:0 auto">${SS_CSS}
     <h1>${esc(examName)}</h1>
     <p class="muted" style="margin-bottom:12px;"><strong>${esc(name)}</strong> · ${esc(school)} · ${esc(grade)} · ${esc(formatDate(testDate))} · ${esc(examName)}</p>
     <div class="top-bar no-print sticky-actions">
@@ -224,7 +226,7 @@ function simpleAceInput(info, prev) {
       ${ssRow("해석 테스트 — 점수", "ss-ts", ssTransMax(), v ? v.transScore : "", "점", "")}
     </div>`;
   }
-  app.innerHTML = `<div style="max-width:860px;margin:0 auto">
+  app.innerHTML = `<div class="ss-wrap" style="max-width:860px;margin:0 auto">${SS_CSS}
     <h1>${esc(title)}</h1>
     <p class="muted" style="margin-bottom:12px;"><strong>${esc(name)}</strong> · ${esc(school)} · ${esc(grade)} · ${esc(formatDate(testDate))} · ${esc(title)}</p>
     <div class="top-bar no-print sticky-actions">
