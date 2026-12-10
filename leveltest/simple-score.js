@@ -324,7 +324,8 @@ window.renderSimpleScoreView = renderSimpleScoreView;
 /* ───────────── 일괄 업로드용 (통합관리 응시자 상세의 '점수 일괄 업로드' 가 숨은 iframe 으로 이 페이지를 열어 부른다)
    화면 입력(simpleChessSave·simpleAceSave)과 같은 계산·같은 result_json 모양을 만든다 — 한쪽만 고치면 둘이 다른 답을 낸다. ───────────── */
 const SS_ACE_SHEETS = [
-  ["E6", "E6", "초등6"], ["Voca & Translation", "Voca & Translation", "초등6"],
+  /* Voca & Translation 단독 시험은 일괄 양식에서 뺐다(운영자: 그건 개별 입력 화면에서 한다) */
+  ["E6", "E6", "초등6"],
   ["M1(일반형)", "M1,M2(일반형)", "중등1"], ["M1(수능형)", "M1(수능형)", "중등1"],
   ["M2(일반형)", "M1,M2(일반형)", "중등2"], ["M2(수능형)", "M2(수능형)", "중등2"],
   ["M3(고1형)", "M3(고1형)", "중등3"], ["M3(고2형)", "M3(고2형)", "중등3"]
