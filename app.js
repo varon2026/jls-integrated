@@ -3820,6 +3820,8 @@ function renderLtDetail(b){
   const chip=(k,label)=>`<span class="chip ${f===k?'on':''}" onclick="ltSetFilter('${k}')">${label} <span class="c">${cnt[k]}</span></span>`;
 
   h+=`<div class="lt-card"><div class="lt-ch"><div class="t">응시자 상세 <span class="hint">${periodLabel} · ${cnt.all}명</span></div><div class="lt-ch-r">`;
+  /* 남동탄은 성적표 없이 점수만 입력하는 간이 모드라 엑셀 일괄 업로드 버튼을 둔다(lt-bulk.js, leveltest/simple-score.js) */
+  if((session.role==='admin'&&lb==='br_namdt')||session.branchId==='br_namdt'&&session.role!=='admin') h+=`<button class="lt-bulk-btn" onclick="ltBulkOpen()" style="border:none;border-radius:10px;padding:8px 14px;background:#f1ecff;color:#6a4fc7;font-weight:700;cursor:pointer">점수 일괄 업로드</button>`;
   h+=`<div class="lt-search"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input id="ltSearchInput" placeholder="이름 · 회원코드 · 연락처 검색" value="${esc(wonmuState.ltSearch||'')}" oninput="ltSetSearch(this.value)"><button class="lt-search-x" onclick="var i=document.getElementById('ltSearchInput'); if(i)i.value=''; ltSetSearch('')">✕</button></div>`;
   const gradeOptsH=[...new Set(base.map(r=>gradeTxt(r.grade)).filter(Boolean))].sort(gradeSort);
   const lg=wonmuState.ltGrade||'all';

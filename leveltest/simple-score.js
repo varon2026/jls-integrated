@@ -317,6 +317,99 @@ function renderSimpleScoreView(rj, reportType) {
 }
 window.renderSimpleScoreView = renderSimpleScoreView;
 
+/* ───────────── 일괄 업로드용 (통합관리 응시자 상세의 '점수 일괄 업로드' 가 숨은 iframe 으로 이 페이지를 열어 부른다)
+   화면 입력(simpleChessSave·simpleAceSave)과 같은 계산·같은 result_json 모양을 만든다 — 한쪽만 고치면 둘이 다른 답을 낸다. ───────────── */
+const SS_ACE_SHEETS = [
+  ["E6", "E6", "초등6"], ["Voca & Translation", "Voca & Translation", "초등6"],
+  ["M1(일반형)", "M1,M2(일반형)", "중등1"], ["M1(수능형)", "M1(수능형)", "중등1"],
+  ["M2(일반형)", "M1,M2(일반형)", "중등2"], ["M2(수능형)", "M2(수능형)", "중등2"],
+  ["M3(고1형)", "M3(고1형)", "중등3"], ["M3(고2형)", "M3(고2형)", "중등3"]
+];
+const SSBulk = {
+  sheets() {
+    const out = [];
+    ["I1", "D1", "D2", "D3", "D4", "L1", "L2", "L3", "L4"].forEach(k => out.push({
+      name: k, kind: "chess", areas: SIMPLE_CHESS_AREAS[k].map(r => ({ label: r[0], max: r[1] })), vt: false, levels: getLevelOptions("초등3", k)
+    }));
+    SS_ACE_SHEETS.forEach(([name, key, g]) => {
+      const isVT = name === "Voca & Translation";
+      out.push({
+        name: name, kind: isVT ? "vt" : "ace", examKey: key,
+        areas: isVT ? [] : ssAceAreas(key).map(a => ({ label: SIMPLE_ACE_AREA_LABEL[a[0]] || a[0], max: a[1] })),
+        vt: true, vocabMax: ssVocabMax(), transMax: ssTransMax(), levels: isVT ? [] : getLevelOptions(g, name)
+      });
+    });
+    return out;
+  },
+  /* stu: {memberCode,name,school,grade,testDate}, v: {areas:[숫자…], vc, ts, level} → {err} | {payload} */
+  build(sheetName, stu, v) {
+    const def = SSBulk.sheets().find(x => x.name === sheetName);
+    if (!def) return { err: "알 수 없는 시험지: " + sheetName };
+    const g = String(stu.grade || "").replace(/\s/g, "");
+    const allowed = getExamOptionsByGrade(g).map(o => o.value);
+    if (allowed.indexOf(sheetName) < 0) return { err: stu.grade + " 학생이 볼 수 없는 시험지입니다 (" + sheetName + ")" };
+    const chk = (n, max, label) => {
+      if (n == null || isNaN(n)) return label + " 점수가 비었습니다";
+      if (n < 0 || n > max) return label + " 점수는 0~" + max + " 사이여야 합니다 (" + n + ")";
+      return "";
+    };
+    const wantLv = String(v.level || "").trim();
+    if (def.kind === "chess") {
+      const areas = []; let total = 0;
+      for (let i = 0; i < def.areas.length; i++) {
+        const e = chk(v.areas[i], def.areas[i].max, def.areas[i].label); if (e) return { err: e };
+        areas.push({ label: def.areas[i].label, base: def.areas[i].max, score: v.areas[i] }); total += v.areas[i];
+      }
+      total = Math.round(total);
+      const rec = getChessLevel(total, sheetName);
+      let level = rec;
+      if (wantLv) { level = def.levels.find(l => l.toLowerCase() === wantLv.toLowerCase()); if (!level) return { err: "없는 레벨: " + wantLv }; }
+      const rj = {
+        memberCode: stu.memberCode, name: stu.name, school: stu.school, grade: stu.grade, testDate: stu.testDate, examName: sheetName,
+        totalScore: total, assignedLevel: level,
+        objective: { results: [], totalCorrect: 0, totalCount: 0, rate: total }, grammar: { results: [], totalCorrect: 0, totalCount: 0 },
+        rubrics: {}, dataVersion: "v2", simple: true, simpleAreas: areas
+      };
+      return { payload: { report_type: "chess", exam_key: sheetName, exam_title: sheetName, assigned_level: level, total_score: total, result_json: rj }, total: total, level: level };
+    }
+    /* ACE */
+    const reportGrade = getReportGradeForExam(stu.grade, sheetName);
+    const isVT = def.kind === "vt";
+    const areas = []; let total = null;
+    if (!isVT) {
+      total = 0;
+      for (let i = 0; i < def.areas.length; i++) {
+        const e = chk(v.areas[i], def.areas[i].max, def.areas[i].label); if (e) return { err: e };
+        areas.push({ label: def.areas[i].label, base: def.areas[i].max, score: v.areas[i] }); total += v.areas[i];
+      }
+      total = Math.round(total);
+    }
+    let vt = null;
+    const vcOk = v.vc != null && !isNaN(v.vc), tsOk = v.ts != null && !isNaN(v.ts);
+    if (isVT) {
+      if (!vcOk) return { err: "보카 맞은 개수가 비었습니다" };
+      if (!tsOk) return { err: "해석 점수가 비었습니다" };
+    } else if ((vcOk || tsOk) && !isVTBundledGrade(stu.grade)) return { err: "이 학년은 보카·해석 점수를 받지 않습니다" };
+    if (vcOk && (v.vc < 0 || v.vc > def.vocabMax)) return { err: "보카 맞은 개수는 0~" + def.vocabMax };
+    if (tsOk && (v.ts < 0 || v.ts > def.transMax)) return { err: "해석 점수는 0~" + def.transMax };
+    if (vcOk || tsOk) vt = { vocabCorrect: vcOk ? v.vc : null, vocabMax: def.vocabMax, transScore: tsOk ? v.ts : null, transMax: def.transMax };
+    let level = "미배정";
+    if (!isVT) {
+      const opts = getLevelOptions(stu.grade, sheetName);
+      level = getAssignedLevel(reportGrade, sheetName, total, stu.testDate);
+      if (wantLv) { level = opts.find(l => l.toLowerCase() === wantLv.toLowerCase()); if (!level) return { err: "없는 레벨: " + wantLv }; }
+    }
+    const rj = {
+      memberCode: stu.memberCode, name: stu.name, school: stu.school, grade: stu.grade, testDate: stu.testDate,
+      title: sheetName, examKey: def.examKey, evaluation: { total: total, results: [] }, vtEvaluation: null,
+      assignedLevel: level, reportGrade: reportGrade, simple: true, simpleMode: isVT ? "vt" : "exam", simpleAreas: areas, simpleVT: vt
+    };
+    const isSat = typeof isSatExamKey === "function" && isSatExamKey(sheetName);
+    return { payload: { report_type: isSat ? "sat" : "general", exam_key: def.examKey, exam_title: sheetName, assigned_level: level, total_score: total, result_json: rj }, total: total, level: level };
+  }
+};
+window.SSBulk = SSBulk;
+
 /* ───────────── 기존 화면 함수 가로채기 — 남동탄일 때만 ───────────── */
 (function () {
   const origChess = renderChessInput;
