@@ -48,7 +48,7 @@ function ssNum(id) {
   return { ok: !isNaN(n), empty: false, n: n, el: el };
 }
 /* 폭을 860px 로 좁히면 'Speaking - Complexity 회화 문장 수준' 같은 긴 평가 이름이 칸을 밀어내 드롭다운이 잘렸다(운영자 지적) — 이름 칸이 줄어들고 줄바꿈되게 한다 */
-const SS_CSS = `<style>.ss-wrap .answer-row{grid-template-columns:44px minmax(0,1fr) 86px !important}.ss-wrap .answer-meta{min-width:0;white-space:normal !important;overflow-wrap:anywhere;font-size:16px !important;text-align:center}</style>`;
+const SS_CSS = `<style>.ss-wrap .answer-row{grid-template-columns:44px minmax(0,1fr) 86px !important}.ss-wrap .chess-section{margin-top:40px !important}.ss-wrap .chess-section h3{margin-bottom:10px}.ss-wrap .chess-wtype-row{margin-top:14px}.ss-wrap #chess-writing-items{margin-top:8px}.ss-wrap .answer-meta{min-width:0;white-space:normal !important;overflow-wrap:anywhere;font-size:16px !important;text-align:center}</style>`;
 const SS_INPUT_STYLE = "width:96px;height:44px;border-radius:12px;border:2px solid #d9d0f5;background:#faf8ff;text-align:center;font-size:20px;color:#3a3560";
 function ssRow(label, id, max, val, unit, oninput) {
   return `<div style="display:flex;align-items:center;gap:14px;padding:11px 0;border-bottom:1px solid #efebfa;font-size:18px">
