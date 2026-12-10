@@ -148,6 +148,14 @@
         rows.push(out);
       });
     });
+    /* 같은 학생(같은 예약)이 파일에 두 번 나오면 먼저 나온 줄만 저장한다 — 둘 다 저장하면
+       아직 성적이 없는 학생은 성적 줄이 두 개 새로 생긴다(저장 도중엔 ltResults 가 갱신되지 않음) */
+    var seen = {};
+    rows.forEach(function (r) {
+      if (!r.payload || !r.res) return;
+      if (seen[r.res.id]) { r.err = '같은 학생이 위에 이미 있어요 (' + seen[r.res.id] + ') — 이 줄은 건너뜀'; r.payload = null; r.total = null; r.levelOut = ''; return; }
+      seen[r.res.id] = r.sheet + ' ' + r.line + '행';
+    });
     return rows;
   }
 
