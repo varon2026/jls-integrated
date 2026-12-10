@@ -903,6 +903,10 @@ python3 -I tools/at_report_make.py 성적.xlsx --title "2026 겨울학기 AT시�
 - **이어하기**: 닫을 때 마지막 쪽 저장(`slide_progress`, `sql/slide_progress.sql` 처음 한 번). 그 쪽 답을 다 봤으면 다음 쪽부터, 아니면 그 쪽부터 다시. 담임 계정은 읽기 전용이라 `saveDB` 없이 표에 직접 쓴다. 표가 없으면 그 브라우저에만 기억.
 - 가짜 Supabase + Playwright 로 열기·답 나오기·방식 바꾸기·이어하기 저장만 확인했다. **실제 교재리스트 화면·실제 Supabase 로는 아직 못 봄.**
 
+### 남동탄 점수 간이 입력 모드 (2026-12-10)
+
+남동탄(`br_namdt`)은 성적표를 자체 제작해서 통합관리에는 **점수와 배정 레벨만** 넣습니다(`leveltest/simple-score.js`, `SIMPLE_SCORE_BRANCH_IDS`). 시험지 PDF 출력은 새 시험지 그대로입니다. 첫 화면에서 시험지를 고르고 `다음`을 누르면 답안 입력 대신 **영역별 점수 입력**이 뜨고, 총점은 자동 합계, 배정 레벨은 드롭다운(추천값이 미리 선택됨)입니다. 체스의 Speaking/Reading·Writing 평가 칸은 그대로. 에이스 초5·6·중1은 보카=맞은 개수, 해석=점수만(합산 총점 없음). 저장은 기존 `ltSaveResult` 를 그대로 쓰고 `result_json.simple=true` 로 구분하며, 응시자 상세 성적 칸을 누르면 성적표 대신 간단 카드(`renderSimpleScoreView`)가 뜹니다. 다른 분원은 영향 없음. 영역·만점(`SIMPLE_CHESS_AREAS`)은 `chess.js` getProfile 과 같아야 하니 시험지가 바뀌면 같이 고치세요. LC/RC 라벨은 내 가정. **아직 안 한 것: 응시자 상세 `점수 일괄 업로드` 버튼(양식 엑셀)**. 가짜 화면(Playwright)으로만 확인, 실제 Supabase 저장은 아직.
+
 ## 9. 지금 하던 일 (이어서 하실 것)
 
 **새 시험지 적용 분원(2026-12-07)**: 탕정 + 운정1(`br_unjeong1`) + 운정2(`br_unjeong2`). `leveltest/chess.js` 의 `NEW_TEST_BRANCH_IDS` 한 곳이 기준이고 `isChessV2`·`isTangjeongEntry`(B/PA1 배정)·`buildCoverPage` 표지가 모두 이 목록을 본다. 분원을 늘리면 여기에만 추가. 가짜 데이터로만 확인.
