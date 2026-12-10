@@ -141,7 +141,7 @@ def run(pn):
             n=max(cand,key=lambda n:n.y0)
             # 오른쪽 단 정답이 그 단의 번호(노트 번호 7)에 붙었는데, 다른 단에 더 아래 번호(왼쪽 8)가 이미 지나갔으면 그쪽이 진짜 문제다
             # (노트가 없는 문제 8 의 해석이 7번 묶음에 딸려 나와 7·8 이 한 번에 떴다 — 2026-12-10). 15pt 보다 더 아래일 때만 바꿔 '1 4 / 2 5' 배치는 그대로.
-            oth=[m for m in nums if m.x0<r.x0-8 and abs(m.x0-n.x0)>=10 and m.y0-3<=(r.y0+r.y1)/2 and m.y0>n.y0+15]
+            oth=[m for m in nums if m.x0<r.x0-8 and abs(m.x0-n.x0)>=10 and m.y0-3<=(r.y0+r.y1)/2 and m.y0>n.y0+15 and n.height<m.height*0.8]
             if oth: n=max(oth,key=lambda m:m.y0)
             asg.setdefault((round(n.y0),round(n.x0)),[]).append(r); keyval[(round(n.y0),round(n.x0))]=n
         sets=[]
