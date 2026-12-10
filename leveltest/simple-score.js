@@ -55,12 +55,17 @@ function ssRow(label, id, max, val, unit, oninput) {
     <div style="width:64px;color:#8a85ad">${unit}${max != null ? " / " + max : ""}</div>
   </div>`;
 }
-function ssTotalBox(totalId, levelId) {
-  return `<div style="display:flex;justify-content:space-between;align-items:center;background:#f1ecff;border-radius:16px;padding:16px 22px;margin:18px 0;font-size:18px">
-    <span>총점 (자동 계산)</span>
-    <span><b id="${totalId}" style="font-size:34px;color:#6a4fc7;font-weight:600">-</b>
-    <span style="margin-left:18px;color:#8a85ad">추천 레벨 <b id="${levelId}" style="color:#6a4fc7">-</b></span></span>
+function ssTotalBox(totalId, levelId, opts, cur) {
+  /* 총점은 자동, 배정 레벨은 같은 줄의 드롭다운(점수가 다 채워지면 추천값이 선택되고, 직접 바꾸면 그 값을 지킨다) */
+  const o = ['<option value="">레벨 선택</option>'].concat((opts || []).map(lv => `<option value="${esc(lv)}" ${lv === cur ? "selected" : ""}>${esc(lv)}</option>`)).join("");
+  return `<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;background:#f1ecff;border-radius:16px;padding:16px 22px;margin:18px 0;font-size:18px">
+    <span>총점 <b id="${totalId}" style="font-size:34px;color:#6a4fc7;font-weight:600;margin-left:8px">-</b></span>
+    <span>배정 레벨 <select id="${levelId}" ${cur ? 'data-manual="1"' : ""} onchange="this.dataset.manual='1'" style="margin-left:10px;font-size:18px;font-weight:700;padding:10px 16px;border-radius:12px;border:2px solid #6a4fc7;color:#6a4fc7;min-width:170px">${o}</select></span>
   </div>`;
+}
+function ssSetLevel(rec) {
+  const l = document.getElementById("ss-level"); if (!l || l.dataset.manual) return;
+  l.value = rec || "";
 }
 function ssLevelSelect(options, current, onchange) {
   return `<select onchange="${onchange}" style="font-size:18px;font-weight:700;padding:10px 16px;border-radius:12px;border:2px solid #6a4fc7;color:#6a4fc7;min-width:200px">
@@ -86,13 +91,13 @@ function simpleChessInput(student, prev) {
     <p class="muted" style="margin-bottom:12px;"><strong>${esc(name)}</strong> · ${esc(school)} · ${esc(grade)} · ${esc(formatDate(testDate))} · ${esc(examName)}</p>
     <div class="top-bar no-print sticky-actions">
       ${ssInView() ? "" : `<button class="secondary" onclick="renderHome()">처음으로</button>`}
-      <button onclick="simpleChessCheck()">점수 확인</button>
+      <button onclick="simpleChessSave()" style="background:#2fa878;color:#fff;border:none;font-weight:800">저장</button>
     </div>
     <div class="chess-section">
       <h3>영역별 점수</h3>
       <p class="muted">시험지를 채점한 뒤 영역별 점수만 입력하세요. 총점은 자동으로 더해집니다.</p>
       ${rows.map((r, i) => ssRow(r[0], "ss-a-" + i, r[1], saved[i] ? saved[i].score : "", "점", "ssChessLive()")).join("")}
-      ${ssTotalBox("ss-total", "ss-level")}
+      ${ssTotalBox("ss-total", "ss-level", CHESS_V2_LEVEL_OPTIONS, prev && prev.simple ? prev.assignedLevel : "")}
     </div>
     ${buildChessRubricInputs(examName, prev?.rubrics)}
   `;
@@ -125,19 +130,21 @@ function ssChessLive() {
   const rows = SIMPLE_CHESS_AREAS[ssChessKey(s.examName)] || [];
   let total = 0, all = true;
   rows.forEach((r, i) => { const v = ssNum("ss-a-" + i); if (v.ok && v.n >= 0 && v.n <= r[1]) total += v.n; else all = false; });
-  const t = document.getElementById("ss-total"), l = document.getElementById("ss-level");
+  const t = document.getElementById("ss-total");
   if (t) t.textContent = all ? Math.round(total) : "-";
-  if (l) l.textContent = all ? getChessLevel(Math.round(total), s.examName) : "-";
+  ssSetLevel(all ? getChessLevel(Math.round(total), s.examName) : "");
 }
-function simpleChessCheck() {
+function simpleChessSave() {
   const s = LAST_CHESS_SESSION; if (!s) { alert("학생 정보가 없습니다."); return; }
   const c = ssChessCollect(s.examName);
   if (c.err) { alert(c.err); if (c.el) c.el.focus(); return; }
+  const lvSel = document.getElementById("ss-level");
+  if (!lvSel || !lvSel.value) { alert("배정 레벨을 선택하세요."); if (lvSel) lvSel.focus(); return; }
   const rubrics = collectChessRubrics(s.examName);
   LAST_CHESS_SESSION = {
     ...s,
     totalScore: c.total,
-    assignedLevel: getChessLevel(c.total, s.examName),
+    assignedLevel: lvSel.value,
     objective: { results: [], totalCorrect: 0, totalCount: 0, rate: c.total },
     grammar: { results: [], totalCorrect: 0, totalCount: 0 },
     rubrics: rubrics,
@@ -145,7 +152,7 @@ function simpleChessCheck() {
     simple: true,
     simpleAreas: c.areas
   };
-  renderSimpleChessResult();
+  ltSaveResult();
 }
 function ssResultShell(title, sub, bodyHtml, levelHtml, backFn, extraBtns) {
   app.innerHTML = `
@@ -204,7 +211,7 @@ function simpleAceInput(info, prev) {
     const areas = ssAceAreas(examKey);
     body += `<div class="chess-section"><h3>영역별 점수</h3><p class="muted">시험지를 채점한 뒤 영역별 점수만 입력하세요.</p>
       ${areas.map((a, i) => ssRow(SIMPLE_ACE_AREA_LABEL[a[0]] || a[0], "ss-e-" + i, a[1], saved && saved.simpleAreas && saved.simpleAreas[i] ? saved.simpleAreas[i].score : "", "점", "ssAceLive()")).join("")}
-      ${ssTotalBox("ss-total", "ss-level")}</div>`;
+      ${ssTotalBox("ss-total", "ss-level", getLevelOptions(grade, title), saved && saved.assignedLevel && saved.assignedLevel !== "미배정" ? saved.assignedLevel : "")}</div>`;
   }
   if (withVT) {
     const v = saved && saved.simpleVT;
@@ -218,7 +225,7 @@ function simpleAceInput(info, prev) {
     <p class="muted" style="margin-bottom:12px;"><strong>${esc(name)}</strong> · ${esc(school)} · ${esc(grade)} · ${esc(formatDate(testDate))} · ${esc(title)}</p>
     <div class="top-bar no-print sticky-actions">
       ${ssInView() ? "" : `<button class="secondary" onclick="renderHome()">처음으로</button>`}
-      <button onclick="simpleAceCheck()">점수 확인</button>
+      <button onclick="simpleAceSave()" style="background:#2fa878;color:#fff;border:none;font-weight:800">저장</button>
     </div>
     ${body}`;
   window.scrollTo({ top: 0, behavior: "smooth" });
@@ -253,16 +260,21 @@ function ssAceLive() {
   const info = SS_ACE; if (!info || info.mode !== "exam") return;
   const areas = ssAceAreas(info.examKey); let total = 0, all = true;
   areas.forEach((a, i) => { const v = ssNum("ss-e-" + i); if (v.ok && v.n >= 0 && v.n <= a[1]) total += v.n; else all = false; });
-  const t = document.getElementById("ss-total"), l = document.getElementById("ss-level");
+  const t = document.getElementById("ss-total");
   if (t) t.textContent = all ? Math.round(total) : "-";
-  if (l) l.textContent = all ? getAssignedLevel(getReportGradeForExam(info.grade, info.title), info.title, Math.round(total), info.testDate) : "-";
+  ssSetLevel(all ? getAssignedLevel(getReportGradeForExam(info.grade, info.title), info.title, Math.round(total), info.testDate) : "");
 }
-function simpleAceCheck() {
+function simpleAceSave() {
   const info = SS_ACE; if (!info) return;
   const c = ssAceCollect();
   if (c.err) { alert(c.err); if (c.el) c.el.focus(); return; }
   const reportGrade = getReportGradeForExam(info.grade, info.title);
-  const assignedLevel = info.mode === "exam" ? getAssignedLevel(reportGrade, info.title, c.total, info.testDate) : "미배정";
+  let assignedLevel = "미배정";
+  if (info.mode === "exam") {
+    const lvSel = document.getElementById("ss-level");
+    if (!lvSel || !lvSel.value) { alert("배정 레벨을 선택하세요."); if (lvSel) lvSel.focus(); return; }
+    assignedLevel = lvSel.value;
+  }
   LAST_REPORT_SESSION = {
     memberCode: info.memberCode, name: info.name, school: info.school, grade: info.grade, testDate: info.testDate,
     title: info.title, examKey: info.examKey,
@@ -271,7 +283,7 @@ function simpleAceCheck() {
     assignedLevel: assignedLevel, reportGrade: reportGrade,
     simple: true, simpleMode: info.mode, simpleAreas: c.areas, simpleVT: c.vt
   };
-  renderSimpleAceResult();
+  ltSaveResult();
 }
 function renderSimpleAceResult() {
   const s = LAST_REPORT_SESSION; if (!s) return;
