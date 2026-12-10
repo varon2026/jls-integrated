@@ -45,7 +45,7 @@
       '레벨테스트 점수 일괄 업로드 양식',
       '',
       '1. 시험지마다 시트가 따로 있어요. 학생이 본 시험지 시트에 한 줄씩 적으세요. (시트 이름·순서·맨 윗줄은 바꾸지 마세요)',
-      '2. 이름은 꼭 적고, 회원코드는 선택이에요. 같은 이름의 학생이 둘 이상이면 회원코드를 적어야 구분돼요.',
+      '2. 이름은 꼭 적고, 학교·학년·학부모 연락처로 학생을 확인해요. 같은 이름이 둘 이상이면 연락처(또는 학교·학년)가 맞는 학생으로 찾고, 그래도 못 가리면 그 줄은 건너뛰어요. 연락처는 하이픈 없이 01012345678 로 적어도 010-1234-5678 로 보여요.',
       '3. 예약이 없는 학생은 저장되지 않아요. 레벨테스트 예약을 먼저 등록해 주세요.',
       '4. 점수는 영역별로 적으면 총점은 시스템이 더해요. 만점을 넘으면 저장 전에 알려줘요.',
       '5. 배정 레벨 칸을 비우면 점수에 맞는 추천 레벨이 들어가요. 직접 고르려면 드롭다운에서 선택하세요.',
@@ -55,13 +55,13 @@
     info.getColumn(1).width = 100;
     defs.forEach(function (d) {
       var ws = wb.addWorksheet(d.name);
-      var hdr = ['이름', '회원코드(선택)'];
+      var hdr = ['이름', '학교', '학년', '학부모 연락처'];
       d.areas.forEach(function (a) { hdr.push(a.label + ' (' + a.max + '점)'); });
       if (d.vt) { hdr.push('보카 맞은 개수 (' + d.vocabMax + '개)'); hdr.push('해석 점수 (' + d.transMax + '점)'); }
       if (d.kind !== 'vt') hdr.push('배정 레벨 (비우면 자동)');
       ws.addRow(hdr);
       /* 열 정렬을 머리글 서식보다 먼저 준다 — 나중에 주면 머리글의 줄바꿈이 덮여서 긴 영역 이름이 잘려 보였다 */
-      hdr.forEach(function (h, i) { ws.getColumn(i + 1).width = i < 2 ? 18 : Math.max(20, Math.min(34, String(h).length * 1.5)); ws.getColumn(i + 1).alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }; });
+      hdr.forEach(function (h, i) { ws.getColumn(i + 1).width = i < 3 ? 14 : (i === 3 ? 18 : Math.max(20, Math.min(34, String(h).length * 1.5))); ws.getColumn(i + 1).alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }; });
       var hr = ws.getRow(1); hr.height = 48;
       hr.eachCell(function (c) {
         c.font = { bold: true, color: { argb: 'FF3A3560' } };
@@ -70,9 +70,12 @@
         c.border = { bottom: { style: 'thin', color: { argb: 'FFB9A8F0' } } };
       });
       ws.views = [{ state: 'frozen', ySplit: 1, xSplit: 1 }];
-      var col = 3;
       for (var r = 2; r <= 101; r++) {
-        var c2 = 3;
+        var c2 = 5;
+        ws.getCell(r, 3).dataValidation = { type: 'list', allowBlank: true, formulae: ['"초등1,초등2,초등3,초등4,초등5,초등6,중등1,중등2,중등3"'], showErrorMessage: true, error: '목록에서 골라주세요' };
+        /* 01012345678 처럼 하이픈 없이 쳐도 010-1234-5678 로 보이게 한다. 엑셀은 숫자 앞의 0 을 지워 1012345678 로 저장하므로
+           표시 형식에서 0 을 다시 붙인다. 이미 하이픈을 넣어 글자로 적은 번호는 그대로 보인다 */
+        ws.getCell(r, 4).numFmt = '"0"00-0000-0000';
         d.areas.forEach(function (a) {
           ws.getCell(r, c2).dataValidation = { type: 'decimal', operator: 'between', formula1: [0], formula2: [a.max], allowBlank: true, showErrorMessage: true, errorTitle: '점수 확인', error: '0~' + a.max + ' 사이로 적어주세요' };
           c2++;
@@ -100,22 +103,26 @@
   }
   function numOrNull(v) { if (v === '' || v == null) return null; var n = Number(String(v).replace(/[^\d.\-]/g, '')); return isNaN(n) ? NaN : n; }
 
-  function findReservation(code, name) {
-    var list = reservations.filter(function (r) { return r.branch_id === BR; });
-    if (code) {
-      var byCode = list.filter(function (r) { return ck(r.student_code) === ck(code); });
-      if (byCode.length) return pickLatest(byCode);
-      return { err: '회원코드 ' + code + ' 의 예약이 없어요' };
+  /* 예약 찾기 — 회원코드 없이 이름 + 연락처(있으면 가장 정확) / 학교·학년으로 같은 학생인지 가린다.
+     엑셀에 적은 정보가 예약과 어긋나면 이름만 믿고 아무 학생에게 붙이지 않고 그 줄을 건너뛴다(성적이 엉뚱한 학생에게 가는 것보다 낫다). */
+  function findReservation(name, school, grade, phone) {
+    var nm = function (x) { return String(x || '').replace(/\s/g, ''); };
+    var list = reservations.filter(function (r) { return r.branch_id === BR && nm(r.student_name) === nm(name); });
+    if (!list.length) return { err: '예약이 없어요 (이름: ' + name + ')' };
+    var keys = phoneKeys(phone);
+    if (String(phone).trim() && !keys.length) return { err: '연락처 형식을 읽을 수 없어요 (' + phone + ')' };
+    var cand = list;
+    if (keys.length) {
+      cand = cand.filter(function (r) { return phoneKeys(r.parent_phone).some(function (k) { return keys.indexOf(k) >= 0; }); });
+      if (!cand.length) return { err: '이름은 있는데 연락처가 예약과 달라요 (' + name + ')' };
     }
-    var byName = list.filter(function (r) { return String(r.student_name || '').replace(/\s/g, '') === name.replace(/\s/g, ''); });
-    if (!byName.length) return { err: '예약이 없어요 (이름: ' + name + ')' };
-    var codes = {}; byName.forEach(function (r) { codes[ck(r.student_code) || ('id' + r.id)] = 1; });
-    var hasCode = byName.some(function (r) { return r.student_code; });
-    var distinct = Object.keys(codes).length;
-    /* 코드가 없는 예약 둘이 서로 다른 사람인지 알 수 없으니 학교·학년이 같을 때만 같은 사람으로 본다 */
-    var sig = {}; byName.forEach(function (r) { sig[(r.school || '') + '|' + (r.grade || '') + '|' + (ck(r.student_code))] = 1; });
-    if (Object.keys(sig).length > 1) return { err: '같은 이름이 여러 명이에요 — 회원코드를 적어주세요 (' + name + ')' };
-    return pickLatest(byName);
+    if (school) { var sk = jhSchoolKey(school); cand = cand.filter(function (r) { return jhSchoolKey(r.school) === sk; }); if (!cand.length) return { err: '이름은 있는데 학교가 예약과 달라요 (' + name + ' · ' + school + ')' }; }
+    if (grade) { var gk = jhGradeKey(grade); cand = cand.filter(function (r) { return jhGradeKey(r.grade) === gk; }); if (!cand.length) return { err: '이름은 있는데 학년이 예약과 달라요 (' + name + ' · ' + grade + ')' }; }
+    /* 남은 예약이 서로 다른 학생인지(같은 학생의 재시험 예약인지)는 연락처 → 학교·학년 순으로 본다 */
+    var sig = {};
+    cand.forEach(function (r) { var pk = phoneKeys(r.parent_phone)[0]; sig[pk || (jhSchoolKey(r.school) + '|' + jhGradeKey(r.grade))] = 1; });
+    if (Object.keys(sig).length > 1) return { err: '같은 이름이 여러 명이에요 — 학교·학년이나 연락처를 적어주세요 (' + name + ')' };
+    return pickLatest(cand);
   }
   function pickLatest(arr) { return { r: arr.slice().sort(function (a, b) { return String(b.reserved_date).localeCompare(String(a.reserved_date)); })[0] }; }
 
@@ -129,19 +136,23 @@
       ws.eachRow(function (row, n) {
         if (n === 1) return;
         var name = String(cellVal(row.getCell(1))).trim();
-        var code = String(cellVal(row.getCell(2))).trim();
-        var vals = []; var c = 3, i;
+        var school = String(cellVal(row.getCell(2))).trim();
+        var grade = String(cellVal(row.getCell(3))).trim();
+        var rawPh = cellVal(row.getCell(4));
+        /* 숫자로 적힌 번호는 앞의 0 이 이미 지워져 있다(1012345678) — phoneKeys 가 0 을 되붙인다 */
+        var phone = typeof rawPh === 'number' ? String(rawPh) : String(rawPh).trim();
+        var vals = []; var c = 5, i;
         var raw = [];
         for (i = 0; i < d.areas.length; i++) { raw.push(cellVal(row.getCell(c))); vals.push(numOrNull(raw[raw.length - 1])); c++; }
         var vc = null, ts = null;
         if (d.vt) { var rv = cellVal(row.getCell(c)); vc = numOrNull(rv); raw.push(rv); c++; var rt = cellVal(row.getCell(c)); ts = numOrNull(rt); raw.push(rt); c++; }
         var level = d.kind === 'vt' ? '' : String(cellVal(row.getCell(c))).trim();
-        var any = name || code || raw.some(function (x) { return x !== '' && x != null; }) || level;
+        var any = name || school || grade || phone || raw.some(function (x) { return x !== '' && x != null; }) || level;
         if (!any) return;
-        var out = { sheet: d.name, line: n, name: name, code: code, vals: vals, vc: vc, ts: ts, level: level };
-        if (!name && !code) { out.err = '이름이 비었어요'; rows.push(out); return; }
+        var out = { sheet: d.name, line: n, name: name, vals: vals, vc: vc, ts: ts, level: level };
+        if (!name) { out.err = '이름이 비었어요'; rows.push(out); return; }
         if (vals.concat([vc, ts]).some(function (x) { return typeof x === 'number' && isNaN(x); })) { out.err = '숫자가 아닌 점수가 있어요'; rows.push(out); return; }
-        var m = findReservation(code, name);
+        var m = findReservation(name, school, grade, phone);
         if (m.err) { out.err = m.err; rows.push(out); return; }
         var r = m.r; out.res = r; out.name = name || r.student_name;
         var b = w.SSBulk.build(d.name, { memberCode: r.student_code || '', name: r.student_name, school: r.school || '', grade: r.grade || '', testDate: String(r.reserved_date || '').slice(0, 10) }, { areas: vals, vc: vc, ts: ts, level: level });
