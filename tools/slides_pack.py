@@ -66,15 +66,19 @@ def note_split(ans_items):
     return main,[n['r'] for n in notes]
 def run(pn):
     pg=d[pn]; tb=pg.trimbox if pg.trimbox!=pg.mediabox else pg.rect
+    white=[fitz.Rect(s2['bbox']) for s2 in spans(pg) if s2['color']==0xffffff]
+    def is_deco(dr):   # 하늘색 면 위에 흰 글씨 = 'Note' 리본 같은 장식. 정답으로 지우면 첫 답에서 갑자기 나타난다(2026-12-10)
+        return dr.get('fill') is not None and dr.get('color') is None and any(w.intersects(dr['rect']) for w in white)
     nums=[]; ans=[]; shapes=[]; nvals={}
     for s in spans(pg):
-        isnum=bool(re.fullmatch(r'0\d|[1-4]\d',s['text'].strip())) and s['color'] not in (0x231f20,0x6d6e71,0x231916,0x727171)+tuple(c for c in CYS if c not in NUMC) and s['size']>=9 and s['bbox'][1]<pg.rect.height*0.9
+        isnum=bool(re.fullmatch(r'0\d|[1-4]\d',s['text'].strip()) or (s['color']==0xec6d7b and re.fullmatch(r'[1-9]',s['text'].strip()))) and s['color'] not in (0x231f20,0x6d6e71,0x231916,0x727171)+tuple(c for c in CYS if c not in NUMC) and s['size']>=9 and s['bbox'][1]<pg.rect.height*0.9
         if isnum: nums.append(fitz.Rect(s['bbox'])); nvals[id(nums[-1])]=int(s['text'].strip())
         if s['color'] in CYS and not (isnum and s['color'] in NUMC): ans.append((fitz.Rect(s['bbox']),s['text'].strip(),s['size']))
     for dr in pg.get_drawings():
         if dr.get('type')=='fs': continue    # 선+면이 같이 있는 작은 도형 = 문제 번호 동그라미 배지(이 교재 '1' 배지가 정답처럼 지워짐, 2026-12-10)
         if is_cy(dr.get('color')) or is_cy(dr.get('fill')):
             r=fitz.Rect(dr['rect']); r=fitz.Rect(r.x0-3,r.y0-3,r.x1+3,r.y1+3)    # 3pt 여유 — 1pt 이면 얇은 선이 '완전히 덮이지' 않아 안 지워진다
+            if is_deco(dr): continue
             if r.width<260 and r.height<80 and dr['rect'].y0>=0 and dr['rect'].y1<=pg.rect.height+2: shapes.append(r)    # 쪽 밖에 그려진 파란 조각(y<0)이 '번호 위의 답'으로 잡혀 번호 매기기가 통째로 실패했다(2026-12-10)
     full=pg.get_pixmap(dpi=DPI,clip=tb)
     for r,_,_ in ans: pg.add_redact_annot(r,fill=False)
@@ -82,7 +86,7 @@ def run(pn):
     for r in shapes: pg.add_redact_annot(r,fill=False)
     if shapes: pg.apply_redactions(images=fitz.PDF_REDACT_IMAGE_NONE,graphics=fitz.PDF_REDACT_LINE_ART_REMOVE_IF_COVERED,text=fitz.PDF_REDACT_TEXT_NONE)
     # 3pt 여유로 안 지워지는 도형(GRAMMAR MENTOR JOY 1 의 동그라미 — 폼 안에 그려져 덮임 판정이 더 넉넉해야 함)은 12pt 로 한 번 더. 그냥 두면 문제 그림에 답 동그라미가 그대로 남았다(2026-12-10)
-    def _left(): return [fitz.Rect(dr['rect']) for dr in pg.get_drawings() if dr.get('type')!='fs' and (is_cy(dr.get('color')) or is_cy(dr.get('fill'))) and fitz.Rect(dr['rect']).width<260 and fitz.Rect(dr['rect']).height<80 and fitz.Rect(dr['rect']).y0>=0]
+    def _left(): return [fitz.Rect(dr['rect']) for dr in pg.get_drawings() if dr.get('type')!='fs' and not is_deco(dr) and (is_cy(dr.get('color')) or is_cy(dr.get('fill'))) and fitz.Rect(dr['rect']).width<260 and fitz.Rect(dr['rect']).height<80 and fitz.Rect(dr['rect']).y0>=0]
     for mg in (12,12,20,30):      # 남은 게 없을 때까지 여유를 넓혀 가며 반복(한 번에 다 안 지워진다 — Review Test 쪽은 동그라미 14개가 12pt 로 8개만 지워졌음)
         L=_left()
         if not L: break
@@ -138,11 +142,15 @@ def run(pn):
         sets=[]
         mid=(tb.x0+tb.x1)/2
         if ok:       # 문제 번호별(왼쪽 단 → 오른쪽 단, 위 → 아래)
-            def sec(k):       # 같은 번호가 위아래 두 구역에 있으면 위 구역이 먼저(구역 번호 = 같은 번호 중 더 위에 있는 개수)
+            def sec(k):       # 같은 번호가 위아래 두 구역에 있으면 위 구역이 먼저(구역 번호 = 같은 번호 중 더 위에 있는 개수) — 같은 열 안에서만 센다(오른쪽 노트의 같은 번호는 구역이 아니라 같은 문제)
                 v=nvals[id(keyval[k])]
-                return sum(1 for n2 in nums if nvals[id(n2)]==v and n2.y0<keyval[k].y0-20)
+                return sum(1 for n2 in nums if nvals[id(n2)]==v and abs(n2.x0-keyval[k].x0)<10 and n2.y0<keyval[k].y0-20)
             # 번호 순서대로(01, 02, 03…). 예전엔 왼쪽 단 먼저라서 가로로 01 02 / 03 04 로 놓인 쪽에서 02 가 03 뒤로 밀렸다.
-            for k in sorted(asg,key=lambda k:(sec(k),nvals[id(keyval[k])])): sets.append(asg[k])
+            merged={}
+            for k in sorted(asg,key=lambda k:(sec(k),nvals[id(keyval[k])])):
+                mk=(sec(k),nvals[id(keyval[k])])    # 같은 번호의 왼쪽 문제 줄과 오른쪽 노트(해석)는 한 번에 나오게 합친다 — 안 합치면 보기 표시·해석이 따로따로 나왔다(2026-12-10)
+                if mk in merged: merged[mk].extend(asg[k])
+                else: merged[mk]=list(asg[k]); sets.append(merged[mk])
         else:        # 번호가 없는 쪽(설명·표): 위아래로 붙은 것끼리 한 덩어리, 위 → 아래
             # 번호를 못 찾은 쪽: 왼쪽 단·오른쪽 단을 따로 묶는다(예전엔 양옆 문제가 한 덩어리라 키 한 번에 둘이 같이 나왔다 — 2026-12-09 운영자 지적)
             for col in (0,1):
