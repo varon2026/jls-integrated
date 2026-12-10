@@ -450,7 +450,7 @@ function sylViewCss(){
   .syv .sv-dirs{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px}.syv .sv-dirs button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:9px;font:inherit;font-size:13px;color:var(--mut);cursor:pointer}
   .syv .sv-dirs button.go{background:var(--pri);color:#fff;border-color:var(--pri);font-weight:700}
   .syv .sv-sum{background:var(--pri2);border-radius:12px;padding:9px 12px;margin-top:10px;font-size:12.5px;font-weight:700;color:var(--pri)}.syv .sv-sum small{display:block;font-weight:400;color:var(--mut)}
-  .syv .sv-si[draggable=true]{cursor:grab}.syv .sv-d.dropok{border:2px dashed var(--pri);background:#faf8ff}
+  .syv .sv-si[draggable=true],.syv .sv-ri[draggable=true]{cursor:grab}.syv .sv-d.dropok{border:2px dashed var(--pri);background:#faf8ff}
   .syv .sv-si.chg{background:#f6f3ff;border-radius:6px}
 @media(max-width:860px){.syv .sv-lay{grid-template-columns:1fr}.syv .sv-pw .sv-panel{position:static}.syv .sv-dows0{display:none}.syv .sv-cal,.syv .sv-dows{grid-template-columns:1fr 1fr}.syv .sv-dow{display:none}.syv .sv-stats{flex-wrap:wrap}.syv .sv-stats>div{flex:1 1 30%}}`;
   document.head.appendChild(s);
@@ -611,7 +611,8 @@ function sylSylPanel(c, d, itemsOf, exOf, kOf){
      예전엔 날짜를 누르면 'TEST Lesson 13 ch & sh' 와 '단어 Lesson 13' 이 둘 다 떠서 같은 시험이 두 개로 보였다. */
   const its=itemsOf(d), ex=exOf(d).filter(e=>e.t!=='단어');
   if(!its.length && !ex.length) h+='<div class="sv-empty">이 날 입력된 진도가 없습니다.</div>';
-  its.forEach(x=>{ h+=`<div class="sv-ri"><em class="${kOf(x.h)}">${esc(x.a)}</em><b>${esc(x.t)}</b></div>`; });
+  /* 오른쪽 상세의 과목 줄도 달력 칸처럼 끌어서 다른 날짜로 옮길 수 있다. 칸 안에는 4개까지만 보여서 내용이 많으면 못 끌던 것을 보완. */
+  its.forEach(x=>{ h+=`<div class="sv-ri"${(SYL.editMode&&d&&sylCanEditPlan())?` draggable="true" ondragstart="sylDragStart(event,'${iso}',${x.j})"`:''}><em class="${kOf(x.h)}">${esc(x.a)}</em><b>${esc(x.t)}</b></div>`; });
   ex.forEach(e=>{ h+=`<div class="sv-e"><span class="sv-tt ${SYL_TC[e.t]}">${e.t}</span><b>${esc(e.label||(e.t==='문인시'?'문인시':e.tx))}</b>${e.sub?`<div class="sv-cl">${esc(e.sub)}</div>`:''}</div>`; });
   return h+(SYL.editMode?sylActBox(iso,kOf):'');
 }
@@ -633,7 +634,7 @@ function sylActBox(iso,kOf){
   let h='<div class="sv-eb"><h4>수정 중'+(SYL.undo?'<button class="sv-chip" style="float:right" onclick="sylUndo()">되돌리기</button>':'')+'</h4>';
   if(!d) return h+'<div class="sv-cl">이 날은 이 반의 수업일이 아니에요. 수업이 있는 날짜를 눌러 주세요.</div></div>';
   const sel=SYL.selCols||[], N=SYL.shN||1;
-  h+='<div class="sv-help">달력의 글자를 끌어서 다른 날짜에 놓을 수도 있어요.</div><div class="sv-sec2" style="margin-top:6px">과목별 내용 — 글자를 바로 고치거나, 체크해서 밀 수 있어요</div>';
+  h+='<div class="sv-help">달력의 글자나 위쪽 진도 줄을 끌어서 다른 날짜에 놓을 수도 있어요.</div><div class="sv-sec2" style="margin-top:6px">과목별 내용 — 글자를 바로 고치거나, 체크해서 밀 수 있어요</div>';
   h+=cols.map((c,j)=>{ const a=sylAreaOf(c.h1); let nm=a==='기타'?(c.h1||'기타'):a, on=sel.includes(j);
     /* 단어 뱃지는 '성과 단어'/'활용 단어'로 구분해 보여 준다(둘 다 '단어'라 헷갈림). 뱃지와 같은 글자가 이름 줄에 또 나오면 뺀다(운영자 요청) */
     if(nm==='단어') nm=/활용/.test(c.h1||'')?'활용 단어':(/성과/.test(c.h1||'')?'성과 단어':'단어');
