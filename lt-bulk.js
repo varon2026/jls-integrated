@@ -9,7 +9,9 @@
    ============================================================================ */
 (function () {
   var BR = 'br_namdt';
-  var K = { frame: null, defs: null, rows: [] };
+  var K = { frame: null, defs: null, rows: [], overwrite: false };
+  /* 이미 성적이 있는 학생은 기본으로 건너뛴다 — 매주 같은 파일에 새 학생을 덧붙여 올려도 화면에서 고친 점수·레벨이 파일 값으로 되돌아가지 않게. 미리보기 체크박스를 켜야 덮어쓴다 */
+  function willSave(r) { return !!r.payload && (!r.over || K.overwrite); }
 
   function e(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function ck(s) { return String(s || '').trim().toUpperCase(); }
@@ -179,28 +181,30 @@
   async function pick(inp) {
     var f = inp.files && inp.files[0]; if (!f) return;
     var msg = document.getElementById('ltBulkMsg'); if (msg) msg.textContent = '읽는 중…';
+    K.overwrite = false;
     try { K.rows = await readFile(f); } catch (er) { console.error(er); if (msg) msg.textContent = '파일을 읽지 못했어요: ' + (er.message || er); return; }
     preview();
   }
 
   function preview() {
-    var ok = K.rows.filter(function (r) { return r.payload; }), bad = K.rows.filter(function (r) { return !r.payload; });
+    var ok = K.rows.filter(willSave), bad = K.rows.filter(function (r) { return !r.payload; }), skip = K.rows.filter(function (r) { return r.payload && !willSave(r); });
     var h = '<div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">미리보기</h3><button onclick="ltBulkClose()" style="' + BTN + 'background:#f3f0fb;color:#6a4fc7">닫기</button></div>' +
-      '<p style="margin:12px 0;color:#3a3560">저장 가능 <b style="color:#2fa878">' + ok.length + '명</b>' + (bad.length ? ' · 건너뜀 <b style="color:#d0506a">' + bad.length + '줄</b>' : '') + '</p>';
+      '<p style="margin:12px 0;color:#3a3560">저장 가능 <b style="color:#2fa878">' + ok.length + '명</b>' + (skip.length ? ' · 이미 성적 있음 <b style="color:#8a85ad">' + skip.length + '명</b>' : '') + (bad.length ? ' · 오류 <b style="color:#d0506a">' + bad.length + '줄</b>' : '') + '</p>' +
+      (K.rows.some(function (r) { return r.over; }) ? '<label style="display:block;margin:0 0 12px;padding:10px 14px;background:#faf8ff;border-radius:10px;color:#3a3560;font-size:14px"><input type="checkbox" ' + (K.overwrite ? 'checked ' : '') + 'onchange="ltBulkOver(this.checked)"> 이미 성적이 있는 학생도 파일 값으로 덮어쓰기 <span style="color:#8a85ad">(꺼두면 새 학생만 저장 — 화면에서 고친 점수가 유지돼요)</span></label>' : '');
     h += '<table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr style="background:#f6f3ff"><th style="padding:8px">시트</th><th>학생</th><th>예약일</th><th>점수</th><th>총점</th><th>레벨</th><th>상태</th></tr></thead><tbody>';
     K.rows.forEach(function (r) {
       var sc = r.payload ? (r.payload.result_json.simpleAreas || []).map(function (a) { return e(a.score); }).join(' / ') +
         (r.payload.result_json.simpleVT ? ' · 보카 ' + e(r.payload.result_json.simpleVT.vocabCorrect) + '개 · 해석 ' + e(r.payload.result_json.simpleVT.transScore) + '점' : '') : '';
       h += '<tr style="border-bottom:1px solid #efebfa;text-align:center"><td style="padding:7px">' + e(r.sheet) + (r.line ? ' <span style="color:#aaa">' + r.line + '행</span>' : '') + '</td><td>' + e(r.name || '') + '</td>' +
         '<td>' + e(r.res ? String(r.res.reserved_date).slice(5, 10) : '') + '</td><td>' + sc + '</td><td>' + (r.total != null ? e(r.total) : '') + '</td><td>' + e(r.levelOut || '') + '</td>' +
-        '<td style="text-align:left;' + (r.err ? 'color:#d0506a' : 'color:#2fa878') + '">' + (r.err ? e(r.err) : (r.over ? '저장 (기존 성적 덮어씀)' : '저장')) + '</td></tr>';
+        '<td style="text-align:left;' + (r.err ? 'color:#d0506a' : (r.over && !K.overwrite ? 'color:#8a85ad' : 'color:#2fa878')) + '">' + (r.err ? e(r.err) : (r.over ? (K.overwrite ? '저장 (기존 성적 덮어씀)' : '이미 성적 있음 — 건너뜀') : '저장')) + '</td></tr>';
     });
     h += '</tbody></table><div style="margin-top:18px;display:flex;gap:10px"><button ' + (ok.length ? '' : 'disabled ') + 'onclick="ltBulkSave()" style="' + BTN + 'background:#2fa878;color:#fff;' + (ok.length ? '' : 'opacity:.4;') + '">' + ok.length + '명 저장</button><button onclick="ltBulkOpen()" style="' + BTN + 'background:#f3f0fb;color:#6a4fc7">다른 파일</button></div>';
     modal(h);
   }
 
   async function save() {
-    var ok = K.rows.filter(function (r) { return r.payload; });
+    var ok = K.rows.filter(willSave);
     var done = 0, fail = [];
     modal('<p id="ltBulkProg" style="padding:30px;text-align:center;color:#6a4fc7;font-weight:700">저장 중…</p>');
     initSupabase();
@@ -228,6 +232,6 @@
       '<button onclick="ltBulkClose()" style="' + BTN + 'background:#6a4fc7;color:#fff;margin-top:12px">닫기</button>');
   }
 
-  window.ltBulkOpen = open; window.ltBulkClose = close; window.ltBulkTemplate = template; window.ltBulkPick = pick; window.ltBulkSave = save;
+  window.ltBulkOpen = open; window.ltBulkClose = close; window.ltBulkTemplate = template; window.ltBulkPick = pick; window.ltBulkSave = save; window.ltBulkOver = function (v) { K.overwrite = !!v; preview(); };
   window.__ltBulk = { readFile: readFile };
 })();
