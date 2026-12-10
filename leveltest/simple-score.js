@@ -196,6 +196,9 @@ function ssAceAreas(examKey) {
   data.forEach(q => { m[q.area] = (m[q.area] || 0) + q.score; });
   return ["LC", "RC"].map(a => [a, m[a] || 0]);
 }
+/* 보카·해석을 같이 보는 시험지는 E6 과 M1(일반형)뿐이다(운영자). 수능형·M2·M3 는 영역별 점수(LC/RC)만.
+   예전엔 학생 학년(초5·6·중1)만 보고 붙여서 M1(수능형)·M2 를 보는 학생에게도 보카·해석 칸이 떴다. */
+function ssHasVT(title) { return title === "E6" || title === "M1(일반형)"; }
 function ssVocabMax() { return typeof VOCAB_ITEMS !== "undefined" ? VOCAB_ITEMS.length : 40; }
 function ssTransMax() { return typeof TRANS_ITEMS !== "undefined" ? TRANS_ITEMS.reduce((a, b) => a + (b.max || 0), 0) : 100; }
 
@@ -205,7 +208,7 @@ function simpleAceInput(info, prev) {
   SS_ACE = info;
   const { memberCode, name, school, grade, testDate, title, examKey, mode } = info;
   const saved = (prev && prev.simple) ? prev : null;
-  const withVT = mode === "vt" || (mode === "exam" && isVTBundledGrade(grade));
+  const withVT = mode === "vt" || (mode === "exam" && ssHasVT(title));
   let body = "";
   if (mode === "exam") {
     const areas = ssAceAreas(examKey);
@@ -245,7 +248,7 @@ function ssAceCollect() {
     }
     out.total = Math.round(total);
   }
-  if (info.mode === "vt" || (info.mode === "exam" && isVTBundledGrade(info.grade))) {
+  if (info.mode === "vt" || (info.mode === "exam" && ssHasVT(info.title))) {
     const vc = ssNum("ss-vc"), ts = ssNum("ss-ts");
     const must = info.mode === "vt";
     if (must && !vc.ok) return { err: "보카 맞은 개수를 입력하세요.", el: vc.el };
@@ -335,9 +338,9 @@ const SSBulk = {
     SS_ACE_SHEETS.forEach(([name, key, g]) => {
       const isVT = name === "Voca & Translation";
       out.push({
-        name: name, kind: isVT ? "vt" : "ace", examKey: key,
+        name: name, kind: isVT ? "vt" : "ace", examKey: key, hasVT: isVT || ssHasVT(name),
         areas: isVT ? [] : ssAceAreas(key).map(a => ({ label: SIMPLE_ACE_AREA_LABEL[a[0]] || a[0], max: a[1] })),
-        vt: true, vocabMax: ssVocabMax(), transMax: ssTransMax(), levels: isVT ? [] : getLevelOptions(g, name)
+        vt: isVT || ssHasVT(name), vocabMax: ssVocabMax(), transMax: ssTransMax(), levels: isVT ? [] : getLevelOptions(g, name)
       });
     });
     return out;
@@ -390,7 +393,7 @@ const SSBulk = {
     if (isVT) {
       if (!vcOk) return { err: "보카 맞은 개수가 비었습니다" };
       if (!tsOk) return { err: "해석 점수가 비었습니다" };
-    } else if ((vcOk || tsOk) && !isVTBundledGrade(stu.grade)) return { err: "이 학년은 보카·해석 점수를 받지 않습니다" };
+    } else if ((vcOk || tsOk) && !ssHasVT(sheetName)) return { err: "이 시험지는 보카·해석 점수를 받지 않습니다" };
     if (vcOk && (v.vc < 0 || v.vc > def.vocabMax)) return { err: "보카 맞은 개수는 0~" + def.vocabMax };
     if (tsOk && (v.ts < 0 || v.ts > def.transMax)) return { err: "해석 점수는 0~" + def.transMax };
     if (vcOk || tsOk) vt = { vocabCorrect: vcOk ? v.vc : null, vocabMax: def.vocabMax, transScore: tsOk ? v.ts : null, transMax: def.transMax };
