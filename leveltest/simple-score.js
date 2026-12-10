@@ -312,8 +312,9 @@ function ssAceBack() {
 
 /* 통합관리 표의 '점수›' → 저장된 간단 결과 카드 (integration.js renderViewMode 가 부른다) */
 function renderSimpleScoreView(rj, reportType) {
-  if (reportType === "chess") { LAST_CHESS_SESSION = rj; renderSimpleChessResult(); }
-  else { LAST_REPORT_SESSION = rj; renderSimpleAceResult(); }
+  /* 별도 결과 카드 없이 입력 화면 하나에 저장된 점수를 채워서 연다 — 그 자리에서 점수·레벨을 고치고 저장까지 끝낸다 */
+  if (reportType === "chess") { simpleChessInput({ memberCode: rj.memberCode, name: rj.name, school: rj.school, grade: rj.grade, testDate: rj.testDate, examName: rj.examName }, rj); }
+  else { LAST_REPORT_SESSION = rj; ssAceBack(); }
 }
 window.renderSimpleScoreView = renderSimpleScoreView;
 
