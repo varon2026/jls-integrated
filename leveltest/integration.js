@@ -227,6 +227,8 @@
           if (liveStu.grade) rj.grade = liveStu.grade;
         }
       } catch (e) { console.error('학생 최신 학교/학년 조회 실패(저장된 값 그대로 둠)', e); }
+      /* 남동탄처럼 점수만 간단히 저장한 결과는 성적표 대신 간단 결과 카드로 연다(simple-score.js) */
+      if (rj.simple && typeof window.renderSimpleScoreView === 'function') { window.renderSimpleScoreView(rj, res.data.report_type); return; }
       if (res.data.report_type === 'chess') {
         LAST_CHESS_SESSION = rj;
         if (typeof renderChessReport === 'function') renderChessReport();
