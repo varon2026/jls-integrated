@@ -17,7 +17,8 @@ ap=argparse.ArgumentParser(); ap.add_argument('pdf'); ap.add_argument('out'); ap
 ARGS=ap.parse_args() if __name__=='__main__' else None
 F=ARGS.pdf if ARGS else ''
 OUT=tempfile.mkdtemp(prefix='slides_')
-CYS=(0x00aeef,0x008dd0,0x00a1e9,0x00a5e3)  # 뒤 둘은 GRAMMAR MENTOR JOY 1 교사용의 정답 색(2026-12-10)
+CYS=(0x00aeef,0x008dd0,0x00a1e9,0x00a5e3,0xa68149)  # 뒤 셋은 GRAMMAR MENTOR JOY 1 교사용: 힌트(a1e9)·번호와 같은 하늘색 글자(a5e3)·칸 안에 적힌 정답(a68149)
+NUMC=(0x00a5e3,)   # 이 교재는 문제 번호(01·02…)가 하늘색(a5e3)이다 — 정답 색에 넣으면 번호가 지워져 '번호 없는 쪽'이 되고 답이 번호와 따로 나왔다(2026-12-10)
 #   # 정답 글자색 둘: 밝은 하늘색(정답·힌트) / 조금 진한 파랑(설명 쪽의 핵심 글자 s·es·ies…)
 CY=0x00aeef; GREEN=0x39b54a
 d=fitz.open(F) if F else None; DPI=220    # 110 이면 큰 화면에서 흐렸다(2026-12-09 운영자 지적)
@@ -32,7 +33,7 @@ def safe_cuts(full,H,boxes):
     """화면을 나눠도 되는 곳(잘라도 문제·그림·답이 안 잘리는 빈 띠의 가운데) 목록.
     '답을 지운 그림'이 아니라 '답이 들어 있는 전체 그림'에서 찾는다 — 답을 지우면 그림과 답 줄 사이가 비어 보여서 거기서 잘렸다(1쪽 03·04번)."""
     import numpy as np
-    g=np.array(full.convert('L')); ink=(g<246).sum(1)>0
+    g=np.array(full.convert('L')); ink=(g<226).sum(1)>0   # 246 이면 오른쪽 Words 패널 같은 연한 배경이 쪽 전체를 이어 붙여 잘라도 되는 곳이 하나도 없었다(2026-12-10)
     cuts=[]; y=0; minrun=max(8,int(H*0.008))
     while y<H:
         if ink[y]: y+=1; continue
@@ -67,17 +68,26 @@ def run(pn):
     pg=d[pn]; tb=pg.trimbox if pg.trimbox!=pg.mediabox else pg.rect
     nums=[]; ans=[]; shapes=[]; nvals={}
     for s in spans(pg):
-        if re.fullmatch(r'0\d|[1-4]\d',s['text'].strip()) and s['color'] not in (0x231f20,0x6d6e71,0x231916,0x727171)+CYS and s['size']>=9 and s['bbox'][1]<pg.rect.height*0.9: nums.append(fitz.Rect(s['bbox'])); nvals[id(nums[-1])]=int(s['text'].strip())
-        if s['color'] in CYS: ans.append((fitz.Rect(s['bbox']),s['text'].strip(),s['size']))
+        isnum=bool(re.fullmatch(r'0\d|[1-4]\d',s['text'].strip())) and s['color'] not in (0x231f20,0x6d6e71,0x231916,0x727171)+tuple(c for c in CYS if c not in NUMC) and s['size']>=9 and s['bbox'][1]<pg.rect.height*0.9
+        if isnum: nums.append(fitz.Rect(s['bbox'])); nvals[id(nums[-1])]=int(s['text'].strip())
+        if s['color'] in CYS and not (isnum and s['color'] in NUMC): ans.append((fitz.Rect(s['bbox']),s['text'].strip(),s['size']))
     for dr in pg.get_drawings():
+        if dr.get('type')=='fs': continue    # 선+면이 같이 있는 작은 도형 = 문제 번호 동그라미 배지(이 교재 '1' 배지가 정답처럼 지워짐, 2026-12-10)
         if is_cy(dr.get('color')) or is_cy(dr.get('fill')):
             r=fitz.Rect(dr['rect']); r=fitz.Rect(r.x0-3,r.y0-3,r.x1+3,r.y1+3)    # 3pt 여유 — 1pt 이면 얇은 선이 '완전히 덮이지' 않아 안 지워진다
-            if r.width<260 and r.height<80: shapes.append(r)
+            if r.width<260 and r.height<80 and dr['rect'].y0>=0 and dr['rect'].y1<=pg.rect.height+2: shapes.append(r)    # 쪽 밖에 그려진 파란 조각(y<0)이 '번호 위의 답'으로 잡혀 번호 매기기가 통째로 실패했다(2026-12-10)
     full=pg.get_pixmap(dpi=DPI,clip=tb)
     for r,_,_ in ans: pg.add_redact_annot(r,fill=False)
     if ans: pg.apply_redactions(images=fitz.PDF_REDACT_IMAGE_NONE,graphics=fitz.PDF_REDACT_LINE_ART_NONE)
     for r in shapes: pg.add_redact_annot(r,fill=False)
     if shapes: pg.apply_redactions(images=fitz.PDF_REDACT_IMAGE_NONE,graphics=fitz.PDF_REDACT_LINE_ART_REMOVE_IF_COVERED,text=fitz.PDF_REDACT_TEXT_NONE)
+    # 3pt 여유로 안 지워지는 도형(GRAMMAR MENTOR JOY 1 의 동그라미 — 폼 안에 그려져 덮임 판정이 더 넉넉해야 함)은 12pt 로 한 번 더. 그냥 두면 문제 그림에 답 동그라미가 그대로 남았다(2026-12-10)
+    def _left(): return [fitz.Rect(dr['rect']) for dr in pg.get_drawings() if dr.get('type')!='fs' and (is_cy(dr.get('color')) or is_cy(dr.get('fill'))) and fitz.Rect(dr['rect']).width<260 and fitz.Rect(dr['rect']).height<80 and fitz.Rect(dr['rect']).y0>=0]
+    for mg in (12,12,20,30):      # 남은 게 없을 때까지 여유를 넓혀 가며 반복(한 번에 다 안 지워진다 — Review Test 쪽은 동그라미 14개가 12pt 로 8개만 지워졌음)
+        L=_left()
+        if not L: break
+        for r in L: pg.add_redact_annot(fitz.Rect(r.x0-mg,r.y0-mg,r.x1+mg,r.y1+mg),fill=False)
+        pg.apply_redactions(images=fitz.PDF_REDACT_IMAGE_NONE,graphics=fitz.PDF_REDACT_LINE_ART_REMOVE_IF_COVERED,text=fitz.PDF_REDACT_TEXT_NONE)
     base=pg.get_pixmap(dpi=DPI,clip=tb)
     fi=Image.frombytes('RGB',[full.width,full.height],full.samples)
     bi=Image.frombytes('RGB',[base.width,base.height],base.samples)
@@ -110,11 +120,18 @@ def run(pn):
         for r in allr:
             # 번호 단(왼쪽·오른쪽 줄)을 먼저 정하고, 그 단 안에서 바로 위 번호를 고른다 — 예전엔 오른쪽 단 번호가 y 만 조금 더 아래여도
             # 왼쪽 단 정답이 그쪽으로 붙어, '1 4 / 2 5 / 3 6' 배치에서 2번·5번 답이 같이 나왔다.
-            colx=sorted({round(n.x0/25) for n in nums})
-            ok_c=[c for c in colx if c*25<=r.x0+6]
+            # 번호 열 = x 가 10pt 안으로 모이는 번호끼리(예전엔 x/25 반올림이라 번호와 같은 x 에서 시작하는 해석 줄이 열 밖으로 밀려, 번호가 있는 쪽이 '번호 없는 쪽'으로 처리됐다 — Review Test, 2026-12-10)
+            if not hasattr(run,'_c') or run._c[0] is not nums:
+                xs=sorted(n.x0 for n in nums); cl=[]
+                for x in xs:
+                    if cl and x-cl[-1][-1]<10: cl[-1].append(x)
+                    else: cl.append([x])
+                run._c=(nums,[sum(c)/len(c) for c in cl])
+            colx=run._c[1]
+            ok_c=[c for c in colx if c-8<=r.x0]
             if not ok_c: ok=False;break
             cx_=max(ok_c)
-            cand=[n for n in nums if round(n.x0/25)==cx_ and n.y0-3<=(r.y0+r.y1)/2]
+            cand=[n for n in nums if abs(n.x0-cx_)<10 and n.y0-3<=(r.y0+r.y1)/2]
             if not cand: ok=False;break
             n=max(cand,key=lambda n:n.y0)
             asg.setdefault((round(n.y0),round(n.x0)),[]).append(r); keyval[(round(n.y0),round(n.x0))]=n
@@ -175,6 +192,18 @@ if __name__=='__main__':
         else:
             m2=[x for x in ls if not x.startswith('Unit') and '모의고사' in x]
             if m2: chapters.append({'p':m_['p'],'t':m2[0]})
+    if not chapters:    # 노란 표지가 없는 교재(GRAMMAR MENTOR JOY 1): 쪽 첫 줄이 'Chapter1' 이고 다음 줄이 제목 / 'Review Test'·'Achievement Test' 첫 쪽
+        prev=''
+        for m_ in meta:
+            ls=[x.strip() for x in d[m_['p']-1].get_text().splitlines() if x.strip()]
+            if not ls: prev=''; continue
+            mm=re.fullmatch(r'Chapter\s*(\d+)',ls[0])
+            if mm: chapters.append({'p':m_['p'],'t':'Chapter '+mm.group(1)+' '+(ls[1] if len(ls)>1 else '')}); prev='ch'; continue
+            kind=('Review Test' if re.match(r'e?R?eview\s*Test',ls[0]) else 'Achievement Test' if re.match(r'(A)?chievement\s*Test',ls[0]) else '')
+            if kind and kind!=prev:
+                rg=[x for x in ls[:3] if re.fullmatch(r'Chapter\s*[\d\-]+',x)]
+                chapters.append({'p':m_['p'],'t':kind+(' '+rg[0].replace('Chapter ','') if rg else '')})
+            prev=kind
     blob=bytearray(); pgs=[]
     for m_ in meta:
         e=dict(m_)
