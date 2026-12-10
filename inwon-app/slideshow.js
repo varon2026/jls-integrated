@@ -42,8 +42,11 @@ function slidePartsFor(pg,W,H){
   const b=[0];
   for(let j=1;j<k;j++){
     const t=pg.h*j/k; let best=null;
-    pg.cuts.forEach(c=>{ if(c>b[b.length-1]+pg.h*0.12 && Math.abs(c-t)<pg.h*0.2 && (best===null||Math.abs(c-t)<Math.abs(best-t))) best=c; });
-    b.push(best===null?Math.round(t):best);
+    /* 조각이 너무 짧으면(표지 띠만 한 조각 · 맨 아래 한 줄만 한 조각) 그 자리는 안 쓴다. 쪽 높이의 18% 이상씩 남는 곳만.
+       그런 자리가 없으면 한가운데를 그냥 자르지 말고 쪽을 통째로 보여준다 — 예전엔 못 찾으면 t 에서 그냥 잘라 표 한가운데·그림 위가 잘렸다(GRAMMAR MENTOR JOY 1, 2026-12-10) */
+    pg.cuts.forEach(c=>{ if(c>=b[b.length-1]+pg.h*0.18 && c<=pg.h-pg.h*0.18*(k-j) && Math.abs(c-t)<pg.h*0.2 && (best===null||Math.abs(c-t)<Math.abs(best-t))) best=c; });
+    if(best===null) return [0,pg.h];
+    b.push(best);
   }
   b.push(pg.h); return b;
 }
