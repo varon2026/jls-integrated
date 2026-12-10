@@ -80,6 +80,19 @@ def run(pn):
             r=fitz.Rect(dr['rect']); r=fitz.Rect(r.x0-3,r.y0-3,r.x1+3,r.y1+3)    # 3pt 여유 — 1pt 이면 얇은 선이 '완전히 덮이지' 않아 안 지워진다
             if is_deco(dr): continue
             if r.width<260 and r.height<80 and dr['rect'].y0>=0 and dr['rect'].y1<=pg.rect.height+2: shapes.append(r)    # 쪽 밖에 그려진 파란 조각(y<0)이 '번호 위의 답'으로 잡혀 번호 매기기가 통째로 실패했다(2026-12-10)
+    # '[정답] girl, friend…' 처럼 정답을 단어 목록으로 적은 줄 → 작은 글씨로 보여 주지 않고, 위 보기 글자에 동그라미를 친다(운영자 요청 2026-12-10)
+    circ=[]; lineskip=set(); ext={}; prevy=0
+    labs=sorted([(r,t) for r,t,_ in ans if t=='[정답]'],key=lambda x:x[0].y0)
+    for lr,_ in labs:
+        row=[(r,t) for r,t,_ in ans if t!='[정답]' and abs((r.y0+r.y1)/2-(lr.y0+lr.y1)/2)<5 and r.x0>=lr.x1-2]
+        words=[w.strip() for w in ','.join(t for _,t in sorted(row,key=lambda x:x[0].x0)).split(',') if w.strip()]
+        cand=[(fitz.Rect(s2['bbox']),s2['text'].strip()) for s2 in spans(pg) if s2['color'] not in CYS and s2['size']>=12 and prevy<=s2['bbox'][1] and s2['bbox'][3]<=lr.y0]
+        hit=[]; ex=[fitz.Rect(dr['rect']) for dr in pg.get_drawings() if dr.get('type')=='s' and dr.get('color') and dr['color'][0]<0.1 and dr['color'][2]<0.5 and dr['rect'].width<140]    # 보기에 이미 있는 예시 동그라미(girl·bus)는 또 치지 않는다
+        for w in words:
+            hit+=[r for r,t in cand if t.lower()==w.lower() and not any(e.intersects(r) for e in ex)]
+        if words and len(hit)>=0.7*len(words)-2:
+            circ.append(hit); lineskip.add(id(lr)); ext[id(lr)]=max([r.x1 for r,_ in row]+[lr.x1])
+        prevy=lr.y1
     full=pg.get_pixmap(dpi=DPI,clip=tb)
     for r,_,_ in ans: pg.add_redact_annot(r,fill=False)
     if ans: pg.apply_redactions(images=fitz.PDF_REDACT_IMAGE_NONE,graphics=fitz.PDF_REDACT_LINE_ART_NONE)
@@ -97,6 +110,18 @@ def run(pn):
     bi=Image.frombytes('RGB',[base.width,base.height],base.samples)
     W,H=fi.size; sc=DPI/72
     cover=is_cover(fi); crop=(0,0,W,H)
+    circ_px=[]
+    if circ and not cover:       # 동그라미는 '답이 들어 있는 그림'에만 그린다(답 그림 = 두 그림의 차이) + 정답 줄은 둘 다에서 지운다
+        from PIL import ImageDraw
+        dr_=ImageDraw.Draw(fi)
+        for lr,_ in labs:
+            if id(lr) in lineskip: dr_.rectangle([ (lr.x0-tb.x0)*sc-4,(lr.y0-tb.y0)*sc-6,(ext[id(lr)]-tb.x0)*sc+8,(lr.y1-tb.y0)*sc+8 ],fill=(255,255,255))
+        for hit in circ:
+            rs=[]
+            for r in hit:
+                e=[(r.x0-tb.x0-9)*sc,(r.y0-tb.y0-3)*sc,(r.x1-tb.x0+9)*sc,(r.y1-tb.y0+3)*sc]
+                dr_.ellipse(e,outline=(0,49,117),width=5); rs.append(fitz.Rect(r.x0-12,r.y0-6,r.x1+12,r.y1+6))
+            circ_px.append(rs)
     if cover:     # 표지: 가장자리 흰 띠를 잘라낸다
         import numpy as np
         a=np.array(fi.convert('RGB')).astype(int); nz=(a.min(2)<235)
@@ -109,10 +134,10 @@ def run(pn):
                 out[-1]=(out[-1][0]|r,out[-1][1]+t,out[-1][2])
             else: out.append((fitz.Rect(r),t,sz))
         return out
-    ans_m=merge_line(ans)
+    ans_m=merge_line([x for x in ans if not (x[1]=='[정답]' and any(abs(x[0].y0-l.y0)<1 for l,_ in labs if id(l) in lineskip)) and not any(abs((x[0].y0+x[0].y1)/2-(l.y0+l.y1)/2)<5 and x[0].x0>=l.x0 for l,_ in labs if id(l) in lineskip)])
     main,notes=note_split(ans_m)
     allr=[r for r,_,_ in ans_m]+shapes; groups=[]
-    if allr and not cover:
+    if (allr or circ_px) and not cover:
         from PIL import ImageFilter
         diff=ImageChops.difference(fi,bi).convert('L').point(lambda v:255 if v>24 else 0)
         a=fi.convert('RGBA'); a.putalpha(diff.filter(ImageFilter.MaxFilter(3)))
@@ -164,6 +189,7 @@ def run(pn):
                     if cl and r.y0-cl[-1][1]<16: cl[-1][1]=max(cl[-1][1],r.y1); cl[-1][2].append(r)
                     else: cl.append([r.y0,r.y1,[r]])
                 sets+=[c[2] for c in cl]
+        sets+=circ_px
         def px(u,pad=(6,4)): return [round((u.x0-tb.x0)*sc-pad[0]*2),round((u.y0-tb.y0)*sc-pad[1]*2),round((u.x1-tb.x0)*sc+pad[0]*2),round((u.y1-tb.y0)*sc+pad[1]*2)]
         for rs in sets:
             ms=[r for r in rs if not isnote(r)]; ns=[r for r in rs if isnote(r)]
