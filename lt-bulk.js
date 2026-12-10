@@ -58,14 +58,15 @@
       if (d.vt) { hdr.push('보카 맞은 개수 (' + d.vocabMax + '개)'); hdr.push('해석 점수 (' + d.transMax + '점)'); }
       if (d.kind !== 'vt') hdr.push('배정 레벨 (비우면 자동)');
       ws.addRow(hdr);
-      var hr = ws.getRow(1); hr.height = 30;
+      /* 열 정렬을 머리글 서식보다 먼저 준다 — 나중에 주면 머리글의 줄바꿈이 덮여서 긴 영역 이름이 잘려 보였다 */
+      hdr.forEach(function (h, i) { ws.getColumn(i + 1).width = i < 2 ? 18 : Math.max(20, Math.min(34, String(h).length * 1.5)); ws.getColumn(i + 1).alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }; });
+      var hr = ws.getRow(1); hr.height = 48;
       hr.eachCell(function (c) {
         c.font = { bold: true, color: { argb: 'FF3A3560' } };
         c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEDE7FF' } };
         c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
         c.border = { bottom: { style: 'thin', color: { argb: 'FFB9A8F0' } } };
       });
-      hdr.forEach(function (_, i) { ws.getColumn(i + 1).width = i < 2 ? 16 : 18; ws.getColumn(i + 1).alignment = { horizontal: 'center' }; });
       ws.views = [{ state: 'frozen', ySplit: 1, xSplit: 1 }];
       var col = 3;
       for (var r = 2; r <= 101; r++) {
