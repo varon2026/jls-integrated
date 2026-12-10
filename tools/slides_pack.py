@@ -17,7 +17,8 @@ ap=argparse.ArgumentParser(); ap.add_argument('pdf'); ap.add_argument('out'); ap
 ARGS=ap.parse_args() if __name__=='__main__' else None
 F=ARGS.pdf if ARGS else ''
 OUT=tempfile.mkdtemp(prefix='slides_')
-CYS=(0x00aeef,0x008dd0)   # 정답 글자색 둘: 밝은 하늘색(정답·힌트) / 조금 진한 파랑(설명 쪽의 핵심 글자 s·es·ies…)
+CYS=(0x00aeef,0x008dd0,0x00a1e9,0x00a5e3)  # 뒤 둘은 GRAMMAR MENTOR JOY 1 교사용의 정답 색(2026-12-10)
+#   # 정답 글자색 둘: 밝은 하늘색(정답·힌트) / 조금 진한 파랑(설명 쪽의 핵심 글자 s·es·ies…)
 CY=0x00aeef; GREEN=0x39b54a
 d=fitz.open(F) if F else None; DPI=220    # 110 이면 큰 화면에서 흐렸다(2026-12-09 운영자 지적)
 def spans(pg):
@@ -66,7 +67,7 @@ def run(pn):
     pg=d[pn]; tb=pg.trimbox if pg.trimbox!=pg.mediabox else pg.rect
     nums=[]; ans=[]; shapes=[]; nvals={}
     for s in spans(pg):
-        if re.fullmatch(r'0\d|[1-4]\d',s['text'].strip()) and s['color'] not in (0x231f20,0x6d6e71)+CYS and s['size']>=9 and s['bbox'][1]<pg.rect.height*0.9: nums.append(fitz.Rect(s['bbox'])); nvals[id(nums[-1])]=int(s['text'].strip())
+        if re.fullmatch(r'0\d|[1-4]\d',s['text'].strip()) and s['color'] not in (0x231f20,0x6d6e71,0x231916,0x727171)+CYS and s['size']>=9 and s['bbox'][1]<pg.rect.height*0.9: nums.append(fitz.Rect(s['bbox'])); nvals[id(nums[-1])]=int(s['text'].strip())
         if s['color'] in CYS: ans.append((fitz.Rect(s['bbox']),s['text'].strip(),s['size']))
     for dr in pg.get_drawings():
         if is_cy(dr.get('color')) or is_cy(dr.get('fill')):
