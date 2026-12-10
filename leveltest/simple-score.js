@@ -60,7 +60,7 @@ function ssTotalBox(totalId, levelId, opts, cur) {
   const o = ['<option value="">레벨 선택</option>'].concat((opts || []).map(lv => `<option value="${esc(lv)}" ${lv === cur ? "selected" : ""}>${esc(lv)}</option>`)).join("");
   return `<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;background:#f1ecff;border-radius:16px;padding:16px 22px;margin:18px 0;font-size:18px">
     <span>총점 <b id="${totalId}" style="font-size:34px;color:#6a4fc7;font-weight:600;margin-left:8px">-</b></span>
-    <span>배정 레벨 <select id="${levelId}" ${cur ? 'data-manual="1"' : ""} onchange="this.dataset.manual='1'" style="margin-left:10px;font-size:18px;font-weight:700;padding:10px 16px;border-radius:12px;border:2px solid #6a4fc7;color:#6a4fc7;min-width:170px">${o}</select></span>
+    <span style="display:flex;align-items:center;gap:10px;white-space:nowrap">배정 레벨 <select id="${levelId}" ${cur ? 'data-manual="1"' : ""} onchange="this.dataset.manual='1'" style="font-size:18px;font-weight:700;padding:10px 16px;border-radius:12px;border:2px solid #6a4fc7;color:#6a4fc7;min-width:170px">${o}</select></span>
   </div>`;
 }
 function ssSetLevel(rec) {
@@ -86,7 +86,8 @@ function simpleChessInput(student, prev) {
     : { memberCode, name, school, grade, testDate, examName };
   const saved = (prev && prev.simple && prev.simpleAreas) || [];
 
-  app.innerHTML = `
+  /* 가로로 화면 끝까지 퍼지면 읽기 힘들어서(운영자 지적) 가운데 860px 안에 모은다 */
+  app.innerHTML = `<div style="max-width:860px;margin:0 auto">
     <h1>${esc(examName)}</h1>
     <p class="muted" style="margin-bottom:12px;"><strong>${esc(name)}</strong> · ${esc(school)} · ${esc(grade)} · ${esc(formatDate(testDate))} · ${esc(examName)}</p>
     <div class="top-bar no-print sticky-actions">
@@ -100,7 +101,7 @@ function simpleChessInput(student, prev) {
       ${ssTotalBox("ss-total", "ss-level", CHESS_V2_LEVEL_OPTIONS, prev && prev.simple ? prev.assignedLevel : "")}
     </div>
     ${buildChessRubricInputs(examName, prev?.rubrics)}
-  `;
+  </div>`;
   window.scrollTo({ top: 0, behavior: "smooth" });
   /* Writing 평가 표는 DOM 에 붙은 뒤에야 채울 수 있다(renderChessInput 과 같은 이유) */
   if (document.getElementById("chess-writing-items")) {
@@ -223,14 +224,14 @@ function simpleAceInput(info, prev) {
       ${ssRow("해석 테스트 — 점수", "ss-ts", ssTransMax(), v ? v.transScore : "", "점", "")}
     </div>`;
   }
-  app.innerHTML = `
+  app.innerHTML = `<div style="max-width:860px;margin:0 auto">
     <h1>${esc(title)}</h1>
     <p class="muted" style="margin-bottom:12px;"><strong>${esc(name)}</strong> · ${esc(school)} · ${esc(grade)} · ${esc(formatDate(testDate))} · ${esc(title)}</p>
     <div class="top-bar no-print sticky-actions">
       ${ssInView() ? "" : `<button class="secondary" onclick="renderHome()">처음으로</button>`}
       <button onclick="simpleAceSave()" style="background:#2fa878;color:#fff;border:none;font-weight:800">저장</button>
     </div>
-    ${body}`;
+    ${body}</div>`;
   window.scrollTo({ top: 0, behavior: "smooth" });
   ssAceLive();
   (document.getElementById("ss-e-0") || document.getElementById("ss-vc"))?.focus();
