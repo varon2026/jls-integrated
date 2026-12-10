@@ -136,6 +136,7 @@ def run(pn):
             if not ok_c: ok=False;break
             cx_=max(ok_c)
             cand=[n for n in nums if abs(n.x0-cx_)<10 and n.y0-3<=(r.y0+r.y1)/2]
+            if not cand: cand=[n for n in nums if n.y0-3<=(r.y0+r.y1)/2 and n.x0<r.x0]    # 같은 열에 위 번호가 없으면(오른쪽 노트의 해석인데 그 열 번호가 아래에만 있는 경우) 다른 열에서 바로 위 번호를 찾는다 — 못 찾았다고 쪽 전체를 '번호 없는 쪽'으로 만들면 한 줄씩 따로 나온다(2026-12-10)
             if not cand: ok=False;break
             n=max(cand,key=lambda n:n.y0)
             asg.setdefault((round(n.y0),round(n.x0)),[]).append(r); keyval[(round(n.y0),round(n.x0))]=n
