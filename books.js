@@ -424,7 +424,9 @@ function renderBooks(c){
    · 관리자(본사)는 분원이 여러 곳이라 하지 않는다 — 각 분원이 자기 교재 시스템을 열 때 채운다. */
 function bkSemLabel(semId){
   const m=String(semId||'').match(/^sem_(\d+)_(spring|summer|fall|winter)$/); if(!m) return '';
-  return String(m[1]).slice(2)+'년'+({spring:'봄',summer:'여름',fall:'가을',winter:'겨울'})[m[2]];
+  /* 겨울은 해를 걸친다 — 2026 겨울학기(12~2월)는 '26-27년겨울'. 교재관리 학기 이름을 이 꼴로 통일했다(2026-12-10). */
+  if(m[2]==='winter'){ const y=Number(m[1]); return String(y).slice(2)+'-'+String(y+1).slice(2)+'년겨울'; }
+  return String(m[1]).slice(2)+'년'+({spring:'봄',summer:'여름',fall:'가을'})[m[2]];
 }
 function bkDivision(grade, cls){
   const cn=String(cls||'').toUpperCase(), bm=cn.match(/\[([A-Z0-9]+)\]/), lv=bm?bm[1]:cn.trim();
@@ -466,31 +468,73 @@ async function booksAutoSyncRoster(){
       for(const f of fixes) await fetch(BOOKS_SB_URL+'/bk_students?student_id=eq.'+encodeURIComponent(f.sid)+'&branch=eq.'+encodeURIComponent(code),{method:'PATCH',headers:hp,body:JSON.stringify(Object.assign({updated_at:new Date().toISOString()},f.patch))});
       const fr=document.getElementById('booksFrame'); if(fr) fr.src=fr.src;
     }
-    const seen=new Set(), rows=[]; let noCode=0;
+    /* 전체명단 하나만 올리면 교재관리가 알아서 따라오게 한다(2026-12-10 운영자 요청).
+       ① 학기 — 이번 학기 이름이 교재 쪽 학기 목록에 없으면 넣는다(예전엔 분원이 '등록설정'에서 손으로 쳐서 '26년겨울' 같은 제각각 이름이 생겼다).
+       ② 선생님 — 명단의 담임 중 교재 쪽 선생님 표에 없는 사람을 넣는다(한글 이름으로 같은 사람인지 본다 — 'Rachel이정희'='Rachel 이정희').
+       ③ 학생 — 교재 쪽에 없는 학생은 넣고, **지난 학기에 머물러 있는 학생은 이번 학기·반·담임으로 넘긴다**(학기초 일괄 업로드 때 총무가 하던 일).
+          이번 학기로 이미 되어 있는 학생(총무가 손본 것)은 절대 안 건드린다. */
+    const bkKey=n=>{ const k=String(n||'').replace(/[^가-힣]/g,''); return k||String(n||'').replace(/\s/g,'').toLowerCase(); };
+    const hJson=Object.assign({},BOOKS_SB_HEADERS,{'Content-Type':'application/json'});
+    let semAdded=false, teAdded=0;
+    try{
+      const sems=await booksSb('semesters','select=name&branch=eq.'+encodeURIComponent(code));
+      if(!sems.some(x=>x.name===label)){
+        const r=await fetch(BOOKS_SB_URL+'/bk_semesters',{method:'POST',headers:Object.assign({},hJson,{'Prefer':'return=minimal'}),body:JSON.stringify({name:label,branch:code})});
+        semAdded=r.ok;
+      }
+    }catch(e){ if(window.console) console.warn('교재 학기 자동 등록 실패',e); }
+    try{
+      const tRows=await booksSb('teachers','select=teacher_id,name&branch=eq.'+encodeURIComponent(code));
+      const haveT=new Set(tRows.map(x=>bkKey(x.name))), usedIds=new Set(tRows.map(x=>x.teacher_id)), newT=new Map();
+      recs.forEach(r=>{
+        String(r.teacher||'').split(/[,/、]/).map(x=>x.trim()).filter(Boolean).forEach(nm=>{
+          const k=bkKey(nm); if(!k||haveT.has(k)||newT.has(k)) return;
+          const div=bkDivision(null,r.className);
+          let tid; do{ tid='T'+String(Math.floor(Math.random()*900000)+100000); }while(usedIds.has(tid)); usedIds.add(tid);
+          newT.set(k,{teacher_id:tid,name:nm,subject:div,branch:code});
+        });
+      });
+      if(newT.size){
+        const r=await fetch(BOOKS_SB_URL+'/bk_teachers',{method:'POST',headers:Object.assign({},hJson,{'Prefer':'return=minimal'}),body:JSON.stringify([...newT.values()])});
+        if(r.ok) teAdded=newT.size;
+      }
+    }catch(e){ if(window.console) console.warn('교재 선생님 자동 등록 실패',e); }
+
+    const bkSemOf=new Map((await booksSb('students','select=student_id,semester&branch=eq.'+encodeURIComponent(code))).map(x=>[x.student_id,x.semester]));
+    const seen=new Set(), rows=[]; let noCode=0, moved=0;
     recs.forEach(r=>{
       const st=(db.students||[]).find(x=>x.id===r.studentId); if(!st) return;
       const sid=String(st.code||'').trim();
       if(!sid || /^임시/.test(sid)){ noCode++; return; }
-      if(have.has(sid) || seen.has(sid)) return;
+      if(seen.has(sid)) return;
+      const has=bkSemOf.has(sid);
+      if(has && bkSemOf.get(sid)===label) return;      // 이번 학기로 이미 되어 있음 — 총무가 손봤을 수 있어 그대로 둔다
       seen.add(sid);
+      if(has) moved++;
       const grade=(typeof gradeTxt==='function'?gradeTxt(st.grade):st.grade)||null;
       rows.push({ student_id:sid, name:st.name, semester:label, grade, class_name:r.className||null, school:st.school||null,
         note:r.teacher||null, branch:code, status:'재원', division:bkDivision(grade, r.className), updated_at:new Date().toISOString() });
     });
-    if(!rows.length) return;
-    /* 안전장치 — 이 기능은 '가끔 들어오는 중도신규'를 채우려는 것이다. ① 교재 쪽 학생과 통합관리 회원코드가 하나도 안 겹치면
-       (ID 표기가 다르다는 뜻) 전원을 새 학생으로 넣어 명단이 두 배가 되므로 멈추고, ② 한꺼번에 20명을 넘으면(학기초 일괄 업로드 시기)
-       총무가 명단 업로드로 처리하는 때라 건드리지 않는다. */
-    const overlap=recs.some(r=>{ const st=(db.students||[]).find(x=>x.id===r.studentId); return st && have.has(String(st.code||'').trim()); });
-    if((have.size>0 && recs.length>=10 && !overlap) || rows.length>20){ if(window.console) console.warn('교재 명단 자동 등록 건너뜀(ID 불일치 또는 대량)',rows.length); return; }
-    const h=Object.assign({},BOOKS_SB_HEADERS,{'Content-Type':'application/json','Prefer':'resolution=ignore-duplicates,return=representation'});
+    /* 안전장치 — ① 교재 쪽 학생과 통합관리 회원코드가 하나도 안 겹치면(ID 표기가 다르다는 뜻) 전원을 새 학생으로 넣어 명단이 두 배가 되므로 멈춘다.
+       (예전엔 여기에 '한 번에 20명 초과면 멈춤'도 있었는데, 학기초 전체명단을 올리면 알아서 되게 하려고 뺐다.) */
+    const overlap=recs.some(r=>{ const st=(db.students||[]).find(x=>x.id===r.studentId); return st && bkSemOf.has(String(st.code||'').trim()); });
+    if(rows.length && bkSemOf.size>0 && recs.length>=10 && !overlap){ if(window.console) console.warn('교재 명단 자동 등록 건너뜀(ID 불일치)',rows.length); rows.length=0; }
     let added=0;
-    for(let i=0;i<rows.length;i+=50){
-      const r=await fetch(BOOKS_SB_URL+'/bk_students?on_conflict=student_id,branch',{method:'POST',headers:h,body:JSON.stringify(rows.slice(i,i+50))});
-      if(r.ok){ const j=await r.json(); added+=Array.isArray(j)?j.length:0; }
+    if(rows.length){
+      const h=Object.assign({},hJson,{'Prefer':'resolution=merge-duplicates,return=representation'});
+      for(let i=0;i<rows.length;i+=50){
+        const r=await fetch(BOOKS_SB_URL+'/bk_students?on_conflict=student_id,branch',{method:'POST',headers:h,body:JSON.stringify(rows.slice(i,i+50))});
+        if(r.ok){ const j=await r.json(); added+=Array.isArray(j)?j.length:0; }
+      }
     }
-    if(added>0){
-      if(typeof toast==='function') toast('교재 시스템에 새 학생 '+added+'명을 자동으로 넣었어요 ('+rows.slice(0,3).map(x=>x.name).join(', ')+(rows.length>3?' 외':'')+')');
+    if(added>0||semAdded||teAdded>0){
+      if(typeof toast==='function'){
+        const parts=[];
+        if(semAdded) parts.push('학기 '+label);
+        if(teAdded) parts.push('선생님 '+teAdded+'명');
+        if(added) parts.push('학생 '+added+'명'+(moved?'(이번 학기로 넘김 '+moved+')':''));
+        toast('교재 시스템에 자동 반영: '+parts.join(' · '));
+      }
       const f=document.getElementById('booksFrame'); if(f) f.src=f.src;   // 명단이 이미 읽힌 뒤에 들어갔으면 다시 불러온다
     }
   }catch(e){ if(window.console) console.warn('교재 명단 자동 등록 실패(교재 시스템은 그대로 열립니다)',e); }
