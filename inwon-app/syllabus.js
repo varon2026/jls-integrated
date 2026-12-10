@@ -242,16 +242,20 @@ function sylExamsOf(c, day, cols){
     items.forEach(([h,t])=>{
       if(h!=='TEST') return; const tt=t.replace(/\n/g,' '); let m;
       const rl=/Lesson\s*(\d+)/g; while((m=rl.exec(tt))) ex.push({t:'단어',tx:'Lesson '+m[1],bk:c.level});
-      const rc=/CHAT\s*(\d+)/g; while((m=rc.exec(tt))){
-        const n=+m[1], lst=(typeof SYL_CHAT!=='undefined'&&SYL_CHAT[c.level])||[], per=(lst.length&&lst[0][0])?2:1, grp=lst.slice((n-1)*per,n*per);
-        const e={t:'CHAT',tx:'CHAT '+n,bk:c.level}; if(grp.length){ e.label='CHAT '+n+' · '+grp.map(x=>x[1]).join(' / '); if(per===2) e.sub='Lesson '+grp[0][0]+'~'+grp[grp.length-1][0]; } ex.push(e);
-      }
+      const chatEx=n=>{ const lst=(typeof SYL_CHAT!=='undefined'&&SYL_CHAT[c.level])||[], per=(lst.length&&lst[0][0])?2:1, grp=lst.slice((n-1)*per,n*per);
+        const e={t:'CHAT',tx:'CHAT '+n,bk:c.level}; if(grp.length){ e.label='CHAT '+n+' · '+grp.map(x=>x[1]).join(' / '); if(per===2) e.sub='Lesson '+grp[0][0]+'~'+grp[grp.length-1][0]; } return e; };
+      const rc=/CHAT\s*(\d+)/g; while((m=rc.exec(tt))) ex.push(chatEx(+m[1]));
+      /* 올리비아 쌤 표기: 'L13 Vocabulary Test'(= Lesson 13 단어시험) · 'L1 & 2 CHAT'(= 1·2과 CHAT, 번호는 과 2개당 1번).
+         예전엔 'Lesson 13' · 'CHAT 1' 꼴만 읽어서 이 표기는 TEST 칸에 있어도 시험 캘린더에 안 떴다. */
+      const rv=/\bL\s*(\d+)\s*(?:Vocabulary|Vocab|단어)\s*Test/gi; while((m=rv.exec(tt))) ex.push({t:'단어',tx:'Lesson '+m[1],bk:c.level});
+      const rp=/\bL\s*(\d+)\s*&\s*(\d+)\s*CHAT/gi; while((m=rp.exec(tt))) ex.push(chatEx(Math.ceil(+m[2]/2)));
       if(/^\s*DT\s*$/.test(tt)) ex.push({t:'DT',tx:'DT',bk:''});
-      const left=tt.replace(/Lesson\s*\d+\s*(단어\s*시험)?|CHAT\s*\d+/g,'').replace(/^[\s,&]+|[\s,&]+$/g,'');
+      const left=tt.replace(/Lesson\s*\d+\s*(단어\s*시험)?|CHAT\s*\d+|\bL\s*\d+\s*(?:&\s*\d+\s*)?(?:Vocabulary|Vocab|단어)?\s*(?:Test|CHAT)/gi,'').replace(/^[\s,&]+|[\s,&]+$/g,'');
       if(left.indexOf('문인시')>=0) ex.push({t:'문인시',tx:left,bk:sylBookOf(c,'문법'),rev:false});
     });
     /* 올리비아 쌤처럼 문법 인증시험을 'CH1 1차 문법인증시험'(문인시 아님)으로, TEST 줄이 아닌 다른 줄에 적은 반도 시험으로 읽는다.
        예전엔 TEST 줄의 '문인시' 글자만 봐서 이런 반은 문인시가 하나도 안 잡혔다. '문법인증시험 대비'는 시험이 아니라 준비 수업이라 뺀다. */
+    if(!ex.some(e=>e.t==='DT') && items.some(([h,t])=>/^\s*DT\s*$/.test(t))) ex.push({t:'DT',tx:'DT',bk:''});   /* DT 를 TEST 칸이 아닌 첫 칸에 적은 반 */
     const seenC={};
     items.forEach(([h,t])=>t.split(/\s*\/\s*|\n/).forEach(seg=>{
       const hasT=seg.indexOf('문법인증시험')>=0&&seg.indexOf('대비')<0, hasM=h!=='TEST'&&seg.indexOf('문인시')>=0;
