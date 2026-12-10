@@ -200,9 +200,8 @@ if __name__=='__main__':
             mm=re.fullmatch(r'Chapter\s*(\d+)',ls[0])
             if mm: chapters.append({'p':m_['p'],'t':'Chapter '+mm.group(1)+' '+(ls[1] if len(ls)>1 else '')}); prev='ch'; continue
             kind=('Review Test' if re.match(r'e?R?eview\s*Test',ls[0]) else 'Achievement Test' if re.match(r'(A)?chievement\s*Test',ls[0]) else '')
-            if kind and kind!=prev:
-                rg=[x for x in ls[:3] if re.fullmatch(r'Chapter\s*[\d\-]+',x)]
-                chapters.append({'p':m_['p'],'t':kind+(' '+rg[0].replace('Chapter ','') if rg else '')})
+            rg=[x for x in ls[:3] if re.fullmatch(r'Chapter\s*[\d\-]+',x)]
+            if kind and rg: chapters.append({'p':m_['p'],'t':kind+' '+rg[0].replace('Chapter ','')})    # 범위(Chapter 1-4)가 적힌 첫 쪽만 — 이어지는 쪽은 목차에 안 넣는다
             prev=kind
     blob=bytearray(); pgs=[]
     for m_ in meta:
