@@ -139,6 +139,10 @@ def run(pn):
             if not cand: cand=[n for n in nums if n.y0-3<=(r.y0+r.y1)/2 and n.x0<r.x0]    # 같은 열에 위 번호가 없으면(오른쪽 노트의 해석인데 그 열 번호가 아래에만 있는 경우) 다른 열에서 바로 위 번호를 찾는다 — 못 찾았다고 쪽 전체를 '번호 없는 쪽'으로 만들면 한 줄씩 따로 나온다(2026-12-10)
             if not cand: ok=False;break
             n=max(cand,key=lambda n:n.y0)
+            # 오른쪽 단 정답이 그 단의 번호(노트 번호 7)에 붙었는데, 다른 단에 더 아래 번호(왼쪽 8)가 이미 지나갔으면 그쪽이 진짜 문제다
+            # (노트가 없는 문제 8 의 해석이 7번 묶음에 딸려 나와 7·8 이 한 번에 떴다 — 2026-12-10). 15pt 보다 더 아래일 때만 바꿔 '1 4 / 2 5' 배치는 그대로.
+            oth=[m for m in nums if m.x0<r.x0-8 and abs(m.x0-n.x0)>=10 and m.y0-3<=(r.y0+r.y1)/2 and m.y0>n.y0+15]
+            if oth: n=max(oth,key=lambda m:m.y0)
             asg.setdefault((round(n.y0),round(n.x0)),[]).append(r); keyval[(round(n.y0),round(n.x0))]=n
         sets=[]
         mid=(tb.x0+tb.x1)/2
@@ -167,13 +171,21 @@ def run(pn):
                 u=fitz.Rect(L[0])
                 for r in L[1:]: u|=r
                 return u
-            g={'b':None,'n':[]}
-            if ms: g['b']=px(union(ms))
+            g={'b':None,'n':[],'m':[]}
+            if ms:
+                g['b']=px(union(ms))
+                # 한 묶음 안에서도 위아래로 떨어진 덩어리는 따로 그린다(합집합 상자가 힌트 자리까지 덮어 글자가 겹쳤다)
+                cl=[]
+                for r in sorted(ms,key=lambda r:r.y0):
+                    for ci,c in enumerate(cl):
+                        if r.y0-c.y1<=10 and r.x0<c.x1 and c.x0<r.x1: cl[ci]=fitz.Rect(c)|fitz.Rect(r); break
+                    else: cl.append(fitz.Rect(r))
+                g['m']=[px(c) for c in cl]
             for n in notes:           # 이 묶음의 힌트 문장들(한 문장 = 한 덩어리)
                 if any(n.intersects(r) for r in ns): g['n'].append(px(n,(2,2)))
             def grown(r):        # 화면에서 1.5배로 키워 그릴 때 실제 차지하는 자리(slideshow.js slidePaintAns 와 같은 계산)
                 w=r[2]-r[0]; h=r[3]-r[1]; ff=max(1,min(1.5,(W-10-r[0])/max(1,w))); dh=h*ff
-                dy=max(0,min(H-dh,r[1]+h/2-dh/2)); return [r[0],round(dy),round(r[0]+w*ff),round(dy+dh)]
+                dy=max(0,min(H-dh,r[1])); return [r[0],round(dy),round(r[0]+w*ff),round(dy+dh)]
             parts=[x for x in ([g['b']] if g['b'] else [])+[grown(q) for q in g['n']]]
             if not parts: continue
             ux=[min(p[0] for p in parts),min(p[1] for p in parts),max(p[2] for p in parts),max(p[3] for p in parts)]

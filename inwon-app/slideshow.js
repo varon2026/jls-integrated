@@ -182,8 +182,8 @@ async function slidePaintAns(){
     const g=pg.g[v.g[k]];
     const put=(r,f)=>{ const x=Math.max(0,r[0]),y=Math.max(0,r[1]),w=Math.min(pg.w,r[2])-x,h=Math.min(pg.h,r[3])-y; if(w<=0||h<=0) return;
       if(!f||f<=1){ cx.drawImage(a,x,y,w,h,x,y,w,h); return; }
-      const ff=Math.max(1,Math.min(f,(pg.w-10-x)/w)), dh=h*ff, dy=Math.max(0,Math.min(pg.h-dh,y+h/2-dh/2)); cx.drawImage(a,x,y,w,h,x,dy,w*ff,dh); };
-    if(g.b) put(g.b,1);
+      const ff=Math.max(1,Math.min(f,(pg.w-10-x)/w)), dh=h*ff, dy=Math.max(0,Math.min(pg.h-dh,y)); cx.drawImage(a,x,y,w,h,x,dy,w*ff,dh); };
+    if(g.m&&g.m.length) g.m.forEach(r=>put(r,1)); else if(g.b) put(g.b,1);
     (g.n||[]).forEach(r=>put(r,NOTE));
   }
 }
