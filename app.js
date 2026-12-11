@@ -3705,7 +3705,7 @@ function pageList(cur,total){ const out=[]; if(total<=7){ for(let p=1;p<=total;p
 /* '＋ 예약 입력' 버튼은 누구에게나 'all'을 넘긴다. 분원 계정은 '전체'가 없으니 자기 분원으로 바꿔준다.
    예전엔 그대로 'all'이 들어가, 서수원 계정인데도 캘린더 옆 패널이 "분원을 하나 고른 뒤에 할 수 있어요"로 막혀
    설명회 표시를 켤 수 없었다. */
-function openBranchCalendar(id){ bookState.branchId=(id==='all' && session.role!=='admin') ? session.branchId : id; bookState.sel=null; bookState.adding=false; bookState.editId=null; wonmuGo('booking'); }
+function openBranchCalendar(id){ bookState.branchId=(id==='all' && session.role!=='admin') ? session.branchId : id; bookState.sel=null; bookState.adding=false; bookState.editId=null; wonmuState.ltTab='status'; wonmuGo('leveltest'); }
 /* 상세에서 학생 클릭 → 그 학생 예약이 있는 캘린더 날짜로 이동 + 편집칸 열기 */
 function openResInCalendar(id){
   const r=reservations.find(x=>x.id===id); if(!r){ toast('예약을 찾을 수 없어요','err'); return; }
@@ -3713,15 +3713,126 @@ function openResInCalendar(id){
   bookState.branchId=r.branch_id||(session.role==='admin'?'all':session.branchId);
   if(d){ bookState.y=+d.slice(0,4); bookState.m=+d.slice(5,7)-1; bookState.sel=d; }
   bookState.editId=id; bookState.adding=false; bookState.delConfirm=null;
-  wonmuGo('booking'); window.scrollTo(0,0);
+  wonmuState.ltTab='status'; wonmuGo('leveltest'); window.scrollTo(0,0);
+}
+/* ============================================================================
+   레벨테스트 화면 머리(제목 + 탭 3개 + 일괄 업로드 버튼) — 세 탭이 같이 쓴다 (2026-12-11)
+   탭은 제목 바로 밑. 예전엔 오른쪽 위에 있어서 어디가 제목인지 헷갈렸다.
+   ============================================================================ */
+function ltHeadHtml(tab){
+  const br=session.role==='admin'?'전 분원':((db.branches.find(x=>x.id===session.branchId)||{}).name||'우리 분원');
+  const T=(k,t)=>`<button class="${tab===k?'on':''}" onclick="ltSetTab('${k}')">${t}</button>`;
+  return `<div class="lr-back" onclick="wonmuGo('hub')">‹ 신규 홈</div>
+  <h1 class="lr-h1">레벨테스트</h1><div class="lr-sub">${esc(br)}</div>
+  <div class="lr-top"><div class="lr-tabs">${T('status','TEST 예약')}${T('score','성적 입력 · 성적표')}${T('analysis','조회 · 분석')}</div>
+    ${tab==='status'?`<div class="lr-up"><button class="lr-bt" onclick="ltTemplateXlsx()">일괄 업로드 양식</button><button class="lr-bt" onclick="triggerExcelUpload()">엑셀 일괄 업로드</button></div>`:''}</div>`;
+}
+/* TEST 예약 탭: 왼쪽 캘린더 · 오른쪽 새 예약 입력 · 아래 그날 예약 명단.
+   데이터·저장은 예전 예약 입력 화면(renderBooking)과 같은 함수를 쓴다(submitReservation·editRes·selDay …).
+   응시구분·입학 희망 학기·회원코드는 예약 표에 칸이 없어서 아직 안 받는다(예약 때는 회원코드를 받지 않는 게 원칙). */
+const LT_STAT={booked:'예약',attended:'참석',parent_only:'학부모만',noshow:'노쇼',canceled:'취소'};
+const LT_ENR={enrolled:'등록',not_enrolled:'미등록',failed:'미통과',waiting_next:'다음학기 대기'};
+function renderLtReserve(){
+  const today=new Date();
+  if(bookState.y==null){ bookState.y=today.getFullYear(); bookState.m=today.getMonth(); }
+  if(bookState.branchId==null){ bookState.branchId = session.role==='admin' ? 'all' : session.branchId; }
+  const ym=`${bookState.y}-${_pad(bookState.m+1)}`;
+  const scoped = resBranchScope().filter(r=> bookState.branchId==='all' ? true : r.branch_id===bookState.branchId );
+  const cnt={}; scoped.forEach(r=>{ if(r.reserved_date){ const d=String(r.reserved_date).slice(0,10); cnt[d]=(cnt[d]||0)+1; } });
+  if(!bookState.sel || !String(bookState.sel).startsWith(ym)){
+    const todayStr=`${today.getFullYear()}-${_pad(today.getMonth()+1)}-${_pad(today.getDate())}`;
+    if(todayStr.startsWith(ym)) bookState.sel=todayStr;
+    else { const withRes=Object.keys(cnt).filter(k=>k.startsWith(ym)).sort(); bookState.sel=withRes[0]||`${ym}-01`; }
+  }
+  const daysIn=new Date(bookState.y, bookState.m+1, 0).getDate();
+  const firstDow=new Date(bookState.y, bookState.m, 1).getDay();
+  const admin=session.role==='admin';
+
+  let cal=`<div class="lr-box"><div class="lr-bh"><h2>${bookState.y}년 ${bookState.m+1}월</h2>
+    <div class="lr-nav"><button onclick="calMove(-1)">‹</button><button onclick="calMove(1)">›</button></div></div>
+    <div class="lr-wk"><span class="sun">일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span></div><div class="lr-cg">`;
+  for(let i=0;i<firstDow;i++) cal+='<div></div>';
+  for(let d=1; d<=daysIn; d++){
+    const ds=`${ym}-${_pad(d)}`, dow=new Date(bookState.y, bookState.m, d).getDay(), n=cnt[ds];
+    const cls=['lr-dc', dow===0?'sun':'', dow===6?'sat':'', ds===bookState.sel?'sel':''].filter(Boolean).join(' ');
+    cal+=`<div class="${cls}" onclick="selDay('${ds}')" ${n?`title="${n}건"`:''}><i>${d}</i><b class="${n?'':'z'}"></b>${edDayTag(bookState.branchId, ds)}</div>`;
+  }
+  cal+='</div></div>';
+
+  const sd=new Date(bookState.sel+'T00:00:00');
+  const dowKo=['일','월','화','수','목','금','토'][sd.getDay()];
+  const brOpts=db.branches.map(b=>`<option value="${b.id}" ${b.id===(bookState.branchId!=='all'?bookState.branchId:'')?'selected':''}>${esc(b.name)}</option>`).join('');
+  const form=`<div class="lr-box"><div class="lr-bh"><h2>새 예약<small>${sd.getMonth()+1}월 ${sd.getDate()}일 ${dowKo}요일</small></h2></div>
+    <div class="lr-fm">
+      ${admin?`<label class="full"><span>분원</span><select id="bk_branch">${brOpts}</select></label>`:''}
+      <label><span>시간</span><input id="bk_time" type="time" value="16:00"></label>
+      <label><span>이름</span><input id="bk_name" oninput="ltRevisitCheck()" autocomplete="off"></label>
+      <label><span>학부모 연락처</span><input id="bk_phone" oninput="ltRevisitCheck()" autocomplete="off"></label>
+      <label><span>학교</span><input id="bk_school" autocomplete="off"></label>
+      <label><span>학년</span><input id="bk_grade" autocomplete="off"></label>
+      <label class="full"><span>메모 (선택)</span><input id="bk_memo" autocomplete="off"></label>
+      <div class="full" id="bkRevisit"></div>
+    </div>
+    <div class="lr-act"><button class="lr-b2" onclick="ltFormReset()">초기화</button><button class="lr-b1" onclick="submitReservation()">예약 저장</button></div></div>`;
+
+  const dayRes=scoped.filter(r=> String(r.reserved_date).slice(0,10)===bookState.sel )
+                     .sort((a,b)=> String(a.reserved_time||'').localeCompare(String(b.reserved_time||'')) );
+  const brName=id=>(db.branches.find(x=>x.id===id)||{}).name||'';
+  const cols=admin&&bookState.branchId==='all'?10:9;
+  let rows='';
+  dayRes.forEach(r=>{
+    const stc=r.status==='attended'?'on':(r.status==='noshow'?'neg':'');
+    const stTxt=(LT_STAT[r.status||'booked']||'예약')+(LT_ENR[r.enrolled]?' · '+LT_ENR[r.enrolled]:'');
+    rows+=`<tr><td class="t">${esc(String(r.reserved_time||'').slice(0,5))}</td>
+      ${admin&&bookState.branchId==='all'?`<td class="g">${esc(brName(r.branch_id))}</td>`:''}
+      <td class="nm">${esc(r.student_name||'')}${ltVisitTag(r)}</td><td>${esc(r.parent_phone||'')}</td><td>${esc(r.school||'')}</td><td>${esc(gradeTxt(r.grade))}</td>
+      <td class="g">${esc(r.memo||'')}</td><td><span class="lr-st ${stc}">${esc(stTxt)}</span></td>
+      <td class="ac"><a onclick="editRes('${r.id}')">${bookState.editId===r.id?'닫기':'수정'}</a><a class="del" onclick="ltAskDel('${r.id}')">삭제</a></td></tr>`;
+    if(bookState.editId===r.id) rows+=`<tr class="ed"><td colspan="${cols}">${resEditPanel(r)}</td></tr>`;
+  });
+  const list=`<div class="lr-box lr-list"><div class="lr-bh"><h2>${bookState.sel} 예약 명단<small>${dayRes.length}명</small></h2>
+    <button class="lr-bt" onclick="ltMonthXlsx()">${bookState.m+1}월 예약 엑셀 다운로드</button></div>
+    ${edPanel(bookState.branchId, bookState.sel)}
+    ${dayRes.length?`<div class="lr-tw"><table><thead><tr><th>시간</th>${admin&&bookState.branchId==='all'?'<th>분원</th>':''}<th>이름</th><th>학부모 연락처</th><th>학교</th><th>학년</th><th>메모</th><th>상태</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
+      :'<div class="lr-empty">이 날짜에는 예약이 없어요</div>'}</div>`;
+
+  let pick='';
+  if(admin){
+    const opts=`<option value="all" ${bookState.branchId==='all'?'selected':''}>전체 분원</option>`+db.branches.map(b=>`<option value="${b.id}" ${b.id===bookState.branchId?'selected':''}>${esc(b.name)}</option>`).join('');
+    pick=`<div class="lr-pick"><span>분원</span><select onchange="branchFilterChange(this.value)">${opts}</select></div>`;
+  }
+  return pick+`<div class="lr-grid">${cal}${form}</div>${list}`;
+}
+function ltAskDel(id){ bookState.editId=id; askDelete(id); }
+function ltFormReset(){ ['name','phone','school','grade','memo'].forEach(k=>{ const e=$('bk_'+k); if(e) e.value=''; }); const t=$('bk_time'); if(t) t.value='16:00'; const rv=$('bkRevisit'); if(rv) rv.innerHTML=''; }
+/* 일괄 업로드 양식 — 머리글이 handleExcelFile 이 읽는 이름(예약일·예약시간·이름·학교·학년·학부모 연락처·공지·분원명)과 같다 */
+function ltTemplateXlsx(){
+  if(typeof XLSX==='undefined'){ toast('엑셀 라이브러리를 불러오지 못했어요','err'); return; }
+  const head=(session.role==='admin'?['분원명']:[]).concat(['예약일','예약시간','이름','학교','학년','학부모 연락처','공지']);
+  const ws=XLSX.utils.aoa_to_sheet([head]); ws['!cols']=head.map(()=>({wch:14}));
+  const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'예약');
+  XLSX.writeFile(wb,'레벨테스트_예약_일괄업로드_양식.xlsx');
+}
+/* 지금 보고 있는 달의 예약 전체를 엑셀로 */
+function ltMonthXlsx(){
+  if(typeof XLSX==='undefined'){ toast('엑셀 라이브러리를 불러오지 못했어요','err'); return; }
+  const ym=`${bookState.y}-${_pad(bookState.m+1)}`;
+  const list=resBranchScope().filter(r=> (bookState.branchId==='all'||r.branch_id===bookState.branchId) && String(r.reserved_date||'').startsWith(ym))
+    .sort((a,b)=> String(a.reserved_date).localeCompare(String(b.reserved_date)) || String(a.reserved_time||'').localeCompare(String(b.reserved_time||'')) );
+  if(!list.length){ toast('이 달에는 예약이 없어요'); return; }
+  const brName=id=>(db.branches.find(x=>x.id===id)||{}).name||'';
+  const aoa=[['분원','예약일','예약시간','이름','학부모 연락처','학교','학년','상태','등록여부','회원코드','메모']];
+  list.forEach(r=>aoa.push([brName(r.branch_id),String(r.reserved_date).slice(0,10),String(r.reserved_time||'').slice(0,5),r.student_name||'',r.parent_phone||'',r.school||'',gradeTxt(r.grade),LT_STAT[r.status||'booked']||'',LT_ENR[r.enrolled]||'대기',r.student_code||'',r.memo||'']));
+  const ws=XLSX.utils.aoa_to_sheet(aoa); ws['!cols']=aoa[0].map(()=>({wch:14}));
+  const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,`${bookState.m+1}월 예약`);
+  XLSX.writeFile(wb,`레벨테스트_예약_${ym}.xlsx`);
 }
 function renderLtDetail(b){
   if(!bookState.loaded){ b.innerHTML='<div class="lt-back" onclick="wonmuGo(\'hub\')">‹ 신규 홈</div><div class="book-loading">레벨테스트 불러오는 중…</div>'; ensureReservations().then(()=>{ if(state.view==='wonmu') renderWonmuBody(); }); return; }
   const tab=wonmuState.ltTab||'status';
-  const tabBar=`<div class="lt-headrow"><div class="lt-back" onclick="wonmuGo('hub')">‹ 신규 홈</div>
-    <div class="lt-tabs"><button class="${tab==='status'?'on':''}" onclick="ltSetTab('status')">TEST 예약</button><button class="${tab==='score'?'on':''}" onclick="ltSetTab('score')">성적 입력 · 성적표</button><button class="${tab==='analysis'?'on':''}" onclick="ltSetTab('analysis')">조회 · 분석</button></div></div>`;
-  if(tab==='analysis'){ b.innerHTML = tabBar + renderLtAnalysis(); return; }
+  const tabBar=ltHeadHtml(tab);
   if(tab==='score'){ b.innerHTML = tabBar + renderLtScore(); return; }
+  if(tab==='status'){ b.innerHTML = tabBar + renderLtReserve(); return; }
   let periods=semesterYM(state.semId);
   if(!periods.length){ const t=new Date(); periods=[{y:t.getFullYear(),m:t.getMonth()+1,ym:`${t.getFullYear()}-${_pad(t.getMonth()+1)}`}]; }
   if(wonmuState.ltPeriod==null) wonmuState.ltPeriod=-1;
@@ -3738,10 +3849,8 @@ function renderLtDetail(b){
   const periodLabel=sel===-2?'전체 기간':sel<0?'학기 전체':`${periods[sel].m}월`;
 
   let h=tabBar+`
-  <div class="lt-top"><div><h2><span class="hic">${IC_CAL}</span>레벨테스트</h2><p>분원을 누르면 그 분원 캘린더(예약·출결)로 들어가요</p></div>
+  <div class="lt-top"><div><p>분원을 누르면 그 분원 캘린더(예약·출결)로 들어가요</p></div>
     <div class="lt-ctrls">
-      <button class="lt-xlsxbtn" onclick="triggerExcelUpload()"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>엑셀 등록</button>
-      <button class="lt-inputbtn" onclick="openBranchCalendar('all')">＋ 예약 입력</button>
       ${session.role==='admin'?`<button class="lt-logbtn ${wonmuState.delLogOpen?'on':''}" onclick="toggleDelLog()"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>삭제 기록${delLogs.length?` ${delLogs.length}`:''}</button>`:''}
       <div class="pick"><span>기간</span><select onchange="ltSetPeriod(this.value)"><option value="-1" ${sel===-1?'selected':''}>학기 전체</option><option value="-2" ${sel===-2?'selected':''}>전체 기간</option>${periods.map((p,i)=>`<option value="${i}" ${i===sel?'selected':''}>${p.m}월</option>`).join('')}</select></div>
     </div></div>`;
@@ -3834,7 +3943,7 @@ function renderLtDetail(b){
   h+=`<div class="chips">${chip('all','전체')}${chip('attended','참석')}${chip('enrolled','등록완료')}${chip('notenr','미등록')}${chip('failed','미통과')}${chip('waitn','다음학기 대기')}${chip('noshow','노쇼')}${chip('booked','예약대기')}${chip('revisit','재방문')}</div>`;
   h+=`<div id="apptblHost"></div>`;
   h+=`</div>`;
-  b.innerHTML=h;
+  b.innerHTML=h+renderLtAnalysis();
   renderApptbl();   // 표 부분만 별도 렌더 (검색 입력이 안 지워져서 한글 조합 안 깨짐)
 }
 /* 응시자 상세 표만 계산·렌더 (검색·페이지 변경 시 이 부분만 다시 그림) */
@@ -4751,6 +4860,43 @@ async function toggleAdmRes(id){
   const ok=await updateReservation(id,{ admission_semester: on?sm:null });
   if(ok){ toast(on?(admLabel(r)+'으로 표시 ✓'):'전형 표시를 껐어요'); renderWonmuBody(); }
 }
+/* 예약 한 건의 수정 패널(참석·등록·날짜 이동·채점·문자·삭제) — 예전 예약 입력 화면과 새 TEST 예약 탭이 같이 쓴다 */
+function resEditPanel(r){
+      const st=r.status||'booked', en=r.enrolled||'pending';
+      return `<div class="res-edit">
+        <div class="re-row re-stu"><span class="re-l">학생 정보</span>
+          <input id="bk_en_${r.id}" class="re-in" value="${esc(r.student_name||'')}" placeholder="이름">
+          <input id="bk_es_${r.id}" class="re-in" value="${esc(r.school||'')}" placeholder="학교">
+          <input id="bk_eg_${r.id}" class="re-in" value="${esc(r.grade||'')}" placeholder="학년">
+          <input id="bk_ep_${r.id}" class="re-in" value="${esc(r.parent_phone||'')}" placeholder="연락처">
+          <button class="re-save" onclick="saveResInfo('${r.id}')">저장</button>
+        </div>
+        <div class="re-row"><span class="re-l">참석 상태</span><div class="seg2 seg2-wrap">
+          <button class="${st==='booked'?'on':''}" onclick="setResStatus('${r.id}','booked')">예약</button>
+          <button class="${st==='attended'?'on b-pos':''}" onclick="setResStatus('${r.id}','attended')">참석</button>
+          <button class="${st==='parent_only'?'on b-parent':''}" onclick="setResStatus('${r.id}','parent_only')">학부모만</button>
+          <button class="${st==='noshow'?'on b-neg':''}" onclick="setResStatus('${r.id}','noshow')">노쇼</button>
+          <button class="${st==='canceled'?'on':''}" onclick="setResStatus('${r.id}','canceled')">취소</button>
+        </div></div>
+        <div class="re-row"><span class="re-l">등록 여부</span><div class="seg2 seg2-wrap">
+          <button class="${en==='pending'?'on':''}" onclick="setResEnrolled('${r.id}','pending')">대기</button>
+          <button class="${en==='enrolled'?'on b-blue':''}" onclick="setResEnrolled('${r.id}','enrolled')">등록</button>
+          <button class="${en==='not_enrolled'?'on b-neg':''}" onclick="setResEnrolled('${r.id}','not_enrolled')">미등록</button>
+          <button class="${en==='failed'?'on b-fail':''}" onclick="setResEnrolled('${r.id}','failed')">미통과</button>
+          <button class="${en==='waiting_next'?'on b-wait':''}" onclick="setResEnrolled('${r.id}','waiting_next')">다음학기 대기</button>
+        </div></div>
+        ${en==='failed'?`<div class="re-hint">성적 미달로 등록 불가 — 등록률 계산에서 제외돼요. 점수는 채점 결과가 자동 표시됩니다.</div>`:''}
+        ${en==='waiting_next'?`<div class="re-row"><span class="re-l">대기 학기</span><select id="bk_wait_${r.id}" class="re-in" onchange="setWaitSemester('${r.id}',this.value)">${waitSemListFor(r).map(s=>`<option value="${s.id}" ${s.id===(r.wait_semester||resNextSemId(r))?'selected':''}>${esc(s.name)}</option>`).join('')}</select></div><div class="re-hint wait">시험은 통과, 다음 학기 등록 예정 — 해당 학기가 되면 로그인 시 상단에 연락 대상으로 떠요. (이번 학기 등록률엔 미등록으로 포함)</div>`:''}
+        ${en==='not_enrolled'?`<div class="re-row"><span class="re-l">미등록 사유</span><input id="bk_reason_${r.id}" class="re-in" value="${esc(r.not_enrolled_reason||'')}" placeholder="예: 거리·시간·비용"><button class="re-save" onclick="saveResReason('${r.id}')">저장</button></div>`:''}
+        <div class="re-row"><span class="re-l">날짜 이동</span><input id="bk_date_${r.id}" class="re-in re-date" type="date" value="${esc(String(r.reserved_date||'').slice(0,10))}"><input id="bk_time_${r.id}" class="re-in re-time" type="time" value="${esc(String(r.reserved_time||'').slice(0,5))}"><button class="re-save" onclick="moveReservation('${r.id}')">이동</button></div>
+        <div class="re-row"><span class="re-l">레벨테스트</span><button class="re-score" onclick="openScoreTest('${r.id}')">채점하기</button>${ltResults[r.id]?`<button class="re-score-view" onclick="openScoreView('${ltResults[r.id].id}')">성적표 보기</button>`:''}</div>
+        <div class="re-row"><span class="re-l">학부모 문자</span><button class="re-sms" onclick="openSms('${r.id}')">예약 안내 문자 복사</button></div>
+        ${r.parent_phone?`<div class="re-info">학부모 연락처 · ${esc(r.parent_phone)}</div>`:''}
+        ${bookState.delConfirm===r.id
+          ? `<div class="re-del-confirm"><span class="re-l">삭제 사유</span><input id="del_reason_${r.id}" class="re-in" placeholder="예: 중복 입력 / 오입력"><button class="re-del-yes" onclick="confirmDelete('${r.id}')">삭제 확정</button><button class="re-del-no" onclick="cancelDelete()">취소</button></div>`
+          : `<div class="re-del"><button onclick="askDelete('${r.id}')">예약 삭제</button></div>`}
+      </div>`;
+}
 function renderBooking(c){
   const today=new Date();
   if(bookState.y==null){ bookState.y=today.getFullYear(); bookState.m=today.getMonth(); }
@@ -4831,40 +4977,7 @@ function renderBooking(c){
       <div class="meta">${esc(meta)||'<span class="mut">정보 미입력</span>'}${r.parent_phone?` · ${esc(r.parent_phone)}`:''}</div></div>
       ${admToggleHtml(r)}${resBadge(r)}${ltCsCell(r)}</div>`;
     if(bookState.editId===r.id){
-      const st=r.status||'booked', en=r.enrolled||'pending';
-      list+=`<div class="res-edit">
-        <div class="re-row re-stu"><span class="re-l">학생 정보</span>
-          <input id="bk_en_${r.id}" class="re-in" value="${esc(r.student_name||'')}" placeholder="이름">
-          <input id="bk_es_${r.id}" class="re-in" value="${esc(r.school||'')}" placeholder="학교">
-          <input id="bk_eg_${r.id}" class="re-in" value="${esc(r.grade||'')}" placeholder="학년">
-          <input id="bk_ep_${r.id}" class="re-in" value="${esc(r.parent_phone||'')}" placeholder="연락처">
-          <button class="re-save" onclick="saveResInfo('${r.id}')">저장</button>
-        </div>
-        <div class="re-row"><span class="re-l">참석 상태</span><div class="seg2 seg2-wrap">
-          <button class="${st==='booked'?'on':''}" onclick="setResStatus('${r.id}','booked')">예약</button>
-          <button class="${st==='attended'?'on b-pos':''}" onclick="setResStatus('${r.id}','attended')">참석</button>
-          <button class="${st==='parent_only'?'on b-parent':''}" onclick="setResStatus('${r.id}','parent_only')">학부모만</button>
-          <button class="${st==='noshow'?'on b-neg':''}" onclick="setResStatus('${r.id}','noshow')">노쇼</button>
-          <button class="${st==='canceled'?'on':''}" onclick="setResStatus('${r.id}','canceled')">취소</button>
-        </div></div>
-        <div class="re-row"><span class="re-l">등록 여부</span><div class="seg2 seg2-wrap">
-          <button class="${en==='pending'?'on':''}" onclick="setResEnrolled('${r.id}','pending')">대기</button>
-          <button class="${en==='enrolled'?'on b-blue':''}" onclick="setResEnrolled('${r.id}','enrolled')">등록</button>
-          <button class="${en==='not_enrolled'?'on b-neg':''}" onclick="setResEnrolled('${r.id}','not_enrolled')">미등록</button>
-          <button class="${en==='failed'?'on b-fail':''}" onclick="setResEnrolled('${r.id}','failed')">미통과</button>
-          <button class="${en==='waiting_next'?'on b-wait':''}" onclick="setResEnrolled('${r.id}','waiting_next')">다음학기 대기</button>
-        </div></div>
-        ${en==='failed'?`<div class="re-hint">성적 미달로 등록 불가 — 등록률 계산에서 제외돼요. 점수는 채점 결과가 자동 표시됩니다.</div>`:''}
-        ${en==='waiting_next'?`<div class="re-row"><span class="re-l">대기 학기</span><select id="bk_wait_${r.id}" class="re-in" onchange="setWaitSemester('${r.id}',this.value)">${waitSemListFor(r).map(s=>`<option value="${s.id}" ${s.id===(r.wait_semester||resNextSemId(r))?'selected':''}>${esc(s.name)}</option>`).join('')}</select></div><div class="re-hint wait">시험은 통과, 다음 학기 등록 예정 — 해당 학기가 되면 로그인 시 상단에 연락 대상으로 떠요. (이번 학기 등록률엔 미등록으로 포함)</div>`:''}
-        ${en==='not_enrolled'?`<div class="re-row"><span class="re-l">미등록 사유</span><input id="bk_reason_${r.id}" class="re-in" value="${esc(r.not_enrolled_reason||'')}" placeholder="예: 거리·시간·비용"><button class="re-save" onclick="saveResReason('${r.id}')">저장</button></div>`:''}
-        <div class="re-row"><span class="re-l">날짜 이동</span><input id="bk_date_${r.id}" class="re-in re-date" type="date" value="${esc(String(r.reserved_date||'').slice(0,10))}"><input id="bk_time_${r.id}" class="re-in re-time" type="time" value="${esc(String(r.reserved_time||'').slice(0,5))}"><button class="re-save" onclick="moveReservation('${r.id}')">이동</button></div>
-        <div class="re-row"><span class="re-l">레벨테스트</span><button class="re-score" onclick="openScoreTest('${r.id}')">채점하기</button>${ltResults[r.id]?`<button class="re-score-view" onclick="openScoreView('${ltResults[r.id].id}')">성적표 보기</button>`:''}</div>
-        <div class="re-row"><span class="re-l">학부모 문자</span><button class="re-sms" onclick="openSms('${r.id}')">예약 안내 문자 복사</button></div>
-        ${r.parent_phone?`<div class="re-info">학부모 연락처 · ${esc(r.parent_phone)}</div>`:''}
-        ${bookState.delConfirm===r.id
-          ? `<div class="re-del-confirm"><span class="re-l">삭제 사유</span><input id="del_reason_${r.id}" class="re-in" placeholder="예: 중복 입력 / 오입력"><button class="re-del-yes" onclick="confirmDelete('${r.id}')">삭제 확정</button><button class="re-del-no" onclick="cancelDelete()">취소</button></div>`
-          : `<div class="re-del"><button onclick="askDelete('${r.id}')">예약 삭제</button></div>`}
-      </div>`;
+      list+=resEditPanel(r);
     }
   });
   list+=`</div>`;
@@ -5602,7 +5715,7 @@ async function boot(){
 }
 window.nav=nav; window.setPermLv=setPermLv; window.applyPreset=applyPreset; window.doSavePerm=doSavePerm; window.state=state; window.render=render;
 window.wonmuGo=wonmuGo; window.ltSetPeriod=ltSetPeriod; window.ltSetFilter=ltSetFilter; window.ltSetListBranch=ltSetListBranch; window.ltSetPage=ltSetPage; window.ltSetSearch=ltSetSearch; window.toggleDelLog=toggleDelLog; window.openBranchCalendar=openBranchCalendar; window.triggerExcelUpload=triggerExcelUpload;
-window.ltSetTab=ltSetTab; window.anSetBranch=anSetBranch; window.anSetType=anSetType; window.anSetPeriod=anSetPeriod; window.anSetGrade=anSetGrade; window.anExportCsv=anExportCsv; window.anExamPg=anExamPg; window.anLevelPg=anLevelPg; window.anListPg=anListPg;
+window.ltAskDel=ltAskDel; window.ltTemplateXlsx=ltTemplateXlsx; window.ltMonthXlsx=ltMonthXlsx; window.ltFormReset=ltFormReset; window.ltSetTab=ltSetTab; window.anSetBranch=anSetBranch; window.anSetType=anSetType; window.anSetPeriod=anSetPeriod; window.anSetGrade=anSetGrade; window.anExportCsv=anExportCsv; window.anExamPg=anExamPg; window.anLevelPg=anLevelPg; window.anListPg=anListPg;
 window.ltSetGrade=ltSetGrade; window.ltTip=ltTip; window.ltTipHide=ltTipHide; window.ltTipPage=ltTipPage;
 window.ltScoreFind=ltScoreFind; window.ltScorePeriod=ltScorePeriod; window.openScoreTest=openScoreTest; window.openScoreView=openScoreView; window.closeLevelTest=closeLevelTest; window.openResInCalendar=openResInCalendar;
 window.openExam=openExam; window.closeExam=closeExam; window.examBack=examBack;

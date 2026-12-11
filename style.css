@@ -995,3 +995,61 @@ tr.sum .col-now{background:#f5f1fc}
 .wscope .lts-bt{border:1px solid var(--wbrand);background:#fff;color:var(--wbrand);border-radius:8px;padding:6px 14px;font-size:13px;font-weight:800;font-family:inherit;cursor:pointer}
 .wscope .lts-bt.f{background:var(--wbrand);color:#fff}
 .wscope .lts-empty{text-align:center;color:var(--wink3);padding:34px 0!important}.wscope .lts-more{margin-top:10px;color:var(--wink3);font-size:12.5px}
+
+/* ── 레벨테스트 TEST 예약 탭 (2026-12-11, 애플 느낌: 연회색 바탕·테두리 없는 흰 카드·큰 둥근 모서리) ── */
+.wscope .lr-back{color:#86868b;font-size:13px;cursor:pointer;margin-bottom:6px;display:inline-block}
+.wscope .lr-h1{font-size:34px;font-weight:700;letter-spacing:-1px;line-height:1.15;color:#1d1d1f}
+.wscope .lr-sub{color:#86868b;font-size:15px;margin:5px 0 24px}
+.wscope .lr-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:20px}
+.wscope .lr-tabs{display:inline-flex;background:#e8e8ed;border-radius:11px;padding:3px}
+.wscope .lr-tabs button{border:0;background:none;font:inherit;font-weight:500;font-size:13.5px;color:#515154;padding:7px 22px;border-radius:9px;cursor:pointer}
+.wscope .lr-tabs button.on{background:#fff;color:#1d1d1f;font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.wscope .lr-up{display:flex;gap:10px}
+.wscope .lr-bt{border:0;background:#fff;color:#7c5ce0;font:inherit;font-weight:600;font-size:13.5px;height:36px;padding:0 18px;border-radius:999px;cursor:pointer}
+.wscope .lr-bt:hover{background:#f1ecfd}
+.wscope .lr-pick{display:flex;align-items:center;gap:8px;margin-bottom:14px;color:#86868b;font-size:13px}
+.wscope .lr-pick select{border:0;background:#fff;border-radius:10px;height:34px;padding:0 12px;font:inherit;color:#1d1d1f}
+.wscope .lr-grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:20px;align-items:stretch}
+.wscope .lr-box{background:#fff;border-radius:22px;padding:28px 30px;display:flex;flex-direction:column;min-width:0}
+.wscope .lr-bh{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:20px}
+.wscope .lr-bh h2{font-size:21px;font-weight:700;letter-spacing:-.4px;color:#1d1d1f}
+.wscope .lr-bh small{color:#86868b;font-size:14px;font-weight:400;margin-left:10px;letter-spacing:0}
+.wscope .lr-nav{display:flex;gap:6px}
+.wscope .lr-nav button{border:0;background:none;color:#7c5ce0;font-size:24px;line-height:1;cursor:pointer;width:30px;height:30px;border-radius:50%}
+.wscope .lr-nav button:hover{background:#f1ecfd}
+.wscope .lr-wk{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;font-size:12px;font-weight:600;color:#86868b;margin-bottom:6px}
+.wscope .lr-wk .sun{color:#e5484d}
+.wscope .lr-cg{flex:1;display:grid;grid-template-columns:repeat(7,1fr);grid-auto-rows:minmax(56px,1fr);align-items:center;justify-items:center}
+.wscope .lr-dc{display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer}
+.wscope .lr-dc i{font-style:normal;width:40px;height:40px;line-height:40px;text-align:center;border-radius:50%;font-size:16px;font-weight:500;color:#1d1d1f}
+.wscope .lr-dc:hover i{background:#f5f5f7}
+.wscope .lr-dc.sun i{color:#e5484d}.wscope .lr-dc.sat i{color:#86868b}
+.wscope .lr-dc b{width:5px;height:5px;border-radius:50%;background:#7c5ce0}.wscope .lr-dc b.z{background:transparent}
+.wscope .lr-dc.sel i{background:#7c5ce0;color:#fff;font-weight:700}
+.wscope .lr-fm{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:18px 16px;align-content:start}
+.wscope .lr-fm .full{grid-column:1/-1}
+.wscope .lr-fm label span{display:block;font-size:12.5px;font-weight:600;color:#86868b;margin-bottom:6px}
+.wscope .lr-fm input,.wscope .lr-fm select{width:100%;border:0;background:#f5f5f7;border-radius:12px;height:46px;padding:0 16px;font:inherit;font-size:15px;color:#1d1d1f;outline:none}
+.wscope .lr-fm input:focus,.wscope .lr-fm select:focus{background:#fff;box-shadow:0 0 0 2px #7c5ce0 inset}
+.wscope .lr-act{display:flex;justify-content:flex-end;gap:10px;margin-top:18px}
+.wscope .lr-b1,.wscope .lr-b2{border:0;font:inherit;font-weight:600;font-size:15px;height:44px;padding:0 26px;border-radius:999px;cursor:pointer}
+.wscope .lr-b1{background:#7c5ce0;color:#fff}.wscope .lr-b1:hover{background:#6c4bd3}
+.wscope .lr-b2{background:#e8e8ed;color:#1d1d1f}
+.wscope .lr-list{margin-top:20px;padding-bottom:14px}
+.wscope .lr-tw{overflow-x:auto}
+.wscope .lr-list table{width:100%;border-collapse:collapse}
+.wscope .lr-list th{text-align:left;font-size:12.5px;font-weight:600;color:#86868b;padding:0 12px 12px 0;border-bottom:1px solid #e8e8ed;white-space:nowrap}
+.wscope .lr-list td{padding:16px 12px 16px 0;border-bottom:1px solid #f0f0f2;font-size:14.5px;color:#1d1d1f}
+.wscope .lr-list tr:last-child td{border-bottom:0}
+.wscope .lr-list td.t,.wscope .lr-list td.nm{font-weight:600}
+.wscope .lr-list td.g{color:#86868b}
+.wscope .lr-list td.ac{text-align:right;white-space:nowrap}
+.wscope .lr-list td.ac a{color:#7c5ce0;font-weight:500;cursor:pointer;margin-left:16px}.wscope .lr-list td.ac a.del{color:#e5484d}
+.wscope .lr-list tr.ed td{padding:0 0 16px;background:#fff}
+.wscope .lr-st{color:#86868b;font-weight:500}
+.wscope .lr-st::before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:#c7c7cc;margin-right:7px}
+.wscope .lr-st.on{color:#1a8a4a}.wscope .lr-st.on::before{background:#30b863}
+.wscope .lr-st.neg{color:#e5484d}.wscope .lr-st.neg::before{background:#e5484d}
+.wscope .lr-empty{color:#86868b;text-align:center;padding:36px 0 26px;font-size:14px}
+@media(max-width:1000px){.wscope .lr-grid{grid-template-columns:1fr}}
+.wscope .lr-list .lr-bt{background:#f5f5f7}.wscope .lr-list .lr-bt:hover{background:#ece6fb}
