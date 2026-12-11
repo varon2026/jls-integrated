@@ -3866,7 +3866,7 @@ async function ltTemplateXlsx(){
   }
   const nt=wb.addWorksheet('작성 안내');
   nt.columns=[{width:90}];
-  ['예약일: 2026-12-11 처럼 적어요 (칸이 글자 서식이라 날짜로 바뀌지 않아요)','예약시간: 16:00 처럼 적어요','응시구분·입학 희망 학기: 칸을 누르면 목록이 나와요','학부모 연락처: 01012341234 처럼 숫자만 쳐도 010-1234-1234 로 보여요','학년: 초1, 중1 처럼 줄여 써도 초등1, 중등1 로 저장돼요','같은 날·같은 시간·같은 연락처의 예약은 중복으로 보고 건너뛰어요'].forEach(t=>nt.addRow([t]));
+  ['예약일: 2026-12-11 · 12/11 · 12월 11일 처럼 적어요 (연도를 빼면 올해로 읽어요)','예약시간: 16:00 처럼 적어요','응시구분·입학 희망 학기: 칸을 누르면 목록이 나와요','학부모 연락처: 01012341234 처럼 숫자만 쳐도 010-1234-1234 로 보여요','학년: 초1, 중1 처럼 줄여 써도 초등1, 중등1 로 저장돼요','같은 날·같은 시간·같은 연락처의 예약은 중복으로 보고 건너뛰어요'].forEach(t=>nt.addRow([t]));
   const buf=await wb.xlsx.writeBuffer();
   const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})); a.download='레벨테스트_예약_일괄업로드_양식.xlsx'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),4000);
 }
@@ -5308,7 +5308,16 @@ async function deleteReservation(id, reason){
 
 /* ---------- IMS 엑셀 업로드 → 레벨테스트 자동 등록 ---------- */
 function triggerExcelUpload(){ const inp=$('ltXlsx'); if(inp){ inp.value=''; inp.click(); } }
-function xlDate(s){ if(typeof s==='number' && s>20000) return xlSerialDate(s); const m=String(s==null?'':s).match(/(\d{4})[.\-/\s]+(\d{1,2})[.\-/\s]+(\d{1,2})/); return m?`${m[1]}-${_pad(+m[2])}-${_pad(+m[3])}`:null; }
+function xlDate(s){
+  if(typeof s==='number' && s>20000) return xlSerialDate(s);
+  const t=String(s==null?'':s);
+  let m=t.match(/(\d{4})[.\-/\s]+(\d{1,2})[.\-/\s]+(\d{1,2})/);
+  if(m) return `${m[1]}-${_pad(+m[2])}-${_pad(+m[3])}`;
+  /* 연도 없이 12/11 · 12-11 · 12.11 · 12월 11일 로 적은 경우 — 올해로 읽되, 지금보다 6개월 넘게 지난 달이면 내년으로 본다(12월에 1/5 를 적으면 내년 1월) */
+  m=t.match(/^\s*(\d{1,2})\s*(?:월|[.\-/])\s*(\d{1,2})\s*일?\s*$/);
+  if(m){ const mo=+m[1], d=+m[2]; if(mo<1||mo>12||d<1||d>31) return null; const now=new Date(); let y=now.getFullYear(); if(mo < now.getMonth()+1-6) y++; return `${y}-${_pad(mo)}-${_pad(d)}`; }
+  return null;
+}
 /* 엑셀 칸에 01012341234 를 치면 숫자로 읽혀 앞 0 이 사라진다(1012341234). 10자리인데 1로 시작하면 0 을 되붙인다. */
 function xlPhone(s){ let d=String(s==null?'':s).replace(/[^0-9]/g,''); if(d.length===10 && d[0]==='1') d='0'+d; return d.length===11?`${d.slice(0,3)}-${d.slice(3,7)}-${d.slice(7)}`:(d||null); }
 /* 날짜·시간 칸이 엑셀 날짜/시간 값(숫자)으로 올 때도 읽는다 */
