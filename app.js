@@ -3800,7 +3800,7 @@ function renderLtReserve(){
                      .sort((a,b)=> String(a.reserved_time||'').localeCompare(String(b.reserved_time||'')) );
   const brName=id=>(db.branches.find(x=>x.id===id)||{}).name||'';
   const showBr=admin&&bookState.branchId==='all';
-  const cols=showBr?11:10;
+  const cols=showBr?12:11;
   let rows='';
   dayRes.forEach(r=>{
     const stc=r.status==='attended'?'on':(r.status==='noshow'?'neg':'');
@@ -3810,13 +3810,13 @@ function renderLtReserve(){
       ${showBr?`<td class="g">${esc(brName(r.branch_id))}</td>`:''}
       <td class="g">${r.wish_semester?esc(semNameFromId(r.wish_semester)):'-'}</td><td>${et}</td>
       <td class="nm">${esc(r.student_name||'')}${ltVisitTag(r)}</td><td>${esc(r.parent_phone||'')}</td><td>${esc(r.school||'')}</td><td>${esc(gradeTxt(r.grade))}</td>
-      <td><span class="lr-st ${stc}">${esc(stTxt)}</span></td><td class="g">${esc(r.memo||'')}</td>
+      <td><span class="lr-st ${stc}">${esc(stTxt)}</span></td><td>${admToggleHtml(r)}</td><td class="g">${esc(r.memo||'')}</td>
       <td class="ac"><a onclick="editRes('${r.id}')">${bookState.editId===r.id?'닫기':'수정'}</a><a class="del" onclick="ltAskDel('${r.id}')">삭제</a></td></tr>`;
     if(bookState.editId===r.id) rows+=`<tr class="ed"><td colspan="${cols}">${resEditPanel(r)}</td></tr>`;
   });
   const list=`<div class="lr-box lr-list"><div class="lr-bh"><h2>${bookState.sel} 예약 명단<small>${dayRes.length}명</small></h2>
     <div class="lr-hr">${ltBriefBar(bookState.branchId, bookState.sel)}<button class="lr-bt" onclick="ltMonthXlsx()">${bookState.m+1}월 예약 엑셀 다운로드</button></div></div>
-    ${dayRes.length?`<div class="lr-tw"><table><thead><tr><th>시간</th>${showBr?'<th>분원</th>':''}<th>입학 희망 학기</th><th>응시구분</th><th>이름</th><th>학부모 연락처</th><th>학교</th><th>학년</th><th>상태</th><th>메모</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
+    ${dayRes.length?`<div class="lr-tw"><table><thead><tr><th>시간</th>${showBr?'<th>분원</th>':''}<th>입학 희망 학기</th><th>응시구분</th><th>이름</th><th>학부모 연락처</th><th>학교</th><th>학년</th><th>상태</th><th>전형</th><th>메모</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
       :'<div class="lr-empty">이 날짜에는 예약이 없어요</div>'}</div>`;
 
   let pick='';
@@ -4902,12 +4902,12 @@ function admToggleHtml(r){
   const sm=admSem(), on=r.admission_semester===sm;
   const base='font:inherit;font-size:10.5px;font-weight:800;border-radius:20px;padding:3px 10px;white-space:nowrap;flex:none';
   if(edBriefOn(r.branch_id, r.reserved_date, sm))
-    return '<span title="설명회 진행일이라 이 날 예약은 전부 설명회전형으로 자동 집계됩니다" style="'+base+';border:1px solid #8b6ee8;background:#8b6ee8;color:#fff">설명회전형</span>';
+    return '<span title="설명회 진행일이라 이 날 예약은 전부 설명회전형으로 자동 집계됩니다" style="'+base+';border:1px solid #6b5fb5;background:#6b5fb5;color:#fff">설명회전형</span>';
   const auto=(!on && r.wait_semester===sm);
   if(auto) return '<span title="다음학기 대기를 눌러서 자동으로 전형에 포함됩니다" style="'+base+';border:1px solid #cfeaea;background:#e4f4f5;color:#1f8a95">전형 자동</span>';
-  if(!curCanEdit()) return on?'<span style="'+base+';border:1px solid #8b6ee8;background:#8b6ee8;color:#fff">'+admLabel(r)+'</span>':'';
-  const st = on ? base+';border:1px solid #8b6ee8;background:#8b6ee8;color:#fff;cursor:pointer'
-                : base+';border:1px solid #e2dcf2;background:#fff;color:#a9a2b6;cursor:pointer';
+  if(!curCanEdit()) return on?'<span style="'+base+';border:1px solid #6b5fb5;background:#6b5fb5;color:#fff">'+admLabel(r)+'</span>':'';
+  const st = on ? base+';border:1px solid #6b5fb5;background:#6b5fb5;color:#fff;cursor:pointer'
+                : base+';border:1px solid #d9d4ee;background:#fff;color:#a9a2b6;cursor:pointer';
   return '<button style="'+st+'" title="이 학생이 다음 학기 입학을 목표로 본 시험이면 켜세요" onclick="event.stopPropagation();toggleAdmRes(\''+r.id+'\')">'+admLabel(r)+'</button>';
 }
 async function toggleAdmRes(id){
