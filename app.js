@@ -3804,13 +3804,16 @@ function renderLtReserve(){
   let rows='';
   dayRes.forEach(r=>{
     const stc=r.status==='attended'?'on':(r.status==='noshow'?'neg':'');
-    const stTxt=(LT_STAT[r.status||'booked']||'예약')+(LT_ENR[r.enrolled]?' · '+LT_ENR[r.enrolled]:'');
+    const stTxt=(LT_STAT[r.status||'booked']||'예약');
+    /* 등록 결과는 글씨색만으로는 구분이 약해서 색 뱃지로 — 등록 파랑 · 미등록 빨강 · 미통과 노랑 · 대기 연보라 */
+    const enrCls={enrolled:'e1',not_enrolled:'e2',failed:'e3',waiting_next:'e4'}[r.enrolled];
+    const enrTag=LT_ENR[r.enrolled]?` <span class="lr-en ${enrCls}">${esc(LT_ENR[r.enrolled])}</span>`:'';
     const et=r.exam_type==='ACE'?'<span class="lr-tg a">ACE</span>':(r.exam_type==='CHESS'?'<span class="lr-tg c">CHESS</span>':'<span class="g">-</span>');
     rows+=`<tr><td class="t">${esc(String(r.reserved_time||'').slice(0,5))}</td>
       ${showBr?`<td class="g">${esc(brName(r.branch_id))}</td>`:''}
       <td class="g">${r.wish_semester?esc(semNameFromId(r.wish_semester)):'-'}</td><td>${et}</td>
       <td class="nm">${esc(r.student_name||'')}${ltVisitTag(r)}</td><td>${esc(r.parent_phone||'')}</td><td>${esc(r.school||'')}</td><td>${esc(gradeTxt(r.grade))}</td>
-      <td><span class="lr-st ${stc}">${esc(stTxt)}</span></td><td>${admToggleHtml(r)}</td><td class="g">${esc(r.memo||'')}</td>
+      <td><span class="lr-st ${stc}">${esc(stTxt)}</span>${enrTag}</td><td>${admToggleHtml(r)}</td><td class="g">${esc(r.memo||'')}</td>
       <td class="ac"><a onclick="editRes('${r.id}')">${bookState.editId===r.id?'닫기':'수정'}</a><a class="del" onclick="ltAskDel('${r.id}')">삭제</a></td></tr>`;
     if(bookState.editId===r.id) rows+=`<tr class="ed"><td colspan="${cols}">${resEditPanel(r)}</td></tr>`;
   });
