@@ -7157,6 +7157,9 @@ function saveStudentInfo(studentId){
     closeModal();
     const oldCode=s.code;   // 회원코드를 고치면 점수 등 '코드 글자'로 붙은 기록도 따라가야 한다(migrateCodeKeyedRows)
     s.name=name; s.code=code; s.school=school; s.grade=grade;
+    /* 학년은 학기 기록(rec.grade)에도 따로 들어 있고 화면은 그쪽을 먼저 읽는다 — 학생 정보만 고치면 신규생 명단·반 명단에 옛 학년이 그대로 떴다(서수원 겨울 장하준, 2026-12-11).
+       그래서 지금 보고 있는 학기의 이 학생 기록에도 같이 쓴다(다른 학기는 그 학기 학년 그대로). */
+    (db.semesterRecords||[]).forEach(r=>{ if(r.studentId===studentId && r.semesterId===state.semId && r.grade) r.grade=grade; });
     showSaving('저장 중…');
     saveDB().then(async ok=>{
       if(ok && codeKey(oldCode)!==codeKey(code)) await migrateCodeKeyedRows([{from:oldCode,to:code}]);
