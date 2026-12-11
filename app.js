@@ -3826,7 +3826,26 @@ function renderLtReserve(){
   }
   return pick+`<div class="lr-grid">${cal}${form}</div>${list}`;
 }
-function ltAskDel(id){ bookState.editId=id; askDelete(id); }
+/* 삭제는 사유를 받는 팝업으로 — 예전엔 수정 패널 맨 아래에 사유 칸이 열려서 눈에 안 띄었다(운영자 지적).
+   삭제 자체는 예전과 같은 deleteReservation(기록을 남기고 지움). */
+function ltAskDel(id){
+  const r=reservations.find(x=>x.id===id); if(!r) return;
+  ltDelClose();
+  const w=document.createElement('div'); w.id='ltDelPop'; w.className='lr-pop';
+  w.innerHTML=`<div class="lr-pop-bg" onclick="ltDelClose()"></div><div class="lr-pop-box">
+    <h3>예약 삭제</h3><p><b>${esc(r.student_name||'')}</b> · ${esc(String(r.reserved_date||'').slice(0,10))} ${esc(String(r.reserved_time||'').slice(0,5))}</p>
+    <label>삭제 사유</label><input id="ltDelReason" autocomplete="off" onkeydown="if(event.key==='Enter')ltDelGo('${id}')">
+    <div class="lr-pop-act"><button class="lr-b2" onclick="ltDelClose()">취소</button><button class="lr-b1 del" onclick="ltDelGo('${id}')">삭제</button></div></div>`;
+  document.body.appendChild(w);
+  const i=$('ltDelReason'); if(i) i.focus();
+}
+function ltDelClose(){ const w=$('ltDelPop'); if(w) w.remove(); }
+async function ltDelGo(id){
+  const i=$('ltDelReason'); const reason=i?i.value.trim():'';
+  if(!reason){ toast('삭제 사유를 적어 주세요','err'); if(i) i.focus(); return; }
+  ltDelClose();
+  await deleteReservation(id, reason);
+}
 function ltFormReset(){ ['name','phone','school','grade','memo'].forEach(k=>{ const e=$('bk_'+k); if(e) e.value=''; }); const t=$('bk_time'); if(t) t.value='16:00'; const rv=$('bkRevisit'); if(rv) rv.innerHTML=''; }
 /* 일괄 업로드 양식 — 머리글이 handleExcelFile 이 읽는 이름(예약일·예약시간·이름·학교·학년·학부모 연락처·공지·분원명)과 같다 */
 function ltTemplateXlsx(){
@@ -5751,7 +5770,7 @@ async function boot(){
 }
 window.nav=nav; window.setPermLv=setPermLv; window.applyPreset=applyPreset; window.doSavePerm=doSavePerm; window.state=state; window.render=render;
 window.wonmuGo=wonmuGo; window.ltSetPeriod=ltSetPeriod; window.ltSetFilter=ltSetFilter; window.ltSetListBranch=ltSetListBranch; window.ltSetPage=ltSetPage; window.ltSetSearch=ltSetSearch; window.toggleDelLog=toggleDelLog; window.openBranchCalendar=openBranchCalendar; window.triggerExcelUpload=triggerExcelUpload;
-window.saveResExam=saveResExam; window.ltAskDel=ltAskDel; window.ltSetExam=ltSetExam; window.ltTemplateXlsx=ltTemplateXlsx; window.ltMonthXlsx=ltMonthXlsx; window.ltFormReset=ltFormReset; window.ltSetTab=ltSetTab; window.anSetBranch=anSetBranch; window.anSetType=anSetType; window.anSetPeriod=anSetPeriod; window.anSetGrade=anSetGrade; window.anExportCsv=anExportCsv; window.anExamPg=anExamPg; window.anLevelPg=anLevelPg; window.anListPg=anListPg;
+window.saveResExam=saveResExam; window.ltAskDel=ltAskDel; window.ltDelClose=ltDelClose; window.ltDelGo=ltDelGo; window.ltSetExam=ltSetExam; window.ltTemplateXlsx=ltTemplateXlsx; window.ltMonthXlsx=ltMonthXlsx; window.ltFormReset=ltFormReset; window.ltSetTab=ltSetTab; window.anSetBranch=anSetBranch; window.anSetType=anSetType; window.anSetPeriod=anSetPeriod; window.anSetGrade=anSetGrade; window.anExportCsv=anExportCsv; window.anExamPg=anExamPg; window.anLevelPg=anLevelPg; window.anListPg=anListPg;
 window.ltSetGrade=ltSetGrade; window.ltTip=ltTip; window.ltTipHide=ltTipHide; window.ltTipPage=ltTipPage;
 window.ltScoreFind=ltScoreFind; window.ltScorePeriod=ltScorePeriod; window.openScoreTest=openScoreTest; window.openScoreView=openScoreView; window.closeLevelTest=closeLevelTest; window.openResInCalendar=openResInCalendar;
 window.openExam=openExam; window.closeExam=closeExam; window.examBack=examBack;

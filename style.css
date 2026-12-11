@@ -1070,3 +1070,16 @@ tr.sum .col-now{background:#f5f1fc}
 .wscope .lr-list .lr-bt{background:#efecf8}.wscope .lr-list .lr-bt:hover{background:#e4e0f3}
 .wscope .lr-bt{background:#efecf8}
 .wscope .lr-up .lr-bt{background:#fff}.wscope .lr-up .lr-bt:hover{background:#efecf8}
+/* 예약 삭제 팝업 — body 에 붙으므로 .wscope 밖이다 */
+.lr-pop{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;font-family:inherit}
+.lr-pop-bg{position:absolute;inset:0;background:rgba(0,0,0,.32)}
+.lr-pop-box{position:relative;background:#fff;border-radius:20px;padding:26px 28px;width:min(420px,92vw);box-shadow:0 20px 50px rgba(0,0,0,.2)}
+.lr-pop-box h3{font-size:19px;font-weight:700;letter-spacing:-.3px;color:#1d1d1f}
+.lr-pop-box p{color:#515154;font-size:14px;margin:6px 0 16px}
+.lr-pop-box label{display:block;font-size:12.5px;font-weight:600;color:#86868b;margin-bottom:6px}
+.lr-pop-box input{width:100%;border:0;background:#f5f5f7;border-radius:12px;height:46px;padding:0 16px;font:inherit;font-size:15px;outline:none}
+.lr-pop-box input:focus{background:#fff;box-shadow:0 0 0 2px #6b5fb5 inset}
+.lr-pop-act{display:flex;justify-content:flex-end;gap:10px;margin-top:20px}
+.lr-pop .lr-b1,.lr-pop .lr-b2{border:0;font:inherit;font-weight:600;font-size:15px;height:44px;padding:0 24px;border-radius:999px;cursor:pointer}
+.lr-pop .lr-b1{background:#6b5fb5;color:#fff}.lr-pop .lr-b1.del{background:#d9526b}
+.lr-pop .lr-b2{background:#efecf8;color:#6b5fb5}
