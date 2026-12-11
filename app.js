@@ -3732,6 +3732,22 @@ function ltHeadHtml(tab){
    응시구분·입학 희망 학기·회원코드는 예약 표에 칸이 없어서 아직 안 받는다(예약 때는 회원코드를 받지 않는 게 원칙). */
 const LT_STAT={booked:'예약',attended:'참석',parent_only:'학부모만',noshow:'노쇼',canceled:'취소'};
 const LT_ENR={enrolled:'등록',not_enrolled:'미등록',failed:'미통과',waiting_next:'다음학기 대기'};
+/* 설명회 진행 표시 — 예전엔 박스+긴 안내문 두 개가 명단 위를 차지해서 한 줄 스위치로 줄였다. 설명은 마우스를 올리면 뜬다.
+   저장은 예전과 같은 함수(edToggleBriefing·edSetSemester·edSetNo). */
+function ltBriefBar(branchId, ds){
+  if(!branchId || branchId==='all') return '<span class="lr-brn" title="설명회 표시는 분원을 하나 고른 뒤에 할 수 있어요">설명회 · 분원을 고르면 표시할 수 있어요</span>';
+  const e=edGet(branchId, ds)||{}, on=!!e.is_briefing;
+  const sem=e.target_semester||nextSemId(state.semId);
+  let h=`<span class="lr-br" title="설명회를 진행한 날이면 켜 주세요. 그날 예약이 설명회전형으로 잡혀요. 개별전형으로 볼 학생은 학생별 버튼으로 표시하세요."><span>설명회</span><button class="lr-sw ${on?'on':''}" onclick="edToggleBriefing('${branchId}','${ds}')" aria-label="설명회 진행 켜기/끄기"><i></i></button>`;
+  if(on){
+    const L=waitSemList().slice(); if(!L.some(x=>x.id===sem)) L.unshift({id:sem,name:semNameFromId(sem)});
+    h+=`<select onchange="edSetSemester('${branchId}','${ds}',this.value)">${L.map(x=>`<option value="${x.id}" ${x.id===sem?'selected':''}>${esc(x.name)}</option>`).join('')}</select>`
+      +`<select onchange="edSetNo('${branchId}','${ds}',this.value)">${[1,2,3,4].map(n=>`<option value="${n}" ${n===(e.briefing_no||1)?'selected':''}>${n}차</option>`).join('')}</select>`;
+  }
+  return h+'</span>';
+}
+let ltFormExam='CHESS';
+function ltSetExam(v){ ltFormExam=v; const w=$('bk_exam_seg'); if(w){ const b=w.querySelectorAll('button'); b[0].className=v==='CHESS'?'on c':''; b[1].className=v==='ACE'?'on a':''; } }
 function renderLtReserve(){
   const today=new Date();
   if(bookState.y==null){ bookState.y=today.getFullYear(); bookState.m=today.getMonth(); }
@@ -3762,10 +3778,15 @@ function renderLtReserve(){
   const sd=new Date(bookState.sel+'T00:00:00');
   const dowKo=['일','월','화','수','목','금','토'][sd.getDay()];
   const brOpts=db.branches.map(b=>`<option value="${b.id}" ${b.id===(bookState.branchId!=='all'?bookState.branchId:'')?'selected':''}>${esc(b.name)}</option>`).join('');
+  /* 입학 희망 학기 = 시험 보는 날의 학기 + 바로 다음 학기. 12월에 보면 26-27겨울과 27봄.
+     같은 학기도 넣는 이유: 9월에 보고 10월에 오는 식으로 같은 학기 안에서 들어오기도 한다(대기 학기와 같은 규칙). */
+  const wishOpts=waitSemListFor({reserved_date:bookState.sel}).slice(0,2).map((x,i)=>`<option value="${x.id}" ${i===0?'selected':''}>${esc(x.name)}</option>`).join('');
   const form=`<div class="lr-box"><div class="lr-bh"><h2>새 예약<small>${sd.getMonth()+1}월 ${sd.getDate()}일 ${dowKo}요일</small></h2></div>
     <div class="lr-fm">
       ${admin?`<label class="full"><span>분원</span><select id="bk_branch">${brOpts}</select></label>`:''}
+      <div><span class="lr-l">응시구분</span><div class="lr-seg" id="bk_exam_seg"><button class="${ltFormExam==='CHESS'?'on c':''}" onclick="ltSetExam('CHESS')">CHESS</button><button class="${ltFormExam==='ACE'?'on a':''}" onclick="ltSetExam('ACE')">ACE</button></div></div>
       <label><span>시간</span><input id="bk_time" type="time" value="16:00"></label>
+      <label class="full"><span>입학 희망 학기</span><select id="bk_wish">${wishOpts}</select></label>
       <label><span>이름</span><input id="bk_name" oninput="ltRevisitCheck()" autocomplete="off"></label>
       <label><span>학부모 연락처</span><input id="bk_phone" oninput="ltRevisitCheck()" autocomplete="off"></label>
       <label><span>학교</span><input id="bk_school" autocomplete="off"></label>
@@ -3778,22 +3799,24 @@ function renderLtReserve(){
   const dayRes=scoped.filter(r=> String(r.reserved_date).slice(0,10)===bookState.sel )
                      .sort((a,b)=> String(a.reserved_time||'').localeCompare(String(b.reserved_time||'')) );
   const brName=id=>(db.branches.find(x=>x.id===id)||{}).name||'';
-  const cols=admin&&bookState.branchId==='all'?10:9;
+  const showBr=admin&&bookState.branchId==='all';
+  const cols=showBr?11:10;
   let rows='';
   dayRes.forEach(r=>{
     const stc=r.status==='attended'?'on':(r.status==='noshow'?'neg':'');
     const stTxt=(LT_STAT[r.status||'booked']||'예약')+(LT_ENR[r.enrolled]?' · '+LT_ENR[r.enrolled]:'');
+    const et=r.exam_type==='ACE'?'<span class="lr-tg a">ACE</span>':(r.exam_type==='CHESS'?'<span class="lr-tg c">CHESS</span>':'<span class="g">-</span>');
     rows+=`<tr><td class="t">${esc(String(r.reserved_time||'').slice(0,5))}</td>
-      ${admin&&bookState.branchId==='all'?`<td class="g">${esc(brName(r.branch_id))}</td>`:''}
+      ${showBr?`<td class="g">${esc(brName(r.branch_id))}</td>`:''}
+      <td class="g">${r.wish_semester?esc(semNameFromId(r.wish_semester)):'-'}</td><td>${et}</td>
       <td class="nm">${esc(r.student_name||'')}${ltVisitTag(r)}</td><td>${esc(r.parent_phone||'')}</td><td>${esc(r.school||'')}</td><td>${esc(gradeTxt(r.grade))}</td>
-      <td class="g">${esc(r.memo||'')}</td><td><span class="lr-st ${stc}">${esc(stTxt)}</span></td>
+      <td><span class="lr-st ${stc}">${esc(stTxt)}</span></td><td class="g">${esc(r.memo||'')}</td>
       <td class="ac"><a onclick="editRes('${r.id}')">${bookState.editId===r.id?'닫기':'수정'}</a><a class="del" onclick="ltAskDel('${r.id}')">삭제</a></td></tr>`;
     if(bookState.editId===r.id) rows+=`<tr class="ed"><td colspan="${cols}">${resEditPanel(r)}</td></tr>`;
   });
   const list=`<div class="lr-box lr-list"><div class="lr-bh"><h2>${bookState.sel} 예약 명단<small>${dayRes.length}명</small></h2>
-    <button class="lr-bt" onclick="ltMonthXlsx()">${bookState.m+1}월 예약 엑셀 다운로드</button></div>
-    ${edPanel(bookState.branchId, bookState.sel)}
-    ${dayRes.length?`<div class="lr-tw"><table><thead><tr><th>시간</th>${admin&&bookState.branchId==='all'?'<th>분원</th>':''}<th>이름</th><th>학부모 연락처</th><th>학교</th><th>학년</th><th>메모</th><th>상태</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
+    <div class="lr-hr">${ltBriefBar(bookState.branchId, bookState.sel)}<button class="lr-bt" onclick="ltMonthXlsx()">${bookState.m+1}월 예약 엑셀 다운로드</button></div></div>
+    ${dayRes.length?`<div class="lr-tw"><table><thead><tr><th>시간</th>${showBr?'<th>분원</th>':''}<th>입학 희망 학기</th><th>응시구분</th><th>이름</th><th>학부모 연락처</th><th>학교</th><th>학년</th><th>상태</th><th>메모</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
       :'<div class="lr-empty">이 날짜에는 예약이 없어요</div>'}</div>`;
 
   let pick='';
@@ -3821,8 +3844,8 @@ function ltMonthXlsx(){
     .sort((a,b)=> String(a.reserved_date).localeCompare(String(b.reserved_date)) || String(a.reserved_time||'').localeCompare(String(b.reserved_time||'')) );
   if(!list.length){ toast('이 달에는 예약이 없어요'); return; }
   const brName=id=>(db.branches.find(x=>x.id===id)||{}).name||'';
-  const aoa=[['분원','예약일','예약시간','이름','학부모 연락처','학교','학년','상태','등록여부','회원코드','메모']];
-  list.forEach(r=>aoa.push([brName(r.branch_id),String(r.reserved_date).slice(0,10),String(r.reserved_time||'').slice(0,5),r.student_name||'',r.parent_phone||'',r.school||'',gradeTxt(r.grade),LT_STAT[r.status||'booked']||'',LT_ENR[r.enrolled]||'대기',r.student_code||'',r.memo||'']));
+  const aoa=[['분원','예약일','예약시간','입학 희망 학기','응시구분','이름','학부모 연락처','학교','학년','상태','등록여부','회원코드','메모']];
+  list.forEach(r=>aoa.push([brName(r.branch_id),String(r.reserved_date).slice(0,10),String(r.reserved_time||'').slice(0,5),r.wish_semester?semNameFromId(r.wish_semester):'',r.exam_type||'',r.student_name||'',r.parent_phone||'',r.school||'',gradeTxt(r.grade),LT_STAT[r.status||'booked']||'',LT_ENR[r.enrolled]||'대기',r.student_code||'',r.memo||'']));
   const ws=XLSX.utils.aoa_to_sheet(aoa); ws['!cols']=aoa[0].map(()=>({wch:14}));
   const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,`${bookState.m+1}월 예약`);
   XLSX.writeFile(wb,`레벨테스트_예약_${ym}.xlsx`);
@@ -5044,6 +5067,8 @@ async function submitReservation(){
     reserved_time: time,
     manager: null,
     memo: g('memo')||null,
+    exam_type: $('bk_exam_seg') ? ltFormExam : null,        // 새 TEST 예약 탭에서만 받는다
+    wish_semester: g('wish')||null,
     status:'booked', enrolled:'pending'
   };
   const created=await addReservation(obj);
@@ -5715,7 +5740,7 @@ async function boot(){
 }
 window.nav=nav; window.setPermLv=setPermLv; window.applyPreset=applyPreset; window.doSavePerm=doSavePerm; window.state=state; window.render=render;
 window.wonmuGo=wonmuGo; window.ltSetPeriod=ltSetPeriod; window.ltSetFilter=ltSetFilter; window.ltSetListBranch=ltSetListBranch; window.ltSetPage=ltSetPage; window.ltSetSearch=ltSetSearch; window.toggleDelLog=toggleDelLog; window.openBranchCalendar=openBranchCalendar; window.triggerExcelUpload=triggerExcelUpload;
-window.ltAskDel=ltAskDel; window.ltTemplateXlsx=ltTemplateXlsx; window.ltMonthXlsx=ltMonthXlsx; window.ltFormReset=ltFormReset; window.ltSetTab=ltSetTab; window.anSetBranch=anSetBranch; window.anSetType=anSetType; window.anSetPeriod=anSetPeriod; window.anSetGrade=anSetGrade; window.anExportCsv=anExportCsv; window.anExamPg=anExamPg; window.anLevelPg=anLevelPg; window.anListPg=anListPg;
+window.ltAskDel=ltAskDel; window.ltSetExam=ltSetExam; window.ltTemplateXlsx=ltTemplateXlsx; window.ltMonthXlsx=ltMonthXlsx; window.ltFormReset=ltFormReset; window.ltSetTab=ltSetTab; window.anSetBranch=anSetBranch; window.anSetType=anSetType; window.anSetPeriod=anSetPeriod; window.anSetGrade=anSetGrade; window.anExportCsv=anExportCsv; window.anExamPg=anExamPg; window.anLevelPg=anLevelPg; window.anListPg=anListPg;
 window.ltSetGrade=ltSetGrade; window.ltTip=ltTip; window.ltTipHide=ltTipHide; window.ltTipPage=ltTipPage;
 window.ltScoreFind=ltScoreFind; window.ltScorePeriod=ltScorePeriod; window.openScoreTest=openScoreTest; window.openScoreView=openScoreView; window.closeLevelTest=closeLevelTest; window.openResInCalendar=openResInCalendar;
 window.openExam=openExam; window.closeExam=closeExam; window.examBack=examBack;
