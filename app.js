@@ -4896,13 +4896,16 @@ function edPanel(branchId, ds){
    같은 날에도 그 학기에 바로 등록할 학생과 다음 학기에 등록할 학생이 섞여서
    날짜로는 가를 수 없다. 그래서 학생 한 명 단위로 켠다.
    '다음학기 대기'를 누른 학생은 wait_semester로 이미 알 수 있어 자동으로 잡힌다. */
-function admSem(){ return nextSemId(state.semId); }
-function isAdmRes(r){ const sm=admSem();
+/* 전형 버튼이 가리키는 '다음 학기' — 예약을 넘기면 그 예약을 본 날짜 기준(11월 시험→겨울, 12월 시험→봄).
+   예전엔 화면에서 고른 학기(state.semId) 기준 하나로만 비교해서, 학기가 바뀌자(겨울) 11월 예약에 눌러 둔
+   '겨울' 표시가 '봄 기준'으로 비교돼 버튼이 전부 꺼진 것처럼 보였다. 저장된 값은 그대로였고 화면만 틀렸다. */
+function admSem(r){ return r ? resNextSemId(r) : nextSemId(state.semId); }
+function isAdmRes(r){ const sm=admSem(r);
   if(r.admission_semester===ADM_NONE) return false;
   return edBriefOn(r.branch_id, r.reserved_date, sm) || r.admission_semester===sm || r.wait_semester===sm; }
 function admLabel(r){ const e=edGet(r.branch_id, r.reserved_date); return (e&&e.is_briefing)?'설명회전형':'개별전형'; }
 function admToggleHtml(r){
-  const sm=admSem(), on=r.admission_semester===sm;
+  const sm=admSem(r), on=r.admission_semester===sm;
   const base='font:inherit;font-size:10.5px;font-weight:800;border-radius:20px;padding:3px 10px;white-space:nowrap;flex:none';
   if(edBriefOn(r.branch_id, r.reserved_date, sm))
     return '<span title="설명회 진행일이라 이 날 예약은 전부 설명회전형으로 자동 집계됩니다" style="'+base+';border:1px solid #6b5fb5;background:#6b5fb5;color:#fff">설명회전형</span>';
@@ -4916,7 +4919,7 @@ function admToggleHtml(r){
 async function toggleAdmRes(id){
   if(!curCanEdit()){ toast('수정 권한이 없습니다','err'); return; }
   const r=reservations.find(x=>x.id===id); if(!r) return;
-  const sm=admSem(), on=(r.admission_semester!==sm);
+  const sm=admSem(r), on=(r.admission_semester!==sm);
   const ok=await updateReservation(id,{ admission_semester: on?sm:null });
   if(ok){ toast(on?(admLabel(r)+'으로 표시 ✓'):'전형 표시를 껐어요'); renderWonmuBody(); }
 }
@@ -5138,7 +5141,7 @@ function resEnrollAsk(id){
   const r=reservations.find(x=>x.id===id); if(!r) return;
   if(!curCanEdit()){ toast('수정 권한이 없습니다','err'); return; }
   const list=waitSemListFor(r), defSem=r.wait_semester||resSemIdOf(r);
-  const adm=isAdmRes(r), nxtNm=semNameFromId(admSem());
+  const adm=isAdmRes(r), nxtNm=semNameFromId(admSem(r));
   const btn='width:100%;text-align:left;border-radius:12px;padding:13px 15px;font:inherit;margin-top:9px';
   waitModalOpen(
     '<div style="font-weight:800;font-size:16.5px">'+esc(r.student_name||'학생')+' — 지금 어떤 상태인가요?</div>'
