@@ -1928,7 +1928,7 @@ function flagNaesinOverMax(tr,ans){
 }
 function onNaesinCell(inp){
   const tr=inp.closest('tr');
-  if(CURTAB==='수행평가'){ naesinPerfScoreRow(tr); return; }
+  if(CURTAB==='수행평가'){ naesinPerfScoreRow(tr); autoNext(inp); return; }   // 예전엔 점수만 매기고 return 해서 숫자를 쳐도 다음 칸으로 안 넘어갔다(2026-12-11)
   const ans=naesinAns(CURTAB);
   aceScoreRow(tr,ans);
   flagNaesinOverMax(tr,ans);
