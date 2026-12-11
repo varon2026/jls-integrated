@@ -3719,8 +3719,9 @@ function renderLtDetail(b){
   if(!bookState.loaded){ b.innerHTML='<div class="lt-back" onclick="wonmuGo(\'hub\')">‹ 신규 홈</div><div class="book-loading">레벨테스트 불러오는 중…</div>'; ensureReservations().then(()=>{ if(state.view==='wonmu') renderWonmuBody(); }); return; }
   const tab=wonmuState.ltTab||'status';
   const tabBar=`<div class="lt-headrow"><div class="lt-back" onclick="wonmuGo('hub')">‹ 신규 홈</div>
-    <div class="lt-tabs"><button class="${tab==='status'?'on':''}" onclick="ltSetTab('status')">현황</button><button class="${tab==='analysis'?'on':''}" onclick="ltSetTab('analysis')">분석</button></div></div>`;
+    <div class="lt-tabs"><button class="${tab==='status'?'on':''}" onclick="ltSetTab('status')">TEST 예약</button><button class="${tab==='score'?'on':''}" onclick="ltSetTab('score')">성적 입력 · 성적표</button><button class="${tab==='analysis'?'on':''}" onclick="ltSetTab('analysis')">조회 · 분석</button></div></div>`;
   if(tab==='analysis'){ b.innerHTML = tabBar + renderLtAnalysis(); return; }
+  if(tab==='score'){ b.innerHTML = tabBar + renderLtScore(); return; }
   let periods=semesterYM(state.semId);
   if(!periods.length){ const t=new Date(); periods=[{y:t.getFullYear(),m:t.getMonth()+1,ym:`${t.getFullYear()}-${_pad(t.getMonth()+1)}`}]; }
   if(wonmuState.ltPeriod==null) wonmuState.ltPeriod=-1;
@@ -3895,6 +3896,56 @@ function renderApptbl(){
 /* ============================================================================
    레벨테스트 분석 탭 — 지금 데이터로만 (비교군·백분위 없음). 미통과 = 불합격.
    ============================================================================ */
+/* ---------- 레벨테스트 › 성적 입력 · 성적표 탭 (2026-12-11 운영자 요청) ----------
+   예전엔 채점·성적표 버튼이 '응시자 상세'(예약 한 건을 펼쳐야 나오는 곳) 안에만 있어서, 하루 업무인
+   "오늘 시험 본 학생 채점 → 성적표"를 하려면 학생마다 여러 번 눌러야 했다(버튼이 너무 많다는 지적).
+   그래서 오늘 시험 보는 학생을 한 줄씩 보여주고 줄마다 버튼은 하나만 둔다
+   (아직 채점 안 했으면 '채점 시작', 했으면 '성적표'). 채점·성적표 화면은 기존 것(openScoreTest/openScoreView)을 그대로 쓴다.
+   시험을 안 본 예약(취소·노쇼·학부모만 참석)은 채점할 게 없어서 뺀다. */
+function ltScoreRange(){
+  const p=wonmuState.ltScorePeriod||'today', z=n=>String(n).padStart(2,'0'), f=d=>d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate());
+  const t=new Date(), today=f(t);
+  if(p==='week'){ const dow=(t.getDay()+6)%7; const mon=new Date(t.getFullYear(),t.getMonth(),t.getDate()-dow), sun=new Date(mon.getFullYear(),mon.getMonth(),mon.getDate()+6); return {from:f(mon),to:f(sun),today}; }
+  if(p==='sem'){ const ym=semesterYM(state.semId); if(ym.length){ const a=ym[0], b=ym[ym.length-1]; return {from:a.ym+'-01',to:b.ym+'-31',today}; } }
+  return {from:today,to:today,today};
+}
+function ltScoreList(){
+  const R=ltScoreRange(), q=(wonmuState.ltScoreQ||'').trim().toLowerCase();
+  return reservations.filter(r=>{
+    if(!(session.role==='admin'||r.branch_id===session.branchId)) return false;
+    if(r.status==='canceled'||r.status==='noshow'||r.status==='parent_only') return false;
+    const d=String(r.reserved_date||'').slice(0,10); if(d<R.from||d>R.to) return false;
+    if(q && !((r.student_name||'')+' '+(r.school||'')).toLowerCase().includes(q)) return false;
+    return true;
+  }).sort((a,b)=> (String(a.reserved_date).slice(0,10)+String(a.reserved_time||'')).localeCompare(String(b.reserved_date).slice(0,10)+String(b.reserved_time||'')));
+}
+function ltScoreMain(){
+  const R=ltScoreRange(), list=ltScoreList(), p=wonmuState.ltScorePeriod||'today', isAdmin=session.role==='admin';
+  const stOf=r=>{ if(ltResults[r.id]) return 'done'; return String(r.reserved_date||'').slice(0,10)>R.today?'before':'wait'; };
+  const nDone=list.filter(r=>stOf(r)==='done').length, nWait=list.filter(r=>stOf(r)==='wait').length, nBefore=list.filter(r=>stOf(r)==='before').length;
+  const brName=id=>{ const x=branchList().find(y=>y.id===id); return x?x.name:''; };
+  const CAP=300, shown=list.slice(0,CAP);
+  const rows=shown.map(r=>{
+    const st=stOf(r), res=ltResults[r.id], d=String(r.reserved_date||'').slice(0,10), tm=String(r.reserved_time||'').slice(0,5);
+    const when=(p==='today'?'':`<span class="lts-d">${esc(d.slice(5).replace('-','/'))}</span> `)+esc(tm);
+    const stTxt=st==='done'?`<span class="lts-ok">채점 완료${res.assigned_level?` · ${esc(res.assigned_level)}`:''}${res.total_score!=null&&res.total_score!==''?` ${esc(res.total_score)}점`:''}</span>`:st==='wait'?'<span class="lts-wt">채점 대기</span>':'<span class="lts-bf">시험 전</span>';
+    const btn=st==='done'?`<button class="lts-bt" onclick="openScoreView('${res.id}')">성적표</button>`:st==='wait'?`<button class="lts-bt f" onclick="openScoreTest('${r.id}')">채점 시작</button>`:'';
+    return `<tr><td class="lts-t">${when}</td><td><span class="lts-n">${esc(r.student_name||'')}</span><span class="lts-g">${esc([r.grade,r.school].filter(Boolean).join(' · '))}</span></td>${isAdmin?`<td class="lts-b">${esc(brName(r.branch_id))}</td>`:''}<td>${stTxt}</td><td class="lts-a">${btn}</td></tr>`;
+  }).join('');
+  const label={today:'오늘',week:'이번 주',sem:'이번 학기'}[p];
+  return `<div class="lts-line">${label} 시험 <b>${list.length}명</b> · 채점 대기 <b>${nWait}명</b> · 채점 완료 <b>${nDone}명</b>${nBefore?` · 시험 전 <b>${nBefore}명</b>`:''}</div>
+    <div class="lts-box"><table class="lts-tb"><thead><tr><th style="width:110px">시간</th><th>학생</th>${isAdmin?'<th style="width:120px">분원</th>':''}<th style="width:230px">상태</th><th style="width:120px"></th></tr></thead>
+    <tbody>${rows||`<tr><td colspan="${isAdmin?5:4}" class="lts-empty">${label} 시험 볼 학생이 없어요</td></tr>`}</tbody></table></div>
+    ${list.length>CAP?`<div class="lts-more">${CAP}명까지만 보여요. 이름으로 찾으면 줄어요.</div>`:''}`;
+}
+function renderLtScore(){
+  const p=wonmuState.ltScorePeriod||'today';
+  return `<div class="lts-wrap"><div class="lts-bar"><input id="ltsQ" class="lts-in" placeholder="이름 · 학교로 찾기" value="${esc(wonmuState.ltScoreQ||'')}" oninput="ltScoreFind(this.value)">
+    <select class="lts-sel" onchange="ltScorePeriod(this.value)"><option value="today" ${p==='today'?'selected':''}>오늘</option><option value="week" ${p==='week'?'selected':''}>이번 주</option><option value="sem" ${p==='sem'?'selected':''}>이번 학기</option></select></div>
+    <div id="ltsMain">${ltScoreMain()}</div></div>`;
+}
+function ltScoreFind(v){ wonmuState.ltScoreQ=v; const m=document.getElementById('ltsMain'); if(m) m.innerHTML=ltScoreMain(); }
+function ltScorePeriod(v){ wonmuState.ltScorePeriod=v; const m=document.getElementById('ltsMain'); if(m) m.innerHTML=ltScoreMain(); }
 function ltSetTab(t){ wonmuState.ltTab=t; renderWonmuBody(); window.scrollTo(0,0); }
 function anSetBranch(v){ wonmuState.anBranch=v; renderWonmuBody(); }
 function anSetType(v){ wonmuState.anType=v; renderWonmuBody(); }
@@ -5553,7 +5604,7 @@ window.nav=nav; window.setPermLv=setPermLv; window.applyPreset=applyPreset; wind
 window.wonmuGo=wonmuGo; window.ltSetPeriod=ltSetPeriod; window.ltSetFilter=ltSetFilter; window.ltSetListBranch=ltSetListBranch; window.ltSetPage=ltSetPage; window.ltSetSearch=ltSetSearch; window.toggleDelLog=toggleDelLog; window.openBranchCalendar=openBranchCalendar; window.triggerExcelUpload=triggerExcelUpload;
 window.ltSetTab=ltSetTab; window.anSetBranch=anSetBranch; window.anSetType=anSetType; window.anSetPeriod=anSetPeriod; window.anSetGrade=anSetGrade; window.anExportCsv=anExportCsv; window.anExamPg=anExamPg; window.anLevelPg=anLevelPg; window.anListPg=anListPg;
 window.ltSetGrade=ltSetGrade; window.ltTip=ltTip; window.ltTipHide=ltTipHide; window.ltTipPage=ltTipPage;
-window.openScoreTest=openScoreTest; window.openScoreView=openScoreView; window.closeLevelTest=closeLevelTest; window.openResInCalendar=openResInCalendar;
+window.ltScoreFind=ltScoreFind; window.ltScorePeriod=ltScorePeriod; window.openScoreTest=openScoreTest; window.openScoreView=openScoreView; window.closeLevelTest=closeLevelTest; window.openResInCalendar=openResInCalendar;
 window.openExam=openExam; window.closeExam=closeExam; window.examBack=examBack;
 window.setDashView=setDashView; window.mgSetRange=mgSetRange; window.mgSetBranch=mgSetBranch; window.delBranch=delBranch; window.mgSetLtRange=mgSetLtRange;
 window.banSetBranch=banSetBranch; window.downloadBanXlsx=downloadBanXlsx;

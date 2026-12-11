@@ -976,3 +976,22 @@ tr.sum .col-now{background:#f5f1fc}
 .wl-pg button.on{background:#8b6ee8;color:#fff}.wl-pg button:disabled{opacity:.4;cursor:default}
 .wl-pg .dot{color:#b3adc6}.wl-pg .inf{margin-left:10px;font-size:12.5px;color:#9a93b0;font-weight:600}
 .wl-empty{padding:26px;color:#9a93b0;font-size:13.5px;font-weight:600}
+
+/* 레벨테스트 › 성적 입력 · 성적표 탭 (2026-12-11) — 오늘 시험 본 학생을 한 줄씩, 줄마다 버튼 하나.
+   새 장식(그림자·알약·아이콘)을 늘리지 않고 사이트에 이미 있는 탭·표 모양만 쓴다(운영자: AI 느낌 나는 건 싫다). */
+.wscope .lts-wrap{max-width:1180px}
+.wscope .lts-bar{display:flex;gap:10px;margin-bottom:14px}
+.wscope .lts-in{flex:1;border:1px solid var(--wline);border-radius:10px;padding:10px 14px;font-size:13.5px;font-family:inherit;background:#fff;color:var(--wink)}
+.wscope .lts-sel{border:1px solid var(--wline);border-radius:10px;padding:10px 14px;font-size:13.5px;font-family:inherit;background:#fff;color:var(--wink2);font-weight:700}
+.wscope .lts-line{margin:0 0 12px;color:var(--wink2);font-size:13.5px}.wscope .lts-line b{color:var(--wink)}
+.wscope .lts-box{background:#fff;border:1px solid var(--wline);border-radius:14px;overflow:hidden}
+.wscope .lts-tb{width:100%;border-collapse:collapse}
+.wscope .lts-tb th{text-align:left;font-weight:700;font-size:12px;color:var(--wink3);padding:11px 16px;background:#faf8fe}
+.wscope .lts-tb td{padding:13px 16px;border-top:1px solid var(--wline2);font-size:14px;vertical-align:middle}
+.wscope .lts-t{font-weight:700;color:var(--wink2)}.wscope .lts-d{color:var(--wink3);font-weight:600;margin-right:4px}
+.wscope .lts-n{font-weight:800}.wscope .lts-g{color:var(--wink3);font-size:12.5px;margin-left:8px}.wscope .lts-b{color:var(--wink2);font-size:13px}
+.wscope .lts-wt{color:#e2953f;font-weight:800}.wscope .lts-ok{color:var(--wink3);font-weight:700}.wscope .lts-bf{color:var(--wink3)}
+.wscope .lts-a{text-align:right}
+.wscope .lts-bt{border:1px solid var(--wbrand);background:#fff;color:var(--wbrand);border-radius:8px;padding:6px 14px;font-size:13px;font-weight:800;font-family:inherit;cursor:pointer}
+.wscope .lts-bt.f{background:var(--wbrand);color:#fff}
+.wscope .lts-empty{text-align:center;color:var(--wink3);padding:34px 0!important}.wscope .lts-more{margin-top:10px;color:var(--wink3);font-size:12.5px}
