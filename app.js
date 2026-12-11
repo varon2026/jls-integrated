@@ -4894,6 +4894,11 @@ function resEditPanel(r){
           <input id="bk_ep_${r.id}" class="re-in" value="${esc(r.parent_phone||'')}" placeholder="연락처">
           <button class="re-save" onclick="saveResInfo('${r.id}')">저장</button>
         </div>
+        <div class="re-row"><span class="re-l">응시 정보</span>
+          <select id="bk_ex_${r.id}" class="re-in"><option value="" ${!r.exam_type?'selected':''}>응시구분 선택</option><option value="CHESS" ${r.exam_type==='CHESS'?'selected':''}>CHESS</option><option value="ACE" ${r.exam_type==='ACE'?'selected':''}>ACE</option></select>
+          <select id="bk_wi_${r.id}" class="re-in"><option value="" ${!r.wish_semester?'selected':''}>입학 희망 학기 선택</option>${(function(){ const L=waitSemListFor(r).slice(0,2); if(r.wish_semester && !L.some(x=>x.id===r.wish_semester)) L.unshift({id:r.wish_semester,name:semNameFromId(r.wish_semester)}); return L.map(x=>`<option value="${x.id}" ${x.id===r.wish_semester?'selected':''}>${esc(x.name)}</option>`).join(''); })()}</select>
+          <button class="re-save" onclick="saveResExam('${r.id}')">저장</button>
+        </div>
         <div class="re-row"><span class="re-l">참석 상태</span><div class="seg2 seg2-wrap">
           <button class="${st==='booked'?'on':''}" onclick="setResStatus('${r.id}','booked')">예약</button>
           <button class="${st==='attended'?'on b-pos':''}" onclick="setResStatus('${r.id}','attended')">참석</button>
@@ -5225,6 +5230,12 @@ async function saveResInfo(id){
   if(!name){ toast('이름을 입력하세요','err'); return; }
   const ok=await updateReservation(id,{ student_name:name, school:g('bk_es_')||null, grade:gradeTxt(g('bk_eg_'))||null, parent_phone:g('bk_ep_')||null });
   if(ok){ toast('학생 정보 수정됨 ✓'); renderWonmuBody(); }
+}
+/* 응시구분·입학 희망 학기는 예전 예약에는 비어 있다 — 명단에서 수정을 눌러 채운다 */
+async function saveResExam(id){
+  const ex=$('bk_ex_'+id), wi=$('bk_wi_'+id);
+  const ok=await updateReservation(id,{ exam_type:(ex&&ex.value)||null, wish_semester:(wi&&wi.value)||null });
+  if(ok){ toast('응시 정보 저장됨 ✓'); renderWonmuBody(); }
 }
 async function moveReservation(id){
   const d=$('bk_date_'+id), t=$('bk_time_'+id);
@@ -5740,7 +5751,7 @@ async function boot(){
 }
 window.nav=nav; window.setPermLv=setPermLv; window.applyPreset=applyPreset; window.doSavePerm=doSavePerm; window.state=state; window.render=render;
 window.wonmuGo=wonmuGo; window.ltSetPeriod=ltSetPeriod; window.ltSetFilter=ltSetFilter; window.ltSetListBranch=ltSetListBranch; window.ltSetPage=ltSetPage; window.ltSetSearch=ltSetSearch; window.toggleDelLog=toggleDelLog; window.openBranchCalendar=openBranchCalendar; window.triggerExcelUpload=triggerExcelUpload;
-window.ltAskDel=ltAskDel; window.ltSetExam=ltSetExam; window.ltTemplateXlsx=ltTemplateXlsx; window.ltMonthXlsx=ltMonthXlsx; window.ltFormReset=ltFormReset; window.ltSetTab=ltSetTab; window.anSetBranch=anSetBranch; window.anSetType=anSetType; window.anSetPeriod=anSetPeriod; window.anSetGrade=anSetGrade; window.anExportCsv=anExportCsv; window.anExamPg=anExamPg; window.anLevelPg=anLevelPg; window.anListPg=anListPg;
+window.saveResExam=saveResExam; window.ltAskDel=ltAskDel; window.ltSetExam=ltSetExam; window.ltTemplateXlsx=ltTemplateXlsx; window.ltMonthXlsx=ltMonthXlsx; window.ltFormReset=ltFormReset; window.ltSetTab=ltSetTab; window.anSetBranch=anSetBranch; window.anSetType=anSetType; window.anSetPeriod=anSetPeriod; window.anSetGrade=anSetGrade; window.anExportCsv=anExportCsv; window.anExamPg=anExamPg; window.anLevelPg=anLevelPg; window.anListPg=anListPg;
 window.ltSetGrade=ltSetGrade; window.ltTip=ltTip; window.ltTipHide=ltTipHide; window.ltTipPage=ltTipPage;
 window.ltScoreFind=ltScoreFind; window.ltScorePeriod=ltScorePeriod; window.openScoreTest=openScoreTest; window.openScoreView=openScoreView; window.closeLevelTest=closeLevelTest; window.openResInCalendar=openResInCalendar;
 window.openExam=openExam; window.closeExam=closeExam; window.examBack=examBack;
