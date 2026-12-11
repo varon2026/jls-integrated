@@ -3848,12 +3848,27 @@ async function ltDelGo(id){
 }
 function ltFormReset(){ ['name','phone','school','grade','memo'].forEach(k=>{ const e=$('bk_'+k); if(e) e.value=''; }); const t=$('bk_time'); if(t) t.value='16:00'; const rv=$('bkRevisit'); if(rv) rv.innerHTML=''; }
 /* 일괄 업로드 양식 — 머리글이 handleExcelFile 이 읽는 이름(예약일·예약시간·이름·학교·학년·학부모 연락처·공지·분원명)과 같다 */
-function ltTemplateXlsx(){
-  if(typeof XLSX==='undefined'){ toast('엑셀 라이브러리를 불러오지 못했어요','err'); return; }
-  const head=(session.role==='admin'?['분원명']:[]).concat(['예약일','예약시간','이름','학교','학년','학부모 연락처','공지']);
-  const ws=XLSX.utils.aoa_to_sheet([head]); ws['!cols']=head.map(()=>({wch:14}));
-  const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'예약');
-  XLSX.writeFile(wb,'레벨테스트_예약_일괄업로드_양식.xlsx');
+async function ltTemplateXlsx(){
+  if(typeof ExcelJS==='undefined'){ toast('엑셀 도구를 불러오지 못했어요. 새로고침(Ctrl+Shift+R) 후 다시 눌러 주세요','err'); return; }
+  const admin=session.role==='admin';
+  /* 칸 순서는 화면의 '새 예약' 입력과 같다: 시간 → 응시구분 → 입학 희망 학기 → 이름 → 학부모 연락처 → 학교 → 학년 → 메모 */
+  const cols=(admin?[['분원명',14,'@']]:[]).concat([['예약일',13,'@'],['예약시간',11,'@'],['응시구분',11,'@'],['입학 희망 학기',18,'@'],['이름',12,'@'],['학부모 연락처',17,'"0"00-0000-0000'],['학교',14,'@'],['학년',10,'@'],['메모',28,'@']]);
+  const wb=new ExcelJS.Workbook(); const ws=wb.addWorksheet('예약');
+  ws.columns=cols.map(c=>({header:c[0],width:c[1],style:{numFmt:c[2],alignment:{horizontal:'center',vertical:'middle'}}}));
+  const hr=ws.getRow(1); hr.height=26;
+  hr.eachCell(c=>{ c.font={bold:true,color:{argb:'FF4B4290'}}; c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFEFECF8'}}; c.alignment={horizontal:'center',vertical:'middle'}; c.numFmt='@'; });
+  ws.views=[{state:'frozen',ySplit:1}];
+  const idx=n=>cols.findIndex(c=>c[0]===n)+1;
+  const wishNames=waitSemListFor({reserved_date:ltTodayStr()}).slice(0,3).map(x=>x.name);
+  for(let r=2;r<=301;r++){
+    ws.getCell(r,idx('응시구분')).dataValidation={type:'list',allowBlank:true,formulae:['"CHESS,ACE"']};
+    ws.getCell(r,idx('입학 희망 학기')).dataValidation={type:'list',allowBlank:true,formulae:['"'+wishNames.join(',')+'"']};
+  }
+  const nt=wb.addWorksheet('작성 안내');
+  nt.columns=[{width:90}];
+  ['예약일: 2026-12-11 처럼 적어요 (칸이 글자 서식이라 날짜로 바뀌지 않아요)','예약시간: 16:00 처럼 적어요','응시구분·입학 희망 학기: 칸을 누르면 목록이 나와요','학부모 연락처: 01012341234 처럼 숫자만 쳐도 010-1234-1234 로 보여요','학년: 초1, 중1 처럼 줄여 써도 초등1, 중등1 로 저장돼요','같은 날·같은 시간·같은 연락처의 예약은 중복으로 보고 건너뛰어요'].forEach(t=>nt.addRow([t]));
+  const buf=await wb.xlsx.writeBuffer();
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})); a.download='레벨테스트_예약_일괄업로드_양식.xlsx'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),4000);
 }
 /* 지금 보고 있는 달의 예약 전체를 엑셀로 */
 function ltMonthXlsx(){
@@ -5293,8 +5308,17 @@ async function deleteReservation(id, reason){
 
 /* ---------- IMS 엑셀 업로드 → 레벨테스트 자동 등록 ---------- */
 function triggerExcelUpload(){ const inp=$('ltXlsx'); if(inp){ inp.value=''; inp.click(); } }
-function xlDate(s){ const m=String(s==null?'':s).match(/(\d{4})[.\-/\s]+(\d{1,2})[.\-/\s]+(\d{1,2})/); return m?`${m[1]}-${_pad(+m[2])}-${_pad(+m[3])}`:null; }
-function xlPhone(s){ const d=String(s==null?'':s).replace(/[^0-9]/g,''); return d.length===11?`${d.slice(0,3)}-${d.slice(3,7)}-${d.slice(7)}`:(d||null); }
+function xlDate(s){ if(typeof s==='number' && s>20000) return xlSerialDate(s); const m=String(s==null?'':s).match(/(\d{4})[.\-/\s]+(\d{1,2})[.\-/\s]+(\d{1,2})/); return m?`${m[1]}-${_pad(+m[2])}-${_pad(+m[3])}`:null; }
+/* 엑셀 칸에 01012341234 를 치면 숫자로 읽혀 앞 0 이 사라진다(1012341234). 10자리인데 1로 시작하면 0 을 되붙인다. */
+function xlPhone(s){ let d=String(s==null?'':s).replace(/[^0-9]/g,''); if(d.length===10 && d[0]==='1') d='0'+d; return d.length===11?`${d.slice(0,3)}-${d.slice(3,7)}-${d.slice(7)}`:(d||null); }
+/* 날짜·시간 칸이 엑셀 날짜/시간 값(숫자)으로 올 때도 읽는다 */
+function xlSerialDate(n){ const d=new Date(Date.UTC(1899,11,30)+Math.round(n)*864e5); return `${d.getUTCFullYear()}-${_pad(d.getUTCMonth()+1)}-${_pad(d.getUTCDate())}`; }
+function xlTime(v){
+  if(typeof v==='number' && v>=0 && v<1){ const m=Math.round(v*1440); return `${_pad(Math.floor(m/60))}:${_pad(m%60)}`; }
+  const m=String(v==null?'':v).trim().match(/^(\d{1,2}):(\d{2})/); return m?`${_pad(+m[1])}:${m[2]}`:String(v==null?'':v).trim().slice(0,5);
+}
+/* 응시구분 글자 → CHESS / ACE */
+function xlExamType(v){ const t=String(v||'').toUpperCase().replace(/\s/g,''); if(/ACE|에이스/.test(t)) return 'ACE'; if(/CHESS|체스/.test(t)) return 'CHESS'; return null; }
 /* 분원명 핵심어만 남김 — IMS의 '○○정상어학원'·'○○어학CHESS관' 같은 표기를 분원명과 맞추기 위함.
    ('관'·'점' 같은 한 글자는 지우지 않음 → 관악분원 등이 깨지지 않도록) */
 function _brCore(s){ return String(s||'').replace(/\s/g,'').replace(/CHESS관|정상어학원|어학원|정상|어학|학원|분원|캠퍼스/g,''); }
@@ -5336,8 +5360,8 @@ async function handleExcelFile(ev){
     const H=rows[hi].map(x=>String(x==null?'':x).trim());
     const col=n=>H.indexOf(n);
     const cB=col('장소'), cB2=col('분원명'), cD=col('예약일'), cT=col('예약시간'),
-      cN=col('이름'), cC=col('회원코드')>=0?col('회원코드'):col('아이디'),
-      cS=col('학교'), cG=col('학년'), cP=col('학부모 연락처'), cM=col('공지'), cR=col('접수자');
+      cN=col('이름'), cC=col('회원코드')>=0?col('회원코드'):col('아이디'), cX=col('응시구분'), cW=col('입학 희망 학기')>=0?col('입학 희망 학기'):col('입학희망학기'),
+      cS=col('학교'), cG=col('학년'), cP=col('학부모 연락처'), cM=col('공지')>=0?col('공지'):col('메모'), cR=col('접수자');
     if(cN<0||cD<0){ toast('이름·예약일 칸을 못 찾았어요','err'); return; }
     /* 2026-10-28 — 운영자: "엑셀에 조민준이 두명이였거든. 학교·전화번호 다른데 왜 중복으로
        인식한거야? 이름이 같을순 있어. 근데 전화번호까지 같으면 중복으로 인식되어야 하는거고."
@@ -5352,14 +5376,14 @@ async function handleExcelFile(ev){
     //   (운정1이 올렸는데 파일 장소칸이 운정2로 매칭돼 엉뚱한 분원에 들어가는 사고 방지)
     //   어드민만 여러 분원 섞인 파일을 파일값(matchBranch)으로 분배.
     const forcedBranch = (session && session.role!=='admin') ? (session.branchId||null) : null;
-    const toInsert=[]; let dup=0, noBr=0, bad=0; const dupNames=[];
+    const toInsert=[]; let dup=0, noBr=0, bad=0, wishBad=0; const dupNames=[];
     for(let i=hi+1;i<rows.length;i++){
       const r=rows[i]; if(!r) continue;
       const name=String(r[cN]==null?'':r[cN]).trim(); if(!name) continue;
       const branchId = forcedBranch || matchBranch(cB>=0?r[cB]:'', cB2>=0?r[cB2]:'');
       if(!branchId){ noBr++; continue; }
       const date=xlDate(r[cD]); if(!date){ bad++; continue; }
-      const time=String(r[cT]==null?'':r[cT]).trim().slice(0,5);
+      const time=xlTime(r[cT]);
       const code=String(r[cC]==null?'':r[cC]).trim();
       const school=String(r[cS]==null?'':r[cS]).trim();
       const phone=xlPhone(r[cP]);
@@ -5376,7 +5400,11 @@ async function handleExcelFile(ev){
          "초등2"/"중등1" 같은 전체 글자만 있어서, 짧은 "초2"가 넘어가면 학년이 안 골라졌다.
          업로드 시점에 바로 정규화해서 저장값 자체를 "초등2"로 맞춘다. */
       const gradeNorm=gradeTxt(String(r[cG]==null?'':r[cG]).trim())||null;
+      // 입학 희망 학기: 글자(26-27 겨울학기)든 학기 id 든 받는다. 그 날짜의 학기·다음 학기들 중에서 찾고 못 찾으면 비워 둔다.
+      let wish=null; const wv=cW>=0?String(r[cW]==null?'':r[cW]).trim():'';
+      if(wv){ const nm=t=>String(t).replace(/\s/g,''); const hit=waitSemListFor({reserved_date:date}).find(x=>x.id===wv||nm(x.name)===nm(wv)); if(hit) wish=hit.id; else wishBad++; }
       toInsert.push({ branch_id:branchId, student_code:code||null, student_name:name,
+        exam_type: cX>=0?xlExamType(r[cX]):null, wish_semester: wish,
         parent_phone:phone, school:school||null,
         grade:gradeNorm, reserved_date:date, reserved_time:time,
         manager:null, memo:memo||null,
@@ -5392,6 +5420,7 @@ async function handleExcelFile(ev){
     let msg=`${(data?data.length:toInsert.length)}건 등록됨${dupMsg}`;
     if(noBr) msg+=` · 분원매칭 실패 ${noBr}`;
     if(bad) msg+=` · 날짜오류 ${bad}`;
+    if(wishBad) msg+=` · 입학 희망 학기를 못 알아본 ${wishBad}건은 비워 뒀어요`;
     toast(msg+' ✓');
     renderWonmuBody();
   }catch(e){ console.error('엑셀 처리 실패', e); toast('엑셀을 읽지 못했어요 — 형식을 확인해주세요','err'); }
