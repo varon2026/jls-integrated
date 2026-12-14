@@ -12,7 +12,6 @@
   var SUPABASE_URL = 'https://hplndiuoohantbalixwu.supabase.co';
   var SUPABASE_KEY = 'sb_publishable_xO8KB46SzMx8KeuEE-OVSw_su22mv9X';
   var sb = null;
-  window.__ltGetSb = function () { return getSb(); };
   function getSb() { if (!sb && window.supabase) sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY); return sb; }
 
   var qs = new URLSearchParams(location.search);
@@ -20,7 +19,7 @@
     rid: qs.get('rid'), code: qs.get('code'), name: qs.get('name'),
     school: qs.get('school'), grade: qs.get('grade'), date: qs.get('date'),
     branch: qs.get('branch'), viewId: qs.get('view'), answerFor: qs.get('answerFor'),
-    exam: qs.get('exam'), wtype: qs.get('wtype')   // 목록에서 미리 고른 시험지·Writing 유형(통합관리 성적 입력 탭)
+    exam: qs.get('exam'), wtype: qs.get('wtype'), iv: qs.get('iv')   // 목록에서 미리 고른 시험지·Writing 유형(통합관리 성적 입력 탭)
   };
   window.__LT_ENTRY = P;
   /* 2026-11-02 — 어드민 "성적표 보기"(?view=)로 열람할 때 원본 행을 기억해둔다 —
@@ -281,9 +280,18 @@
     if (P.viewId) { renderViewMode(); return; }
     if (P.answerFor) { showAnswerDirect(P.answerFor); return; }
     prefill();
-    window.__ltPrefill = prefill;
-    /* 성적 입력 목록에서 [채점 시작]으로 들어오면(시험지가 D1~L4) 새 인터뷰 화면부터 연다(entry.js) */
-    if (P.rid && window.LTEntry && window.LTEntry.wants(P.exam)) window.LTEntry.open().then(function (ok) { if (!ok) { /* 못 열면 예전 입력 폼이 그대로 보이게 */ var a = document.getElementById('app'); if (a && !a.innerHTML.trim()) { renderHome(); prefill(); } } });
+    /* 통합관리 성적 입력 화면에서 미리 입력한 인터뷰 값(?iv=L:B,V:C,...)을 채점 화면의 인터뷰 칸에 채운다.
+       그 칸(chess-speak-*·chess-read-*)은 '다음'을 눌러 채점 화면이 그려질 때 생기므로 그때까지 지켜본다. */
+    if (P.iv && appEl) {
+      var IVID = { L: 'chess-speak-listening', V: 'chess-speak-vocabulary', C: 'chess-speak-complexity', P: 'chess-speak-phonics', RF: 'chess-read-fluency', RC: 'chess-read-complexity', R: 'chess-read-comprehension' };
+      var pairs = String(P.iv).split(',').map(function (x) { return x.split(':'); });
+      var ivMo = new MutationObserver(function () {
+        if (!document.getElementById('chess-speak-listening')) return;
+        pairs.forEach(function (kv) { var el = document.getElementById(IVID[kv[0]]); if (el && /^[A-D]$/.test(kv[1])) el.value = kv[1]; });
+        ivMo.disconnect();
+      });
+      ivMo.observe(appEl, { childList: true, subtree: true });
+    }
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();

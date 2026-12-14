@@ -4145,11 +4145,35 @@ function ltExamOpts(grade,branchId){
 function ltIsOldPaper(r,res){
   return !!(res && res.report_type==='chess' && LT_NEW_TEST_BRANCHES.indexOf(r.branch_id)>=0 && res.dv!=='v2');
 }
-function ltPick(rid){ const m=(wonmuState.ltPick=wonmuState.ltPick||{}); return (m[rid]=m[rid]||{exam:'',wtype:''}); }
+/* 목록에서 고른 시험지·Writing 은 DB(lt_interview_drafts)에 바로 저장한다 — 창을 나갔다 다시 들어와도(채점 시작을 안 했어도) 그대로.
+   예전엔 화면 변수에만 있어서 나가면 사라졌다. */
+function ltDraft(rid){
+  if(!ltDrafts[rid]){ const r=reservations.find(x=>x.id===rid); ltDrafts[rid]={reservation_id:rid,branch_id:r?r.branch_id:null,exam_key:'',wtype:null,interview:{speaking:{}}}; }
+  const d=ltDrafts[rid]; if(!d.interview) d.interview={}; if(!d.interview.speaking) d.interview.speaking={};
+  return d;
+}
+function ltPick(rid){ const d=ltDrafts[rid]; return {exam:(d&&d.exam_key)||'', wtype:(d&&d.wtype)?String(d.wtype):''}; }
+let _ltDraftTimer={};
+function ltDraftSave(rid){
+  if(!ltDraftOk) return;
+  clearTimeout(_ltDraftTimer[rid]);
+  _ltDraftTimer[rid]=setTimeout(async()=>{
+    const d=ltDraft(rid);
+    const row={reservation_id:rid,branch_id:d.branch_id,exam_key:d.exam_key||null,wtype:d.wtype||null,interview:d.interview,updated_at:new Date().toISOString()};
+    const { error }=await sb.from('lt_interview_drafts').upsert(row);
+    if(error){ console.error('임시 저장 실패',error); toast('저장하지 못했어요. 다시 눌러 주세요','err'); }
+  },200);
+}
 function ltPickSet(rid,k,v){
-  const o=ltPick(rid); o[k]=v;
-  if(k==='exam' && LT_CHESS_EXAMS.indexOf(v)<0) o.wtype='';   // 체스 시험지가 아니면 Writing 은 없다
-  const m=document.getElementById('ltsMain'); if(m) m.innerHTML=ltScoreMain();
+  const d=ltDraft(rid);
+  if(k==='exam'){ d.exam_key=v; if(LT_CHESS_EXAMS.indexOf(v)<0){ d.wtype=null; } }
+  else d.wtype=v?parseInt(v,10):null;
+  ltDraftSave(rid); ltsRefresh();
+}
+function ltsRefresh(){
+  const w=document.getElementById('ltsWrap'); if(!w) return;
+  /* 입력 화면(data-m=e)에서 목록으로 돌아오거나 그 반대일 때는 통째로 바꾸고, 목록 안에서는 표만 바꾼다 */
+  if(wonmuState.ltEntry || w.getAttribute('data-m')==='e') w.outerHTML=renderLtScore(); else { const m=document.getElementById('ltsMain'); if(m) m.innerHTML=ltScoreMain(); }
 }
 const LT_DOW=['일','월','화','수','목','금','토'];
 function ltDateDow(d){ const x=new Date(d+'T00:00:00'); return isNaN(x)?'':LT_DOW[x.getDay()]; }
@@ -4177,7 +4201,7 @@ function ltScoreMain(){
         :isC?`<select class="lts-dd" onchange="ltPickSet('${r.id}','wtype',this.value)"><option value="">Writing 유형 선택</option>${[1,2,3,4,5].map(n=>`<option value="${n}" ${String(pk.wtype)===String(n)?'selected':''}>Type${n} · ${LT_WTYPE[n]}</option>`).join('')}</select>`
         :'<div class="lts-dd na">해당 없음</div>';
       const ready=st==='wait' && pk.exam && (!isC || pk.wtype);
-      btn=st==='wait'?`<button class="lts-bt ${ready?'f':'off'}" ${ready?`onclick="openScoreTest('${r.id}')"`:'disabled'}>채점 시작</button>`:'';
+      btn=st==='wait'?`<button class="lts-bt ${ready?'f':'off'}" ${ready?`onclick="ltStart('${r.id}')"`:'disabled'}>채점 시작</button>`:'';
     }
     const hasSc=st==='done'&&res.total_score!=null&&res.total_score!=='';
     /* 점수 칸: 레벨은 굵게, 점수는 그 아래 작게. 아직 채점 전이면 줄 하나(—) */
@@ -4191,14 +4215,62 @@ function ltScoreMain(){
     ${list.length>CAP?`<div class="lts-more">${CAP}명까지만 보여요. 이름으로 찾으면 줄어요.</div>`:''}`;
 }
 function renderLtScore(){
+  if(wonmuState.ltEntry && reservations.find(x=>x.id===wonmuState.ltEntry)) return ltEntryHtml();
+  wonmuState.ltEntry=null;
   const p=wonmuState.ltScorePeriod||'today';
-  return `<div class="lts-wrap"><div class="lts-bar"><input id="ltsQ" class="lts-in" placeholder="이름 · 학교로 찾기" value="${esc(wonmuState.ltScoreQ||'')}" oninput="ltScoreFind(this.value)">
+  return `<div class="lts-wrap" id="ltsWrap"><div class="lts-bar"><input id="ltsQ" class="lts-in" placeholder="이름 · 학교로 찾기" value="${esc(wonmuState.ltScoreQ||'')}" oninput="ltScoreFind(this.value)">
     <select class="lts-sel" onchange="ltScorePeriod(this.value)"><option value="today" ${p==='today'?'selected':''}>오늘</option><option value="week" ${p==='week'?'selected':''}>이번 주</option><option value="sem" ${p==='sem'?'selected':''}>이번 학기</option></select></div>
     <div id="ltsMain">${ltScoreMain()}</div></div>`;
 }
+/* ---- 인터뷰 입력 화면 (이 화면 안에서 바로) ----
+   [채점 시작] → 목록이 이 화면으로 바뀐다: 위에 같은 날 학생 이름표, 아래에 인터뷰 항목 A~D 버튼.
+   누를 때마다 lt_interview_drafts 에 저장되므로 3칸만 하고 나가도 거기까지 남는다(점수가 아니라 임시 입력).
+   항목은 CHESS 채점 화면(leveltest/chess.js buildChessRubricInputs)과 같다 — I1·D1 = L V C P / D2 = L V C P RF RC R / D3~L4 = L V C RF RC R.
+   인터뷰에는 Writing 항목을 넣지 않는다(운영자). 지필·Writing·결과 단계는 아직 예전 채점 화면(leveltest)을 연다. */
+const LT_IV={L:['Listening','청취력'],V:['Vocabulary','어휘력'],C:['Speaking - Complexity','회화 문장 수준'],P:['Phonics','파닉스'],RF:['Reading Fluency','유창성'],RC:['Reading - Complexity','문장 수준'],R:['Comprehension','이해력']};
+function ltIvKeys(exam){ return (exam==='I1'||exam==='D1')?['L','V','C','P']:exam==='D2'?['L','V','C','P','RF','RC','R']:['L','V','C','RF','RC','R']; }
+function ltStart(rid){
+  const pk=ltPick(rid);
+  if(LT_CHESS_EXAMS.indexOf(pk.exam)>=0){ wonmuState.ltEntry=rid; ltsRefresh(); window.scrollTo(0,0); }
+  else openScoreTest(rid);
+}
+function ltEntryBack(){ wonmuState.ltEntry=null; ltsRefresh(); }
+function ltEntryPick(rid){
+  const res=ltResults[rid]; if(res){ openScoreView(res.id); return; }
+  wonmuState.ltEntry=rid; ltsRefresh();
+}
+function ltIvSet(rid,k,v){ const d=ltDraft(rid); d.interview.speaking[k]=v; ltDraftSave(rid); ltsRefresh(); }
+function ltIvNext(rid){
+  const pk=ltPick(rid), d=ltDraft(rid), keys=ltIvKeys(pk.exam), sp=d.interview.speaking, miss=keys.filter(k=>!sp[k]);
+  if(!pk.wtype){ toast('Writing 유형을 먼저 골라 주세요','err'); return; }
+  if(miss.length && !confirm('입력하지 않은 인터뷰 '+miss.length+'칸('+miss.join(', ')+')은 A로 들어가요. 계속할까요?')) return;
+  openScoreTest(rid);
+}
+function ltEntryHtml(){
+  const rid=wonmuState.ltEntry, r=reservations.find(x=>x.id===rid), pk=ltPick(rid), d=ltDraft(rid), sp=d.interview.speaking;
+  const day=String(r.reserved_date||'').slice(0,10);
+  const mates=reservations.filter(x=>x.branch_id===r.branch_id && String(x.reserved_date||'').slice(0,10)===day && ['canceled','noshow','parent_only'].indexOf(x.status)<0)
+    .sort((a,b)=>String(a.reserved_time||'').localeCompare(String(b.reserved_time||'')));
+  const dot=x=>ltResults[x.id]?'g':(ltDrafts[x.id]&&ltDrafts[x.id].interview&&Object.keys((ltDrafts[x.id].interview.speaking)||{}).length?'w':'');
+  const chips=mates.map(x=>`<span class="lse-chip${x.id===rid?' on':''}" onclick="ltEntryPick('${x.id}')"><i class="lse-d ${dot(x)}"></i>${esc(x.student_name||'')}</span>`).join('');
+  const opts=ltExamOpts(r.grade,r.branch_id);
+  const keys=ltIvKeys(pk.exam), n=keys.filter(k=>sp[k]).length;
+  const row=k=>`<div class="lse-row"><div class="lse-l">${k} · ${esc(LT_IV[k][0])}<small>${esc(LT_IV[k][1])}</small></div><div class="lse-ab">${['A','B','C','D'].map(v=>`<u class="${sp[k]===v?'on':''}" onclick="ltIvSet('${rid}','${k}','${v}')">${v}</u>`).join('')}</div></div>`;
+  const rd=k=>k.charAt(0)==='R';
+  const dy=ltDateDow(day);
+  return `<div class="lts-wrap" id="ltsWrap" data-m="e"><div class="lse-chips"><span class="lse-back" onclick="ltEntryBack()">‹ 목록</span>${chips}</div>
+    ${ltDraftOk?'':'<div class="lse-warn">임시 저장 표가 없어서 입력한 내용이 저장되지 않아요.</div>'}
+    <div class="lse-who"><b>${esc(r.student_name||'')}</b><span>${esc([r.grade,r.school].filter(Boolean).join(' · '))} · ${esc(day.slice(5).replace('-','/'))}(${dy}) ${esc(String(r.reserved_time||'').slice(0,5))}</span>
+      <select class="lse-sel" onchange="ltPickSet('${rid}','exam',this.value)"><option value="">시험지 선택</option>${opts.map(o=>`<option value="${esc(o)}" ${pk.exam===o?'selected':''}>${esc(o)}</option>`).join('')}</select>
+      ${LT_CHESS_EXAMS.indexOf(pk.exam)>=0?`<select class="lse-sel" onchange="ltPickSet('${rid}','wtype',this.value)"><option value="">Writing 유형 선택</option>${[1,2,3,4,5].map(t=>`<option value="${t}" ${String(pk.wtype)===String(t)?'selected':''}>Type${t} · ${LT_WTYPE[t]}</option>`).join('')}</select>`:''}</div>
+    <div class="lse-card"><div class="lse-steps"><div class="d">유형</div><div class="on">인터뷰</div><div>지필</div><div>Writing</div><div>결과</div></div>
+      ${LT_CHESS_EXAMS.indexOf(pk.exam)<0?'<div class="lse-empty">위에서 CHESS 시험지를 고르세요</div>'
+       :`<div class="lse-gh">SPEAKING</div>${keys.filter(k=>!rd(k)).map(row).join('')}<div class="lse-gh" style="margin-top:14px">READING</div>${keys.filter(rd).map(row).join('')}`}
+      <div class="lse-foot"><span class="lse-t">입력한 만큼만 저장돼요 · ${n} / ${keys.length}칸 입력됨</span><button class="lse-b p" onclick="ltIvNext('${rid}')">지필 채점으로 ›</button></div></div></div>`;
+}
 function ltScoreFind(v){ wonmuState.ltScoreQ=v; const m=document.getElementById('ltsMain'); if(m) m.innerHTML=ltScoreMain(); }
 function ltScorePeriod(v){ wonmuState.ltScorePeriod=v; const m=document.getElementById('ltsMain'); if(m) m.innerHTML=ltScoreMain(); }
-function ltSetTab(t){ wonmuState.ltTab=t; renderWonmuBody(); window.scrollTo(0,0); }
+function ltSetTab(t){ wonmuState.ltTab=t; wonmuState.ltEntry=null; renderWonmuBody(); window.scrollTo(0,0); }
 function anSetBranch(v){ wonmuState.anBranch=v; renderWonmuBody(); }
 function anSetType(v){ wonmuState.anType=v; renderWonmuBody(); }
 function anSetPeriod(v){ wonmuState.anPeriod=parseInt(v,10); renderWonmuBody(); }
@@ -4449,6 +4521,7 @@ function anExportCsv(){
 
 /* 인원현황(renderInwon 등) → inwon.js 로 분리됨 */
 
+let ltDrafts={}, ltDraftOk=true;   // reservation_id → 성적 입력 임시 저장 { exam_key, wtype, interview:{speaking:{L:'B',..}} }
 let ltResults={};   // reservation_id → { id, assigned_level, total_score }
 /* 서버는 한 번에 1000줄까지만 준다(Supabase 기본). 예전 레벨테스트 불러오기는 한 번만 불러서, 예약이 1000건을 넘자
    **뒤쪽(새로 들어온 11월 예약)이 조용히 잘렸다** — 손영우·오주원이 응시자 상세 검색에 안 뜬 원인으로 의심된다.
@@ -4471,6 +4544,10 @@ async function loadLtResults(){
     const data = await sbSelectAll('level_test_results','id,reservation_id,assigned_level,total_score,report_type,exam_key,created_at,dv:result_json->>dataVersion','created_at');
     ltResults={};
     (data||[]).forEach(r=>{ if(r.reservation_id) ltResults[r.reservation_id]=r; });  // 같은 예약 여러개면 최신 유지
+    /* 성적 입력 화면에서 미리 고른 시험지·Writing 유형·인터뷰 입력(임시). 표가 없으면(SQL 전) 조용히 비워 둔다. */
+    ltDrafts={}; ltDraftOk=true;
+    try{ const dr=await sb.from('lt_interview_drafts').select('*').range(0,4999); if(dr.error) throw dr.error; (dr.data||[]).forEach(x=>{ ltDrafts[x.reservation_id]=x; }); }
+    catch(e){ ltDraftOk=false; console.warn('임시 저장 표를 못 읽음', e&&e.message); }
   }catch(e){ console.error('성적 로드 실패', e); }
 }
 async function ensureReservations(){
@@ -4740,6 +4817,8 @@ function openScoreTest(rid){
   const r=reservations.find(x=>x.id===rid); if(!r){ toast('예약을 찾을 수 없어요','err'); return; }
   const pk=ltPick(r.id), q=new URLSearchParams({ rid:r.id, code:r.student_code||'', name:r.student_name||'', school:r.school||'', grade:r.grade||'', date:String(r.reserved_date||'').slice(0,10), branch:r.branch_id||'' });
   if(pk.exam) q.set('exam',pk.exam); if(pk.wtype) q.set('wtype',pk.wtype);
+  const sp=(ltDrafts[r.id]&&ltDrafts[r.id].interview&&ltDrafts[r.id].interview.speaking)||{}, iv=Object.keys(sp).map(k=>k+':'+sp[k]).join(',');
+  if(iv) q.set('iv',iv);
   ltOverlay('leveltest/index.html?'+q.toString());
 }
 function openScoreView(resultId){ ltOverlay('leveltest/index.html?view='+encodeURIComponent(resultId)); }

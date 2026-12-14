@@ -1109,3 +1109,26 @@ select.lts-dd{line-height:normal;cursor:pointer}
 .wscope .lts-tb th{padding:11px 14px}
 .wscope .lts-a{text-align:left}
 .wscope .lts-a .lts-bt{vertical-align:middle}
+
+/* 성적 입력 — 인터뷰 입력 화면 (app.js ltEntryHtml). 접두사 lse- */
+.wscope .lse-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:#fff;border:1px solid #eeecf5;border-radius:18px;padding:12px 14px;margin-bottom:14px}
+.wscope .lse-back{font-size:13px;font-weight:700;color:var(--wbrand);padding:7px 12px;border-radius:999px;border:1px solid #ddd8f0;cursor:pointer;margin-right:6px}
+.wscope .lse-chip{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;padding:7px 13px;border-radius:999px;background:#f5f5f7;color:#4a4560;cursor:pointer}
+.wscope .lse-chip.on{background:#6b5fb5;color:#fff}
+.wscope .lse-d{width:8px;height:8px;border-radius:50%;background:#d1d1d6;display:inline-block}.wscope .lse-d.w{background:#f2b705}.wscope .lse-d.g{background:#30b863}
+.wscope .lse-who{display:flex;align-items:center;gap:10px;margin:6px 0 14px;flex-wrap:wrap}.wscope .lse-who b{font-size:22px}.wscope .lse-who span{font-size:13px;color:var(--wink3)}
+.wscope .lse-sel{height:36px;border:1px solid #d9d4ee;border-radius:11px;background:#fff;padding:0 12px;font-size:13px;font-family:inherit;color:var(--wink2);min-width:150px}
+.wscope .lse-card{background:#fff;border-radius:22px;border:1px solid #eeecf5;padding:22px 26px}
+.wscope .lse-steps{display:flex;margin:6px 0 20px}.wscope .lse-steps div{flex:1;text-align:center;font-size:12.5px;color:#a09ab4;position:relative;padding-top:20px}
+.wscope .lse-steps div:before{content:'';position:absolute;top:5px;left:50%;width:11px;height:11px;border-radius:50%;background:#e2dcf2;transform:translateX(-50%);z-index:2}
+.wscope .lse-steps div:after{content:'';position:absolute;top:10px;left:-50%;width:100%;height:2px;background:#e2dcf2}.wscope .lse-steps div:first-child:after{display:none}
+.wscope .lse-steps .d{color:#6b5fb5}.wscope .lse-steps .d:before,.wscope .lse-steps .d:after{background:#9a8fd8}.wscope .lse-steps .on{color:#1d1d1f;font-weight:700}.wscope .lse-steps .on:before{background:#6b5fb5;box-shadow:0 0 0 4px #e3def5}
+.wscope .lse-gh{font-size:12px;font-weight:700;color:#9a8fd8;margin:6px 0 4px;letter-spacing:.5px}
+.wscope .lse-row{display:flex;align-items:center;padding:13px 4px;border-top:1px solid #f3f1f8}
+.wscope .lse-l{width:240px;font-weight:600;font-size:14px;color:#4a4560}.wscope .lse-l small{display:block;font-weight:400;color:#9a97a8;font-size:11.5px;margin-top:2px}
+.wscope .lse-ab{display:flex;gap:8px}.wscope .lse-ab u{text-decoration:none;width:64px;height:40px;border-radius:12px;background:#f5f5f7;display:flex;align-items:center;justify-content:center;font-weight:600;color:#6b6780;font-size:14px;cursor:pointer}
+.wscope .lse-ab u:hover{background:#ebe8f6}.wscope .lse-ab u.on{background:#6b5fb5;color:#fff}
+.wscope .lse-empty{padding:40px 0;text-align:center;color:#a09ab4;font-size:14px}
+.wscope .lse-foot{display:flex;align-items:center;gap:10px;margin-top:20px;padding-top:16px;border-top:1px solid #f0eef6}.wscope .lse-t{flex:1;color:var(--wink3);font-size:12.5px}
+.wscope .lse-b{border:1px solid #ddd8f0;background:#fff;color:#6b5fb5;border-radius:999px;padding:11px 24px;font-size:14px;font-weight:600;font-family:inherit;cursor:pointer}.wscope .lse-b.p{background:#6b5fb5;border-color:#6b5fb5;color:#fff}
+.wscope .lse-warn{background:#fdf1f1;color:#b4373c;border-radius:12px;padding:10px 14px;font-size:13px;margin-bottom:12px}
