@@ -4173,7 +4173,7 @@ function ltPickSet(rid,k,v){
 function ltsRefresh(){
   const w=document.getElementById('ltsWrap'); if(!w) return;
   /* 입력 화면(data-m=e)에서 목록으로 돌아오거나 그 반대일 때는 통째로 바꾸고, 목록 안에서는 표만 바꾼다 */
-  if(wonmuState.ltEntry || w.getAttribute('data-m')==='e') w.outerHTML=renderLtScore(); else { const m=document.getElementById('ltsMain'); if(m) m.innerHTML=ltScoreMain(); }
+  if(wonmuState.ltEntry || wonmuState.ltBulk || w.getAttribute('data-m')==='e') w.outerHTML=renderLtScore(); else { const m=document.getElementById('ltsMain'); if(m) m.innerHTML=ltScoreMain(); }
 }
 const LT_DOW=['일','월','화','수','목','금','토'];
 function ltDateDow(d){ const x=new Date(d+'T00:00:00'); return isNaN(x)?'':LT_DOW[x.getDay()]; }
@@ -4215,11 +4215,12 @@ function ltScoreMain(){
     ${list.length>CAP?`<div class="lts-more">${CAP}명까지만 보여요. 이름으로 찾으면 줄어요.</div>`:''}`;
 }
 function renderLtScore(){
+  if(wonmuState.ltBulk) return ltBulkHtml();
   if(wonmuState.ltEntry && reservations.find(x=>x.id===wonmuState.ltEntry)) return ltEntryHtml();
   wonmuState.ltEntry=null;
   const p=wonmuState.ltScorePeriod||'today';
   return `<div class="lts-wrap" id="ltsWrap"><div class="lts-bar"><input id="ltsQ" class="lts-in" placeholder="이름 · 학교로 찾기" value="${esc(wonmuState.ltScoreQ||'')}" oninput="ltScoreFind(this.value)">
-    <select class="lts-sel" onchange="ltScorePeriod(this.value)"><option value="today" ${p==='today'?'selected':''}>오늘</option><option value="week" ${p==='week'?'selected':''}>이번 주</option><option value="sem" ${p==='sem'?'selected':''}>이번 학기</option></select></div>
+    <select class="lts-sel" onchange="ltScorePeriod(this.value)"><option value="today" ${p==='today'?'selected':''}>오늘</option><option value="week" ${p==='week'?'selected':''}>이번 주</option><option value="sem" ${p==='sem'?'selected':''}>이번 학기</option></select><button class="lts-bt" onclick="ltBulkOpen()">일괄 입력</button></div>
     <div id="ltsMain">${ltScoreMain()}</div></div>`;
 }
 /* ---- 인터뷰 입력 화면 (이 화면 안에서 바로) ----
@@ -4290,8 +4291,8 @@ function ltPaperGet(rid,exam){
     const meta=w.getChessMeta(exam);
     _ltPaper[ck].info={ key:Array.from(key), alts:key.map((_,i)=>Array.from(w.chessAltFor(exam,i)||[])), subj:key.map((_,i)=>!!(v2&&w.chessIsSubjV2(exam,i))),
       secs:ltSecsOf(exam,v2,key.length), gram:meta.hasGrammar?10:0, match:(u,c,a)=>w.chessAnswerMatches(u,c,a) };
-    if(wonmuState.ltEntry===rid && wonmuState.ltStep==='paper') ltsRefresh();
-  }).catch(()=>{ _ltPaper[ck]={info:null,fail:true}; if(wonmuState.ltEntry===rid) ltsRefresh(); });
+    if((wonmuState.ltEntry===rid && wonmuState.ltStep==='paper')||wonmuState.ltBulk) ltsRefresh();
+  }).catch(()=>{ _ltPaper[ck]={info:null,fail:true}; if(wonmuState.ltEntry===rid||wonmuState.ltBulk) ltsRefresh(); });
   return null;
 }
 function ltAnsCls(info,i,val){
@@ -4383,12 +4384,12 @@ function ltResultHtml(rid,pk){
   <div class="lsr-bx"><h4>틀린 문항 ${c.wrong.length}개${c.n-c.answered?` <small style="font-weight:500;color:#9a97a8">· 입력 안 한 ${c.n-c.answered}문항은 따로 표시 안 함</small>`:''}</h4>
     <div class="lsr-wr">${c.wrong.length?c.wrong.map(x=>`<span>${x.no}번<em>내 답 ${esc(x.user)} · 정답 ${esc(x.answer)}</em></span>`).join(''):'<em style="color:#9a97a8;font-style:normal;font-size:13px">틀린 문항이 없어요</em>'}</div></div>`;
 }
-async function ltResSave(rid){
-  const c=_ltRes[rid]; if(!c||!c.ok){ toast('계산이 끝나지 않았어요','err'); return; }
+async function ltResSave(rid,quiet){
+  const c=_ltRes[rid]; if(!c||!c.ok){ toast('계산이 끝나지 않았어요','err'); return false; }
   const r=reservations.find(x=>x.id===rid), ex=ltResults[rid], day=String(r.reserved_date||'').slice(0,10);
-  if(c.answered<c.n && !confirm('지필 답안을 '+(c.n-c.answered)+'문항 입력하지 않았어요. 빈 문항은 틀린 것으로 저장돼요. 저장할까요?')) return;
-  if(c.blank && !confirm('입력하지 않은 인터뷰 '+c.blank+'칸은 A로 저장돼요. 저장할까요?')) return;
-  if(ex && !confirm('이미 저장된 성적이 있어요. 지금 값으로 덮어쓸까요?')) return;
+  if(!quiet && c.answered<c.n && !confirm('지필 답안을 '+(c.n-c.answered)+'문항 입력하지 않았어요. 빈 문항은 틀린 것으로 저장돼요. 저장할까요?')) return false;
+  if(!quiet && c.blank && !confirm('입력하지 않은 인터뷰 '+c.blank+'칸은 A로 저장돼요. 저장할까요?')) return false;
+  if(!quiet && ex && !confirm('이미 저장된 성적이 있어요. 지금 값으로 덮어쓸까요?')) return false;
   const sess=Object.assign({},c.sess,{assignedLevel:c.level});
   const row={reservation_id:rid,branch_id:r.branch_id,student_code:r.student_code||null,student_name:r.student_name||null,school:r.school||null,grade:r.grade||null,test_date:day,
     exam_key:c.sess.examName,exam_title:c.sess.examName,report_type:'chess',assigned_level:c.level,total_score:c.total,result_json:sess};
@@ -4397,11 +4398,151 @@ async function ltResSave(rid){
     if(res.error) throw res.error;
     const id=ex?ex.id:(res.data&&res.data[0]&&res.data[0].id);
     const u=await sb.from('level_test_reservations').update({status:'attended',test_level:c.level,test_score:c.total}).eq('id',rid); if(u.error) throw u.error;
+    if(quiet){ ltResults[rid]={id,reservation_id:rid,report_type:'chess',exam_key:c.sess.examName,assigned_level:c.level,total_score:c.total}; return true; }
     await ensureReservations();
     toast('결과가 저장됐어요 ✓');
     if(wonmuState.ltEntry===rid){ ltsRefresh(); }
     if(id) openScoreView(id);
-  }catch(e){ console.error(e); toast('저장 실패: '+(e.message||e),'err'); }
+    return true;
+  }catch(e){ console.error(e); toast('저장 실패: '+(e.message||e),'err'); return false; }
+}
+/* ---- 일괄 입력 (설명회처럼 한꺼번에 시험 본 날) ----
+   그날 시험 본 학생을 시험지별 표로 한 번에 입력한다(학생별 입력 화면과 같은 단계·같은 저장: lt_interview_drafts).
+   인터뷰·Writing 칸은 '누를 때마다 빈칸→A→B→C(→D)' 로 바뀌고, 키보드 A·B·C·D 로도 바로 넣을 수 있다(넣으면 오른쪽 칸으로).
+   지필은 번호를 치면 정답 초록·오답 분홍으로 칠해진다. 결과 탭의 `입력된 학생 모두 저장` 이 학생별 화면의 `결과 저장`과 같은 저장을 한꺼번에 한다. */
+const LT_BK_STEPS=[['iv','인터뷰'],['paper','지필'],['wr','Writing'],['res','결과']];
+function ltBulkOpen(){ wonmuState.ltEntry=null; wonmuState.ltBulk={exam:null,sub:'iv'}; ltsRefresh(); window.scrollTo(0,0); }
+function ltBulkClose(){ wonmuState.ltBulk=null; ltsRefresh(); }
+function ltBkExam(e){ wonmuState.ltBulk.exam=e; ltsRefresh(); }
+function ltBkSub(s){ wonmuState.ltBulk.sub=s; if(s==='res') Object.keys(_ltRes).forEach(k=>delete _ltRes[k]); ltsRefresh(); }
+function ltBkStudents(){
+  const R=ltScoreRange();
+  return ltScoreList().filter(r=>!ltResults[r.id] && String(r.reserved_date||'').slice(0,10)<=R.today);
+}
+function ltBkGroups(){
+  const st=ltBkStudents(), g={none:[]};
+  LT_CHESS_EXAMS.forEach(e=>g[e]=[]);
+  st.forEach(r=>{ const e=ltPick(r.id).exam; if(!e) g.none.push(r); else if(g[e]) g[e].push(r); });
+  return g;
+}
+const LT_BK_OPT={iv:['','A','B','C','D'],wr:['','A','B','C']};
+function ltBkCell(rid,m,k,v){ return `<td><u class="lbc ${v}" tabindex="0" data-f="1" data-m="${m}" data-r="${rid}" data-k="${k}" onclick="ltBkClick(this)" oncontextmenu="return ltBkClr(event,this)" onkeydown="ltBkKey(event,this)">${v}</u></td>`; }
+function ltBkApply(el,v){
+  const rid=el.dataset.r, m=el.dataset.m, d=ltDraft(rid);
+  if(m==='iv'){ if(v) d.interview.speaking[el.dataset.k]=v; else delete d.interview.speaking[el.dataset.k]; }
+  else { const t=parseInt(ltPick(rid).wtype,10); ltWrGrades(rid,t)[+el.dataset.k]=v; }
+  el.className='lbc '+v; el.textContent=v; ltDraftSave(rid); ltBkRowTxt(rid,m);
+}
+function ltBkRowTxt(rid,m){
+  const e=document.getElementById('lbn-'+rid); if(!e) return; const pk=ltPick(rid);
+  if(m==='iv'){ const ks=ltIvKeys(pk.exam), sp=ltDraft(rid).interview.speaking; e.textContent=ks.filter(k=>sp[k]).length+' / '+ks.length; }
+  else if(m==='wr'){ const t=parseInt(pk.wtype,10), a=ltWrGrades(rid,t), c={A:0,B:0,C:0}; a.forEach(v=>{ if(c[v]!=null) c[v]++; }); e.textContent=(c.A+c.B+c.C)?`A ${c.A} · B ${c.B} · C ${c.C}`:'—'; }
+  else if(m==='paper'){ const inf=ltPaperGet(rid,pk.exam); if(inf){ const s=ltPaperStat(rid,inf); e.innerHTML=`${s.f} / ${s.n}<b>${s.ok}</b>`; } }
+}
+function ltBkClick(el){ const o=LT_BK_OPT[el.dataset.m], i=o.indexOf(el.textContent.trim()); ltBkApply(el,o[(i+1)%o.length]); }
+function ltBkClr(ev,el){ ev.preventDefault(); ltBkApply(el,''); return false; }
+function ltBkMove(el,dx,dy){
+  const tr=el.closest('tr'); let t=null;
+  if(dx){ const f=Array.from(tr.querySelectorAll('[data-f]')), i=f.indexOf(el)+dx; t=f[i]; }
+  else { let r=tr; do{ r=dy>0?r.nextElementSibling:r.previousElementSibling; }while(r&&!r.querySelector('[data-f]')); if(r){ const f=Array.from(tr.querySelectorAll('[data-f]')), i=f.indexOf(el); t=r.querySelectorAll('[data-f]')[i]||null; } }
+  if(t){ t.focus(); if(t.select) t.select(); }
+}
+function ltBkKey(ev,el){
+  const k=ev.key, o=LT_BK_OPT[el.dataset.m];
+  if(/^[a-dA-D]$/.test(k)){ const v=k.toUpperCase(); if(o.indexOf(v)>=0){ ev.preventDefault(); ltBkApply(el,v); ltBkMove(el,1,0); } }
+  else if(k==='Backspace'||k==='Delete'){ ev.preventDefault(); ltBkApply(el,''); }
+  else if(k==='ArrowRight'){ ev.preventDefault(); ltBkMove(el,1,0); } else if(k==='ArrowLeft'){ ev.preventDefault(); ltBkMove(el,-1,0); }
+  else if(k==='ArrowDown'){ ev.preventDefault(); ltBkMove(el,0,1); } else if(k==='ArrowUp'){ ev.preventDefault(); ltBkMove(el,0,-1); }
+  else if(k===' '||k==='Enter'){ ev.preventDefault(); ltBkClick(el); }
+}
+/* 지필 칸: 객관식은 정답 글자 수만큼 치면 다음 칸, 주관식은 Enter */
+function ltBkAns(rid,n,el){
+  const pk=ltPick(rid), info=ltPaperGet(rid,pk.exam); if(!info) return;
+  const d=ltDraft(rid); if(String(el.value).trim()==='') delete d.interview.answers[n]; else d.interview.answers[n]=el.value;
+  ltDraftSave(rid); el.className=('lbk-i '+ltAnsCls(info,n-1,el.value)).trim(); ltBkRowTxt(rid,'paper');
+  if(!info.subj[n-1] && el.value && _ltNorm(el.value).length>=_ltNorm(info.key[n-1]).length) ltBkMove(el,1,0);
+}
+function ltBkAnsKey(ev,el){
+  const k=ev.key;
+  if(k==='Enter'||k==='ArrowRight'){ ev.preventDefault(); ltBkMove(el,1,0); } else if(k==='ArrowLeft'||(k==='Backspace'&&el.value==='')){ ev.preventDefault(); ltBkMove(el,-1,0); }
+  else if(k==='ArrowDown'){ ev.preventDefault(); ltBkMove(el,0,1); } else if(k==='ArrowUp'){ ev.preventDefault(); ltBkMove(el,0,-1); }
+}
+function ltBkName(r){ return `<td class="lbk-n"><b>${esc(r.student_name||'')}</b><small>${esc([r.grade,r.school].filter(Boolean).join(' · '))}</small></td>`; }
+function ltBulkHtml(){
+  const B=wonmuState.ltBulk, g=ltBkGroups();
+  const order=LT_CHESS_EXAMS.filter(e=>g[e].length);
+  if(g.none.length) order.push('none');
+  if(!B.exam||order.indexOf(B.exam)<0) B.exam=order[0]||null;
+  const tabs=order.map(e=>`<b class="${B.exam===e?'on':''}" onclick="ltBkExam('${e}')">${e==='none'?'시험지 미선택':e} <small>${g[e].length}</small></b>`).join('');
+  const subs=LT_BK_STEPS.map(s=>`<i class="${B.sub===s[0]?'on':''}" onclick="ltBkSub('${s[0]}')">${s[1]}</i>`).join('');
+  const rows=B.exam?g[B.exam]:[];
+  let body='', foot='';
+  if(!B.exam) body='<div class="lse-empty">오늘 입력할 학생이 없어요</div>';
+  else if(B.exam==='none') body=`<div class="lbk-note">시험지를 고르면 그 시험지 탭으로 옮겨져요</div><table class="lbk-tb"><tbody>${rows.map(r=>`<tr data-rid="${r.id}">${ltBkName(r)}<td><select class="lse-sel" onchange="ltPickSet('${r.id}','exam',this.value)"><option value="">시험지 선택</option>${ltExamOpts(r.grade,r.branch_id).map(o=>`<option>${esc(o)}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table>`;
+  else if(B.sub==='iv') body=ltBkIv(B.exam,rows);
+  else if(B.sub==='paper') body=ltBkPaper(B.exam,rows);
+  else if(B.sub==='wr') body=ltBkWr(B.exam,rows);
+  else body=ltBkRes(B.exam,rows);
+  const nx={iv:'paper',paper:'wr',wr:'res'}[B.sub], pv={paper:'iv',wr:'paper',res:'wr'}[B.sub];
+  foot=B.exam&&B.exam!=='none'?`<div class="lse-foot"><span class="lse-t">${B.sub==='res'?'저장하면 응시자 명단에 점수와 레벨이 올라가요':'누르는 즉시 저장돼요'}</span>${pv?`<button class="lse-b" onclick="ltBkSub('${pv}')">‹ ${LT_BK_STEPS.find(s=>s[0]===pv)[1]}</button>`:''}${nx?`<button class="lse-b p" onclick="ltBkSub('${nx}')">${LT_BK_STEPS.find(s=>s[0]===nx)[1]} ›</button>`:'<button class="lse-b p" onclick="ltBkSaveAll()">입력된 학생 모두 저장</button>'}</div>`:'';
+  return `<div class="lts-wrap" id="ltsWrap" data-m="e"><div class="lse-chips"><span class="lse-back" onclick="ltBulkClose()">‹ 목록</span><b style="font-size:15px;margin-left:6px">일괄 입력</b></div>
+    ${ltDraftOk?'':'<div class="lse-warn">임시 저장 표가 없어서 입력한 내용이 저장되지 않아요.</div>'}
+    <div class="lse-card"><div class="lbk-tabs">${tabs||'<span class="lse-t">학생 없음</span>'}</div>${B.exam&&B.exam!=='none'?`<div class="lbk-sub">${subs}</div>`:''}${body}${foot}</div></div>`;
+}
+function ltBkIv(exam,rows){
+  const ks=ltIvKeys(exam);
+  let h=`<div class="lbk-w"><table class="lbk-tb"><thead><tr><th></th>${ks.map(k=>`<th>${k}<small>${esc(LT_IV[k][0])}</small></th>`).join('')}<th>입력</th></tr></thead><tbody>`;
+  rows.forEach(r=>{ const sp=ltDraft(r.id).interview.speaking; h+=`<tr data-rid="${r.id}">${ltBkName(r)}${ks.map(k=>ltBkCell(r.id,'iv',k,sp[k]||'')).join('')}<td class="lbk-s" id="lbn-${r.id}">${ks.filter(k=>sp[k]).length} / ${ks.length}</td></tr>`; });
+  return h+'</tbody></table></div>'+ltBkLegend(true);
+}
+function ltBkLegend(d){ return `<div class="lbk-lg">칸을 누를 때마다 빈칸 → A → B → C${d?' → D':''} → 빈칸 · 키보드 ${d?'A B C D':'A B C'} 로 바로 입력 · 오른쪽 클릭 = 지우기 · 방향키로 이동</div>`; }
+function ltBkPaper(exam,rows){
+  const info=ltPaperGet(rows[0].id,exam);
+  if(!info) return '<div class="lse-empty">정답표를 불러오는 중이에요…</div>';
+  if(info.gram) return '<div class="lse-empty">서술형 문법이 있는 시험지는 학생별 입력 화면에서 입력해 주세요</div>';
+  const n=info.key.length;
+  let h1='<th></th>', h2='<th></th>';
+  info.secs.forEach(([t,s,e])=>{ e=Math.min(e,n); h1+=`<th class="lbk-sec" colspan="${e-s+1}">${esc(t)}</th>`; for(let q=s;q<=e;q++) h2+=`<th class="${q===s?'lbk-b0':''}">${q}</th>`; });
+  h1+='<th></th>'; h2+='<th>입력 · 맞은</th>';
+  let h=`<div class="lbk-w"><table class="lbk-tb lbk-p"><thead><tr>${h1}</tr><tr>${h2}</tr></thead><tbody>`;
+  rows.forEach(r=>{ const a=ltDraft(r.id).interview.answers, inf=ltPaperGet(r.id,exam)||info; h+=`<tr data-rid="${r.id}">${ltBkName(r)}`;
+    for(let q=1;q<=n;q++) h+=`<td><input class="lbk-i ${ltAnsCls(inf,q-1,a[q])}" data-f="1" value="${esc(a[q]==null?'':a[q])}" autocomplete="off" onfocus="this.select()" oninput="ltBkAns('${r.id}',${q},this)" onkeydown="ltBkAnsKey(event,this)"></td>`;
+    const s=ltPaperStat(r.id,inf); h+=`<td class="lbk-s" id="lbn-${r.id}">${s.f} / ${s.n}<b>${s.ok}</b></td></tr>`; });
+  return h+'</tbody></table></div><div class="lbk-lg">정답 글자를 치면 정답은 초록 · 오답은 분홍 · 주관식(노란 테두리)은 맞으면 1 / 틀리면 0 · Enter·방향키로 이동</div>';
+}
+function ltBkWr(exam,rows){
+  const D=ltWrData(rows[0].id);
+  if(!D) return '<div class="lse-empty">Writing 자료를 불러오는 중이에요…</div>';
+  if(D.fail) return '<div class="lse-empty">Writing 자료를 불러오지 못했어요. 새로고침해 주세요</div>';
+  const cnt=t=>t?D.TP[t].reduce((a,b)=>a+b,0):0, mx=Math.max(1,...rows.map(r=>cnt(parseInt(ltPick(r.id).wtype,10))));
+  let h=`<div class="lbk-w"><table class="lbk-tb"><thead><tr><th></th><th>유형</th>${Array.from({length:mx},(_,i)=>`<th>${i+1}</th>`).join('')}<th>A · B · C</th></tr></thead><tbody>`;
+  rows.forEach(r=>{ const pk=ltPick(r.id), t=parseInt(pk.wtype,10)||0, n=cnt(t), a=t?ltWrGrades(r.id,t):[], c={A:0,B:0,C:0}; a.forEach(v=>{ if(c[v]!=null) c[v]++; });
+    h+=`<tr data-rid="${r.id}">${ltBkName(r)}<td><select class="lse-sel" onchange="ltPickSet('${r.id}','wtype',this.value)"><option value="">유형 선택</option>${[1,2,3,4,5].map(x=>`<option value="${x}" ${t===x?'selected':''}>Type${x}</option>`).join('')}</select></td>`;
+    for(let i=0;i<mx;i++) h+=(t&&i<n)?ltBkCell(r.id,'wr',i,a[i]||''):'<td><u class="lbc x"></u></td>';
+    h+=`<td class="lbk-s" id="lbn-${r.id}">${(c.A+c.B+c.C)?`A ${c.A} · B ${c.B} · C ${c.C}`:'—'}</td></tr>`; });
+  return h+'</tbody></table></div>'+ltBkLegend(false)+'<div class="lbk-lg" style="margin-top:4px">유형마다 문항 수가 달라요 · 빗금 칸은 없는 문항 · 유형은 목록에서 고른 값이 미리 들어와요</div>';
+}
+function ltBkRes(exam,rows){
+  const need=rows.filter(r=>!_ltRes[r.id]);
+  if(need.length){ need.forEach(r=>{ _ltRes[r.id]={pending:true}; ltResCalc(r.id).then(o=>{ _ltRes[r.id]=o; }).catch(()=>{ _ltRes[r.id]={ok:false,err:true}; }).then(()=>{ if(wonmuState.ltBulk&&rows.every(x=>_ltRes[x.id]&&!_ltRes[x.id].pending)) ltsRefresh(); }); }); return '<div class="lse-empty">계산 중…</div>'; }
+  if(rows.some(r=>_ltRes[r.id].pending)) return '<div class="lse-empty">계산 중…</div>';
+  let h='<div class="lbk-w"><table class="lbk-tb"><thead><tr><th></th><th>총점</th><th>배정 레벨</th><th>객관식</th><th>Writing</th><th>상태</th></tr></thead><tbody>';
+  rows.forEach(r=>{ const c=_ltRes[r.id];
+    if(!c.ok){ h+=`<tr data-rid="${r.id}">${ltBkName(r)}<td colspan="5" class="lbk-s">${c.old?'예전 시험지 분원 — 학생별 화면에서 입력':'계산하지 못했어요'}</td></tr>`; return; }
+    const empty=c.answered===0, wc=c.wc;
+    h+=`<tr data-rid="${r.id}">${ltBkName(r)}<td class="lbk-s"><b style="font-size:16px;color:#2b2740">${empty?'—':c.total}</b></td><td class="lbk-s">${empty?'—':`<select class="lse-sel" onchange="ltResLvl('${r.id}',this.value)">${c.opts.map(o=>`<option ${o===c.level?'selected':''}>${esc(o)}</option>`).join('')}</select>`}</td><td class="lbk-s">${c.objective.totalCorrect} / ${c.n}</td><td class="lbk-s">${wc&&wc.marked?`A ${wc.A} · B ${wc.B} · C ${wc.C}`:'미입력'}</td><td class="lbk-s" style="color:${empty?'#b9b6c8':'#2c7a4b'};font-weight:700">${empty?'지필 미입력 — 저장 안 함':'저장 대기'}</td></tr>`; });
+  return h+'</tbody></table></div>';
+}
+async function ltBkSaveAll(){
+  const B=wonmuState.ltBulk, rows=ltBkGroups()[B.exam]||[], ok=rows.filter(r=>_ltRes[r.id]&&_ltRes[r.id].ok&&_ltRes[r.id].answered>0);
+  if(!ok.length){ toast('저장할 학생이 없어요 (지필 답안을 입력한 학생만 저장해요)','err'); return; }
+  const skip=rows.length-ok.length, blank=ok.filter(r=>_ltRes[r.id].blank).length;
+  if(!confirm(ok.length+'명의 결과를 저장할까요?'+(skip?`\n지필 미입력 ${skip}명은 저장하지 않아요.`:'')+(blank?`\n인터뷰를 비운 칸은 A로 저장돼요 (${blank}명).`:''))) return;
+  let n=0, fail=0;
+  for(const r of ok){ if(await ltResSave(r.id,true)) n++; else fail++; }
+  await ensureReservations(); Object.keys(_ltRes).forEach(k=>delete _ltRes[k]);
+  toast(n+'명 저장됐어요 ✓'+(fail?` · ${fail}명 실패`:''), fail?'err':undefined);
+  ltsRefresh();
 }
 /* ---- Writing 단계 ----
    유형(Type1~5)별 파트·문항·A/B/C 기준은 chess.js 의 WRITING_DATA·TYPE_PARTS·TYPE_TITLE 을 그대로 가져다 쓴다(숨은 iframe).
@@ -4410,7 +4551,7 @@ async function ltResSave(rid){
 let _ltWr=null;
 function ltWrData(rid){
   if(_ltWr) return _ltWr;
-  ltChessWin().then(w=>{ _ltWr=w.eval('({WD:WRITING_DATA,TP:TYPE_PARTS,TT:TYPE_TITLE})'); if(wonmuState.ltEntry===rid&&wonmuState.ltStep==='wr') ltsRefresh(); }).catch(()=>{ _ltWr={fail:true}; ltsRefresh(); });
+  ltChessWin().then(w=>{ _ltWr=w.eval('({WD:WRITING_DATA,TP:TYPE_PARTS,TT:TYPE_TITLE})'); if((wonmuState.ltEntry===rid&&wonmuState.ltStep==='wr')||wonmuState.ltBulk) ltsRefresh(); }).catch(()=>{ _ltWr={fail:true}; ltsRefresh(); });
   return null;
 }
 function ltWrGrades(rid,t){ const g=ltDraft(rid).interview.wgrades; return g[t]||(g[t]=[]); }
@@ -4492,7 +4633,7 @@ function ltEntryHtml(){
 }
 function ltScoreFind(v){ wonmuState.ltScoreQ=v; const m=document.getElementById('ltsMain'); if(m) m.innerHTML=ltScoreMain(); }
 function ltScorePeriod(v){ wonmuState.ltScorePeriod=v; const m=document.getElementById('ltsMain'); if(m) m.innerHTML=ltScoreMain(); }
-function ltSetTab(t){ wonmuState.ltTab=t; wonmuState.ltEntry=null; renderWonmuBody(); window.scrollTo(0,0); }
+function ltSetTab(t){ wonmuState.ltTab=t; wonmuState.ltEntry=null; wonmuState.ltBulk=null; renderWonmuBody(); window.scrollTo(0,0); }
 function anSetBranch(v){ wonmuState.anBranch=v; renderWonmuBody(); }
 function anSetType(v){ wonmuState.anType=v; renderWonmuBody(); }
 function anSetPeriod(v){ wonmuState.anPeriod=parseInt(v,10); renderWonmuBody(); }
