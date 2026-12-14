@@ -4485,9 +4485,64 @@ function ltBulkHtml(){
   else body=ltBkRes(B.exam,rows);
   const nx={iv:'paper',paper:'wr',wr:'res'}[B.sub], pv={paper:'iv',wr:'paper',res:'wr'}[B.sub];
   foot=B.exam&&B.exam!=='none'?`<div class="lse-foot"><span class="lse-t">${B.sub==='res'?'저장하면 응시자 명단에 점수와 레벨이 올라가요':'누르는 즉시 저장돼요'}</span>${pv?`<button class="lse-b" onclick="ltBkSub('${pv}')">‹ ${LT_BK_STEPS.find(s=>s[0]===pv)[1]}</button>`:''}${nx?`<button class="lse-b p" onclick="ltBkSub('${nx}')">${LT_BK_STEPS.find(s=>s[0]===nx)[1]} ›</button>`:'<button class="lse-b p" onclick="ltBkSaveAll()">입력된 학생 모두 저장</button>'}</div>`:'';
-  return `<div class="lts-wrap" id="ltsWrap" data-m="e"><div class="lse-chips"><span class="lse-back" onclick="ltBkClose()">‹ 목록</span><b style="font-size:15px;margin-left:6px">일괄 입력</b></div>
+  return `<div class="lts-wrap" id="ltsWrap" data-m="e"><div class="lse-chips"><span class="lse-back" onclick="ltBkClose()">‹ 목록</span><b style="font-size:15px;margin-left:6px">일괄 입력</b>${B.exam&&B.exam!=='none'?`<span style="margin-left:auto;display:flex;gap:8px"><button class="lts-bt" onclick="ltBkXlsxTpl()">엑셀 양식 받기</button><button class="lts-bt" onclick="ltBkXlsxPick()">엑셀 올리기</button></span>`:''}</div>
     ${ltDraftOk?'':'<div class="lse-warn">임시 저장 표가 없어서 입력한 내용이 저장되지 않아요.</div>'}
     <div class="lse-card"><div class="lbk-tabs">${tabs||'<span class="lse-t">학생 없음</span>'}</div>${B.exam&&B.exam!=='none'?`<div class="lbk-sub">${subs}</div>`:''}${body}${foot}</div></div>`;
+}
+/* ---- 일괄 입력 엑셀 ----
+   현재 시험지 탭의 학생을 한 장짜리 양식(인터뷰·지필 답안·Writing 유형과 A/B/C)으로 받고, 채워서 올리면 화면 표에 입력한 것과 같이 들어간다.
+   · 학생은 첫 칸 '예약번호'(숨김)로 찾고, 없거나 틀리면 이름으로 찾는다(같은 이름이 둘이면 건너뜀).
+   · 빈칸은 '안 바꿈'이다(비운다고 이미 입력한 값이 지워지지 않는다). 지울 땐 화면에서.
+   · 화면 표와 같은 저장(lt_interview_drafts)이라 올린 뒤 표에서 이어서 고칠 수 있다. */
+function ltBkXlsxTpl(){
+  const B=wonmuState.ltBulk, exam=B&&B.exam; if(!exam||exam==='none'){ toast('시험지 탭을 먼저 고르세요','err'); return; }
+  if(typeof XLSX==='undefined'){ toast('엑셀 도구를 아직 못 불러왔어요. 잠시 뒤 다시 눌러 주세요','err'); return; }
+  const rows=ltBkGroups()[exam]||[]; if(!rows.length){ toast('이 시험지에 학생이 없어요','err'); return; }
+  const info=ltPaperGet(rows[0].id,exam); if(!info){ toast('정답표를 불러오는 중이에요. 잠시 뒤 다시 눌러 주세요','err'); return; }
+  const ks=ltIvKeys(exam), n=info.key.length, NW=15;
+  const head=['예약번호','이름','학교','학년'].concat(ks.map(k=>'인터뷰 '+k),Array.from({length:n},(_,i)=>'문항 '+(i+1)),['Writing 유형(1~5)'],Array.from({length:NW},(_,i)=>'Writing '+(i+1)));
+  const data=rows.map(r=>{ const d=ltDraft(r.id).interview, t=parseInt(ltPick(r.id).wtype,10)||'', w=t?(d.wgrades[t]||[]):[];
+    return [r.id,r.student_name||'',r.school||'',r.grade||''].concat(ks.map(k=>d.speaking[k]||''),Array.from({length:n},(_,i)=>d.answers[i+1]==null?'':d.answers[i+1]),[t],Array.from({length:NW},(_,i)=>w[i]||'')); });
+  const ws=XLSX.utils.aoa_to_sheet([head].concat(data));
+  ws['!cols']=[{hidden:true},{wch:10},{wch:12},{wch:8}].concat(ks.map(()=>({wch:8})),Array.from({length:n},()=>({wch:6})),[{wch:16}],Array.from({length:NW},()=>({wch:6})));
+  ws['!freeze']={xSplit:4,ySplit:1}; const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,exam);
+  const t=new Date(), z=x=>String(x).padStart(2,'0');
+  XLSX.writeFile(wb,'레벨테스트_일괄입력_'+exam+'_'+t.getFullYear()+z(t.getMonth()+1)+z(t.getDate())+'.xlsx');
+}
+function ltBkXlsxPick(){ const f=document.getElementById('ltBkFile'); if(!f){ const x=document.createElement('input'); x.type='file'; x.id='ltBkFile'; x.accept='.xlsx,.xls'; x.style.display='none'; x.onchange=()=>ltBkXlsxUp(x); document.body.appendChild(x); x.click(); } else f.click(); }
+async function ltBkXlsxUp(inp){
+  const file=inp.files&&inp.files[0]; inp.value=''; if(!file) return;
+  const B=wonmuState.ltBulk, exam=B&&B.exam; if(!exam||exam==='none'){ toast('시험지 탭을 먼저 고르세요','err'); return; }
+  if(typeof XLSX==='undefined'){ toast('엑셀 도구를 아직 못 불러왔어요','err'); return; }
+  const rows=ltBkGroups()[exam]||[], info=rows.length?ltPaperGet(rows[0].id,exam):null; if(!info){ toast('정답표를 불러오는 중이에요. 잠시 뒤 다시 올려 주세요','err'); return; }
+  let aoa; try{ const wb=XLSX.read(await file.arrayBuffer(),{type:'array'}); aoa=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:'',raw:true}); }catch(e){ toast('엑셀을 읽지 못했어요','err'); return; }
+  if(!aoa.length){ toast('빈 파일이에요','err'); return; }
+  const head=aoa[0].map(h=>String(h).trim()), col={iv:{},q:{},w:{},wt:-1,id:-1,nm:-1};
+  head.forEach((h,i)=>{ let m;
+    if(h==='예약번호') col.id=i; else if(h==='이름') col.nm=i;
+    else if(m=h.match(/^인터뷰\s*(\w+)$/)) col.iv[m[1]]=i;
+    else if(m=h.match(/^문항\s*(\d+)$/)) col.q[+m[1]]=i;
+    else if(/^Writing\s*유형/.test(h)) col.wt=i;
+    else if(m=h.match(/^Writing\s*(\d+)$/)) col.w[+m[1]]=i; });
+  if(col.nm<0&&col.id<0){ toast('양식이 달라요. 화면의 `엑셀 양식 받기` 파일을 써 주세요','err'); return; }
+  const ks=ltIvKeys(exam), byId={}; rows.forEach(r=>byId[r.id]=r);
+  const byNm={}; rows.forEach(r=>{ const k=String(r.student_name||'').replace(/\s/g,''); (byNm[k]=byNm[k]||[]).push(r); });
+  let ok=0; const miss=[], amb=[], bad=[];
+  aoa.slice(1).forEach(row=>{
+    const id=col.id>=0?String(row[col.id]||'').trim():'', nm=col.nm>=0?String(row[col.nm]||'').replace(/\s/g,''):'';
+    if(!id&&!nm) return;
+    let r=byId[id]; if(!r&&nm){ const c=byNm[nm]||[]; if(c.length===1) r=c[0]; else if(c.length>1){ amb.push(nm); return; } }
+    if(!r){ miss.push(String(row[col.nm]||id)); return; }
+    const d=ltDraft(r.id).interview;
+    ks.forEach(k=>{ if(col.iv[k]==null) return; const v=String(row[col.iv[k]]||'').trim().toUpperCase(); if(!v) return; if('ABCD'.indexOf(v)<0||v.length!==1){ bad.push(r.student_name+' 인터뷰 '+k+'='+v); return; } d.speaking[k]=v; });
+    for(let q=1;q<=info.key.length;q++){ if(col.q[q]==null) continue; const v=String(row[col.q[q]]==null?'':row[col.q[q]]).trim(); if(v!=='') d.answers[q]=v; }
+    let t=0; if(col.wt>=0){ const m=String(row[col.wt]||'').match(/[1-5]/); if(m) t=+m[0]; }
+    if(t){ ltDraft(r.id).wtype=t; }
+    const wt=t||parseInt(ltPick(r.id).wtype,10);
+    if(wt){ const arr=ltWrGrades(r.id,wt); Object.keys(col.w).forEach(i=>{ const v=String(row[col.w[i]]||'').trim().toUpperCase(); if(!v) return; if('ABC'.indexOf(v)<0||v.length!==1){ bad.push(r.student_name+' Writing '+i+'='+v); return; } arr[i-1]=v; }); }
+    ltDraftSave(r.id); ok++; });
+  ltsRefresh();
+  toast(ok+'명 반영했어요'+(miss.length?' · 못 찾은 학생 '+miss.length+'명('+miss.slice(0,3).join(', ')+')':'')+(amb.length?' · 동명이인 건너뜀 '+amb.join(', '):'')+(bad.length?' · 인식 못한 칸 '+bad.length+'개('+bad.slice(0,2).join(', ')+')':''), (miss.length||amb.length||bad.length)?'err':undefined);
 }
 function ltBkIv(exam,rows){
   const ks=ltIvKeys(exam);
