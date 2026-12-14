@@ -2688,7 +2688,7 @@ function jhPager(pg, pgN, total, from, shown){
 function branchList(){ return session.role==='admin' ? db.branches : db.branches.filter(b=>b.id===session.branchId); }
 function rateCls(r){ return r<3?'lo':r<5?'mid':'hi'; }
 /* CHESS/ACE 분류 (기존 로직 포팅) — 반이름 앞 레벨코드로 판정 */
-const CHESS_LEVELS=['IS','DSA','DSB','DSC','DSD','LSA','LSB','LSC','LSD','MSA','MSB'];
+const CHESS_LEVELS=['IS','ISB','DSA','DSB','DSC','DSD','LSA','LSB','LSC','LSD','MSA','MSB'];
 function levelAlphaOf(cn){ const m=String(cn||'').match(/^\s*\[([A-Za-z]+)/); return m?m[1].toUpperCase():''; }
 function isChess(cn){ const a=levelAlphaOf(cn); return a?CHESS_LEVELS.includes(a):false; }
 function countCA(recs){ let c=0,a=0; recs.forEach(r=>{ isChess(r.className)?c++:a++; }); return {chess:c,ace:a,total:c+a}; }
