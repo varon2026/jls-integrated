@@ -5524,6 +5524,7 @@ function resEditPanel(r){
           <input id="bk_ep_${r.id}" class="re-in" value="${esc(r.parent_phone||'')}" placeholder="연락처">
           <button class="re-save" onclick="saveResInfo('${r.id}')">저장</button>
         </div>
+        <div class="re-row"><span class="re-l">메모</span><input id="bk_em_${r.id}" class="re-in re-memo" value="${esc(r.memo||'')}" placeholder="메모"><button class="re-save" onclick="saveResMemo('${r.id}')">저장</button></div>
         <div class="re-row"><span class="re-l">응시 정보</span>
           <select id="bk_ex_${r.id}" class="re-in"><option value="" ${!r.exam_type?'selected':''}>응시구분 선택</option><option value="CHESS" ${r.exam_type==='CHESS'?'selected':''}>CHESS</option><option value="ACE" ${r.exam_type==='ACE'?'selected':''}>ACE</option></select>
           <select id="bk_wi_${r.id}" class="re-in"><option value="" ${!r.wish_semester?'selected':''}>입학 희망 학기 선택</option>${(function(){ const L=waitSemListFor(r).slice(0,2); if(r.wish_semester && !L.some(x=>x.id===r.wish_semester)) L.unshift({id:r.wish_semester,name:semNameFromId(r.wish_semester)}); return L.map(x=>`<option value="${x.id}" ${x.id===r.wish_semester?'selected':''}>${esc(x.name)}</option>`).join(''); })()}</select>
@@ -5860,6 +5861,11 @@ async function saveResInfo(id){
   if(!name){ toast('이름을 입력하세요','err'); return; }
   const ok=await updateReservation(id,{ student_name:name, school:g('bk_es_')||null, grade:gradeTxt(g('bk_eg_'))||null, parent_phone:g('bk_ep_')||null });
   if(ok){ toast('학생 정보 수정됨 ✓'); renderWonmuBody(); }
+}
+async function saveResMemo(id){
+  const e=$('bk_em_'+id);
+  const ok=await updateReservation(id,{ memo:(e&&e.value.trim())||null });
+  if(ok){ toast('메모 저장됨 ✓'); renderWonmuBody(); }
 }
 /* 응시구분·입학 희망 학기는 예전 예약에는 비어 있다 — 명단에서 수정을 눌러 채운다 */
 async function saveResExam(id){

@@ -1043,6 +1043,7 @@ tr.sum .col-now{background:#f5f1fc}
 .wscope .lr-list tr:last-child td{border-bottom:0}
 .wscope .lr-list td.t,.wscope .lr-list td.nm{font-weight:600}
 .wscope .lr-list td.g{color:#86868b}
+.wscope .lr-list td{white-space:nowrap}.wscope .lr-list td:nth-last-child(2){white-space:normal;min-width:160px;max-width:380px;line-height:1.5;word-break:keep-all;overflow-wrap:anywhere}.wscope .lr-list .re-memo{flex:1;min-width:260px}
 .wscope .lr-list td.ac{text-align:right;white-space:nowrap}
 .wscope .lr-list td.ac a{color:#6b5fb5;font-weight:500;cursor:pointer;margin-left:16px}.wscope .lr-list td.ac a.del{color:#e5484d}
 .wscope .lr-list tr.ed td{padding:0 0 16px;background:#fff}
