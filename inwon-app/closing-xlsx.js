@@ -16,8 +16,11 @@ function closingBuildWorkbook(ExcelJS, d){
   return wb;
 }
 /* 시트 하나(+검산 시트)를 이미 있는 통합문서에 붙인다 — 기간별 엑셀이 분원·학기마다 강사별 표를 붙일 때도 쓴다 */
-function closingFillWorkbook(wb, d, wsName, checkName){
+function closingFillWorkbook(wb, d, wsName, checkName, navN){
   const ws = wb.addWorksheet(wsName, { views:[{ showGridLines:false }] });
+  /* navN — 제목 줄 오른쪽 끝에 바로가기 칸(◀ 목차 · 이전 · 다음)을 남겨 둘 개수. 기간별 엑셀이 시트가 많아져서 넣었다. 0이면 예전 그대로. */
+  const NAV = navN || 0, W = Math.max(d.ncols, 8);
+  ws._navCol = W - NAV + 1;
   const C = { ink:'FF2A2440', head:'FFE9E1FA', headB:'FFF1EBFC', headTerm:'FFDCEBFA', cur:'FFEFEAFB', curBody:'FFF8F6FD',
               main:'FFF3EEFD', chess:'FFEAF3FC', ace:'FFE8F5EE',
               footMain:'FFD9CCF5', footChess:'FFC9DFF5', footAce:'FFC6E8D6', warn:'FFFFD6D6', move:'FFFFE4A3', line:'FFD6CCEF' };
@@ -27,7 +30,7 @@ function closingFillWorkbook(wb, d, wsName, checkName){
   const ncols = d.ncols;
 
   /* 제목 줄 */
-  ws.mergeCells(1, 1, 1, Math.max(ncols, 8));
+  ws.mergeCells(1, 1, 1, W - NAV);
   const t = ws.getCell(1, 1); t.value = d.title;
   t.font = { bold:true, size:15, color:{ argb:'FF4B3A8F' } }; t.alignment = { horizontal:'left', vertical:'middle' };
   ws.getRow(1).height = 28;
@@ -165,17 +168,24 @@ function closingYearBuildWorkbook(ExcelJS, d){
     cell.border = border;
   };
   const safeName = (n, used)=>{ let s = String(n||'학기').replace(/[\\\/\?\*\[\]:]/g,' ').slice(0,28); let k = s, i = 2; while(used.has(k)){ k = s.slice(0,26)+'_'+i++; } used.add(k); return k; };
-  const used = new Set(['불일치 요약']);
+  const used = new Set(['불일치 요약', '목차']);
+  /* 목차 시트 — 시트가 수십 장이라 아래 탭을 일일이 못 찾는다(운영자 지적). 맨 앞에 두고 모든 시트에 ◀ 목차 · 이전 · 다음 링크를 단다. */
+  const toc = wb.addWorksheet('목차', { views:[{ showGridLines:false }] });
+  const nav = [];   // 목차에서 갈 수 있는 시트(순서대로) — 이전·다음 링크가 이 순서를 따른다
+  const semSheet = new Map(), detSheet = new Map(), chkSheets = [];
 
   /* 불일치 요약 시트 — 자료를 다 훑은 뒤 채우려고 먼저 만들어 둔다 */
   const sum = wb.addWorksheet('불일치 요약', { views:[{ showGridLines:false }] });
   const bad = [];
+  nav.push({ name:'불일치 요약', ws:sum, navCol:5 });
 
   const HEAD = ['분원','구분','학기초\n(시작 인원)','신규','전입','퇴원','전출','학기말\n(마감 인원)','학기\n퇴원율','전 학기\n마감 인원','차이\n(시작−마감)','사유 (전 학기 마감 ≠ 이번 학기 시작)'];
   const NC = HEAD.length;
   d.sems.forEach(S=>{
-    const ws = wb.addWorksheet(safeName(S.name, used), { views:[{ showGridLines:false }] });
-    ws.mergeCells(1, 1, 1, NC);
+    const nmS = safeName(S.name, used); semSheet.set(S, nmS);
+    const ws = wb.addWorksheet(nmS, { views:[{ showGridLines:false }] });
+    ws._navCol = NC - 2; nav.push({ name:nmS, ws });
+    ws.mergeCells(1, 1, 1, NC - 3);
     const t = ws.getCell(1, 1); t.value = d.title + ' — ' + S.name + (S.inProgress ? ' (진행 중 · 학기말은 현재 기준)' : '');
     t.font = { bold:true, size:14, color:{ argb:'FF4B3A8F' } }; t.alignment = { horizontal:'left', vertical:'middle' }; ws.getRow(1).height = 28;
     ws.mergeCells(2, 1, 2, NC);
@@ -216,12 +226,17 @@ function closingYearBuildWorkbook(ExcelJS, d){
   d.sems.forEach(S=> (S.details||[]).forEach(x=>{
     const nm = safeName((x.branch||'분원').replace(/분원$/,'') + '_' + S.name, used);
     const bad2 = x.d.check && x.d.check.applicable && x.d.check.items.length;
-    closingFillWorkbook(wb, x.d, nm, bad2 ? safeName('검산_' + nm, used) : '__skip__');
+    const ckNm = bad2 ? safeName('검산_' + nm, used) : '__skip__';
+    const wsD = closingFillWorkbook(wb, x.d, nm, ckNm, 3);
+    nav.push({ name:nm, ws:wsD });
+    if(!detSheet.has(x.branch)) detSheet.set(x.branch, new Map());
+    detSheet.get(x.branch).set(S.name, nm);
     if(!bad2){ const sk = wb.getWorksheet('__skip__'); if(sk) wb.removeWorksheet(sk.id); }
+    else chkSheets.push(wb.getWorksheet(ckNm));
   }));
 
   /* 요약 시트 */
-  sum.mergeCells(1, 1, 1, 7);
+  sum.mergeCells(1, 1, 1, 4);
   const h = sum.getCell(1, 1); h.value = d.title + ' — 전 학기 마감 ≠ 이번 학기 시작';
   h.font = { bold:true, size:14, color:{ argb:'FF4B3A8F' } }; h.alignment = { horizontal:'left', vertical:'middle' }; sum.getRow(1).height = 28;
   sum.mergeCells(2, 1, 2, 7);
@@ -241,5 +256,49 @@ function closingYearBuildWorkbook(ExcelJS, d){
   [18,14,9,12,13,8,80].forEach((w,i)=> sum.getColumn(i+1).width = w);
   sum.views = [{ state:'frozen', ySplit:4, showGridLines:false }];
   sum.pageSetup = { orientation:'landscape', fitToPage:true, fitToWidth:1, fitToHeight:0, paperSize:9 };
+
+  /* ── 바로가기 링크 ── 엑셀에는 진짜 버튼이 없어서, 같은 일을 하는 '클릭하면 이동하는 칸'을 만든다.
+     시트마다 제목 줄 오른쪽 끝에 [◀ 목차] [◀ 이전] [다음 ▶], 맨 앞에 목차 시트. */
+  const q = n => "#'" + String(n).replace(/'/g, "''") + "'!A1";
+  const linkStyle = (c, text, target)=>{
+    c.value = { text, hyperlink:q(target) };
+    c.font = { name:'Malgun Gothic', size:10, bold:true, underline:true, color:{ argb:'FF1F5FBF' } };
+    c.alignment = { horizontal:'center', vertical:'middle' };
+    c.fill = fillOf('FFEEF4FD'); c.border = border;
+  };
+  nav.forEach((x, i)=>{
+    const col = x.navCol || x.ws._navCol; if(!col) return;
+    linkStyle(x.ws.getCell(1, col), '◀ 목차', '목차');
+    if(i > 0) linkStyle(x.ws.getCell(1, col + 1), '◀ 이전', nav[i-1].name);
+    if(i < nav.length - 1) linkStyle(x.ws.getCell(1, col + 2), '다음 ▶', nav[i+1].name);
+  });
+  chkSheets.forEach(cs=>{ if(cs) linkStyle(cs.getCell(1, 8), '◀ 목차', '목차'); });
+
+  /* 목차 시트 */
+  toc.mergeCells(1, 1, 1, 8);
+  const th = toc.getCell(1, 1); th.value = d.title + ' — 목차 (파란 글씨를 누르면 그 시트로 이동, 각 시트 오른쪽 위 [◀ 목차]로 돌아옴)';
+  th.font = { bold:true, size:14, color:{ argb:'FF4B3A8F' } }; th.alignment = { horizontal:'left', vertical:'middle' }; toc.getRow(1).height = 28;
+  const sec = (row, text)=>{ toc.mergeCells(row, 1, row, 8); const c = toc.getCell(row, 1); c.value = text; c.font = { bold:true, size:11, color:{ argb:'FF4B3A8F' } }; c.alignment = { horizontal:'left', vertical:'middle' }; toc.getRow(row).height = 22; };
+  const tl = (row, col, text, target)=>{ const c = toc.getCell(row, col); linkStyle(c, text, target); };
+  let tr = 3;
+  sec(tr++, '① 전 학기 마감 ≠ 이번 학기 시작인 곳만 모아 본 시트');
+  tl(tr++, 1, '불일치 요약', '불일치 요약'); tr++;
+  sec(tr++, '② 학기별 — 분원 × CHESS·ACE·합계');
+  d.sems.forEach((S, i)=>{ tl(tr + Math.floor(i/4), 1 + (i % 4), S.name, semSheet.get(S)); });
+  tr += Math.ceil(d.sems.length / 4) + 1;
+  if(detSheet.size){
+    sec(tr++, '③ 분원별 · 강사별 월별 상세 (분원 줄 × 학기 칸)');
+    const semNames = d.sems.map(S=>S.name);
+    const hc = toc.getCell(tr, 1); hc.value = '분원'; style(hc, { bold:true, fill:C.head, color:'FF4B3A8F' });
+    semNames.forEach((n, i)=>{ const c = toc.getCell(tr, 2 + i); c.value = n; style(c, { bold:true, fill:C.head, color:'FF4B3A8F', wrap:true, size:9 }); });
+    toc.getRow(tr).height = 30; tr++;
+    detSheet.forEach((m, br)=>{
+      const bc = toc.getCell(tr, 1); bc.value = br; style(bc, { bold:true, fill:C.brName });
+      semNames.forEach((n, i)=>{ const nm = m.get(n); if(nm) tl(tr, 2 + i, '열기', nm); else { const e2 = toc.getCell(tr, 2 + i); style(e2, { fill:C.brName }); } });
+      tr++;
+    });
+  }
+  toc.getColumn(1).width = 20; for(let i = 2; i <= Math.max(8, d.sems.length + 1); i++) toc.getColumn(i).width = 17;
+  toc.pageSetup = { orientation:'landscape', fitToPage:true, fitToWidth:1, fitToHeight:0, paperSize:9 };
   return wb;
 }
