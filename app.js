@@ -4220,7 +4220,7 @@ function renderLtScore(){
   wonmuState.ltEntry=null;
   const p=wonmuState.ltScorePeriod||'today';
   return `<div class="lts-wrap" id="ltsWrap"><div class="lts-bar"><input id="ltsQ" class="lts-in" placeholder="이름 · 학교로 찾기" value="${esc(wonmuState.ltScoreQ||'')}" oninput="ltScoreFind(this.value)">
-    <select class="lts-sel" onchange="ltScorePeriod(this.value)"><option value="today" ${p==='today'?'selected':''}>오늘</option><option value="week" ${p==='week'?'selected':''}>이번 주</option><option value="sem" ${p==='sem'?'selected':''}>이번 학기</option></select><button class="lts-bt" onclick="ltBulkOpen()">일괄 입력</button></div>
+    <select class="lts-sel" onchange="ltScorePeriod(this.value)"><option value="today" ${p==='today'?'selected':''}>오늘</option><option value="week" ${p==='week'?'selected':''}>이번 주</option><option value="sem" ${p==='sem'?'selected':''}>이번 학기</option></select><button class="lts-bt" onclick="ltBkOpen()">일괄 입력</button></div>
     <div id="ltsMain">${ltScoreMain()}</div></div>`;
 }
 /* ---- 인터뷰 입력 화면 (이 화면 안에서 바로) ----
@@ -4411,8 +4411,8 @@ async function ltResSave(rid,quiet){
    인터뷰·Writing 칸은 '누를 때마다 빈칸→A→B→C(→D)' 로 바뀌고, 키보드 A·B·C·D 로도 바로 넣을 수 있다(넣으면 오른쪽 칸으로).
    지필은 번호를 치면 정답 초록·오답 분홍으로 칠해진다. 결과 탭의 `입력된 학생 모두 저장` 이 학생별 화면의 `결과 저장`과 같은 저장을 한꺼번에 한다. */
 const LT_BK_STEPS=[['iv','인터뷰'],['paper','지필'],['wr','Writing'],['res','결과']];
-function ltBulkOpen(){ wonmuState.ltEntry=null; wonmuState.ltBulk={exam:null,sub:'iv'}; ltsRefresh(); window.scrollTo(0,0); }
-function ltBulkClose(){ wonmuState.ltBulk=null; ltsRefresh(); }
+function ltBkOpen(){ wonmuState.ltEntry=null; wonmuState.ltBulk={exam:null,sub:'iv'}; ltsRefresh(); window.scrollTo(0,0); }
+function ltBkClose(){ wonmuState.ltBulk=null; ltsRefresh(); }
 function ltBkExam(e){ wonmuState.ltBulk.exam=e; ltsRefresh(); }
 function ltBkSub(s){ wonmuState.ltBulk.sub=s; if(s==='res') Object.keys(_ltRes).forEach(k=>delete _ltRes[k]); ltsRefresh(); }
 function ltBkStudents(){
@@ -4485,7 +4485,7 @@ function ltBulkHtml(){
   else body=ltBkRes(B.exam,rows);
   const nx={iv:'paper',paper:'wr',wr:'res'}[B.sub], pv={paper:'iv',wr:'paper',res:'wr'}[B.sub];
   foot=B.exam&&B.exam!=='none'?`<div class="lse-foot"><span class="lse-t">${B.sub==='res'?'저장하면 응시자 명단에 점수와 레벨이 올라가요':'누르는 즉시 저장돼요'}</span>${pv?`<button class="lse-b" onclick="ltBkSub('${pv}')">‹ ${LT_BK_STEPS.find(s=>s[0]===pv)[1]}</button>`:''}${nx?`<button class="lse-b p" onclick="ltBkSub('${nx}')">${LT_BK_STEPS.find(s=>s[0]===nx)[1]} ›</button>`:'<button class="lse-b p" onclick="ltBkSaveAll()">입력된 학생 모두 저장</button>'}</div>`:'';
-  return `<div class="lts-wrap" id="ltsWrap" data-m="e"><div class="lse-chips"><span class="lse-back" onclick="ltBulkClose()">‹ 목록</span><b style="font-size:15px;margin-left:6px">일괄 입력</b></div>
+  return `<div class="lts-wrap" id="ltsWrap" data-m="e"><div class="lse-chips"><span class="lse-back" onclick="ltBkClose()">‹ 목록</span><b style="font-size:15px;margin-left:6px">일괄 입력</b></div>
     ${ltDraftOk?'':'<div class="lse-warn">임시 저장 표가 없어서 입력한 내용이 저장되지 않아요.</div>'}
     <div class="lse-card"><div class="lbk-tabs">${tabs||'<span class="lse-t">학생 없음</span>'}</div>${B.exam&&B.exam!=='none'?`<div class="lbk-sub">${subs}</div>`:''}${body}${foot}</div></div>`;
 }
