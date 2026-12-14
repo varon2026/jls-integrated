@@ -4191,7 +4191,10 @@ function closingYearIndex(semId){
     const ord = monthOrdFn(semId), returned = em != null && wm != null && ord(wm) < ord(em);
     const atEnd = counted && (returned || !(wm != null && months.includes(wm)));
     if(!idx.has(r.studentId)) idx.set(r.studentId, []);
-    idx.get(r.studentId).push({ branchId:r.branchId, div: isChess(r.className) ? 'CHESS' : 'ACE', atStart, atEnd });
+    /* 학기가 끝난 뒤(다음 달)에 나간 학생 — 이 학기 퇴원으로는 안 세어져 마감에 재원으로 남는다.
+       그래서 다음 학기 명단에 없으면 '명단에 없음'이 아니라 이 이유로 보여준다(운정1 25가을 12월 퇴원·전출 20명). */
+    const leftAfter = wm != null && ord(wm) >= months.length && !months.includes(wm);
+    idx.get(r.studentId).push({ branchId:r.branchId, div: isChess(r.className) ? 'CHESS' : 'ACE', atStart, atEnd, leftAfter, moved: !!r.transfer });
   });
   return idx;
 }
@@ -4228,6 +4231,8 @@ function closingYearReason(brSet, div, diff, idxP, idxS){
       if(div !== '합계' && match(S, e=> e.atStart && !divOk(e))) add(div === 'CHESS' ? 'CHESS→ACE 이관 (에이스로 진급)' : 'ACE→CHESS 이동', -1);
       else if((S||[]).some(e=> !inSet(e) && e.atStart)) add('다른 분원으로 이동', -1);
       else if(match(S, e=> !e.atStart)) add('이번 학기 학기초가 아니라 신규·전입으로 잡힘', -1);
+      else if(match(P, e=> e.atEnd && e.leftAfter && e.moved)) add('학기 마감 후 다른 분원으로 전출 (전출일이 다음 달)', -1);
+      else if(match(P, e=> e.atEnd && e.leftAfter)) add('학기 마감 후 퇴원 (퇴원일이 다음 달)', -1);
       else add('이번 학기 명단에 없음 (미등록·퇴원 미처리 등)', -1);
     }
   });
