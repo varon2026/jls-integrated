@@ -18,7 +18,8 @@
   var P = {
     rid: qs.get('rid'), code: qs.get('code'), name: qs.get('name'),
     school: qs.get('school'), grade: qs.get('grade'), date: qs.get('date'),
-    branch: qs.get('branch'), viewId: qs.get('view'), answerFor: qs.get('answerFor')
+    branch: qs.get('branch'), viewId: qs.get('view'), answerFor: qs.get('answerFor'),
+    exam: qs.get('exam'), wtype: qs.get('wtype')   // 목록에서 미리 고른 시험지·Writing 유형(통합관리 성적 입력 탭)
   };
   window.__LT_ENTRY = P;
   /* 2026-11-02 — 어드민 "성적표 보기"(?view=)로 열람할 때 원본 행을 기억해둔다 —
@@ -169,6 +170,14 @@
       if (g) {
         g.value = mapGrade(P.grade);
         if (typeof syncExamOptions === 'function') syncExamOptions();
+        if (typeof updatePaperButtons === 'function') updatePaperButtons();
+      }
+    }
+    /* 목록에서 고른 시험지를 채워 둔다 — 학년에 맞는 목록에 없는 값이면 건드리지 않는다. */
+    if (P.exam) {
+      var ex = document.getElementById('examName');
+      if (ex && Array.prototype.some.call(ex.options, function (o) { return o.value === P.exam; })) {
+        ex.value = P.exam;
         if (typeof updatePaperButtons === 'function') updatePaperButtons();
       }
     }

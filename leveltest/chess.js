@@ -384,7 +384,9 @@ function chessWritingDefaultType(examKey) {
 let CHESS_WRITING_TYPE = null;
 
 function buildChessWritingSection(examKey, savedType, savedGrades) {
-  CHESS_WRITING_TYPE = savedType || chessWritingDefaultType(examKey);
+  /* 저장된 값 > 목록에서 고른 유형(?wtype=) > 시험지별 기본값 */
+  const pickedType = parseInt((window.__LT_ENTRY && window.__LT_ENTRY.wtype) || "", 10);
+  CHESS_WRITING_TYPE = savedType || ((pickedType >= 1 && pickedType <= 5) ? pickedType : chessWritingDefaultType(examKey));
   const typeBtns = [1, 2, 3, 4, 5].map(n =>
     `<button type="button" class="chess-wtype-btn${n === CHESS_WRITING_TYPE ? " active" : ""}" onclick="chessPickWritingType(${n})">Type${n} · ${esc(TYPE_TITLE[n])}</button>`
   ).join("");

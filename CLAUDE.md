@@ -949,6 +949,13 @@ python3 -I tools/at_report_make.py 성적.xlsx --title "2026 겨울학기 AT시�
 - **성적 입력 · 성적표**(`renderLtScore`): 오늘(이번 주·이번 학기) 시험 보는 학생을 한 줄씩, 줄마다 버튼 하나(`채점 시작`/`성적표`). 취소·노쇼·학부모만 참석은 뺀다.
 - 가짜 데이터(Playwright)로 모양·높이 일치·본사/분원 계정·수정 패널 펼침만 확인. 실제 Supabase 화면으로는 아직 못 봤다. 다음 순서: 성적표 세부 유형 분석(문항별 유형 분류표 필요 — 본사 확인 중).
 
+### 성적 입력 목록의 시험지·Writing 드롭다운 (2026-12-14)
+
+신규 › 레벨테스트 › `성적 입력 · 성적표` 목록(`ltScoreMain`, `app.js`) 줄마다 `시험지` 드롭다운과(CHESS 시험지면) `Writing 유형` 드롭다운이 있고, 둘 다 골라야 `채점 시작`이 켜집니다. 고른 값은 채점 화면에 `?exam=`·`?wtype=` 으로 넘어가 시험지명 칸과 Writing 유형이 미리 채워집니다(`leveltest/integration.js` `prefill`, `chess.js` `buildChessWritingSection`). 시험지 목록은 `leveltest/common.js` 의 `getExamOptionsByGrade` 와 같은 규칙(`ltExamOpts`)이라 **고치면 양쪽**. 날짜는 `12/18(금)` 처럼 요일을 같이 보여줍니다.
+- **성적표가 나온 학생**은 저장된 시험지를 잠금으로 보여줍니다. **Writing 유형은 예전 저장에 안 남아 있어서**(DB `result_json.writing.type` 이 전부 null) '기록 없음'입니다.
+- **`이전 시험지`** = 새 시험지 분원(`LT_NEW_TEST_BRANCHES`, `chess.js` `NEW_TEST_BRANCH_IDS` 와 같아야 함)인데 결과의 `dataVersion` 이 `v2` 가 아닌 CHESS 결과(`ltIsOldPaper`). 서수원은 12/10 에 바꿔서 그 전 결과가 전부 걸리고, 아직 옛 시험지인 장안은 안 걸립니다. 이 학생은 `다시 채점` 이 비활성(성적표만 열림).
+- 가짜 데이터로 목록 모양·판정만 확인했고 실제 화면·채점 화면 미리 채움은 아직 못 봤습니다.
+
 ### 기간별 인원마감표 엑셀 (2026-12-14)
 
 본사가 '작년 12월부터 1년치'를 엑셀로 달라고 해서 만들었다. 인원마감표 허브(본사)의 `기간별 엑셀 (전 분원)`, 분원 화면 위의 `기간별 엑셀`(그 분원만). 시작·끝 학기를 고르면 **학기마다 시트 한 장**, 분원마다 CHESS·ACE·합계 세 줄(학기초·신규·전입·퇴원·전출·학기말·학기퇴원율). `inwon-app/app.js` 의 `closingYearCollect`(자료) · `closingYearReason`(사유) · `closing-xlsx.js` 의 `closingYearBuildWorkbook`(엑셀).

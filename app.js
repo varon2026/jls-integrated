@@ -4118,23 +4118,74 @@ function ltScoreList(){
     return true;
   }).sort((a,b)=> (String(a.reserved_date).slice(0,10)+String(a.reserved_time||'')).localeCompare(String(b.reserved_date).slice(0,10)+String(b.reserved_time||'')));
 }
+/* 성적 입력 목록의 시험지·Writing 드롭다운 (2026-12-14).
+   예전엔 '채점 시작'을 누른 뒤 채점 화면 첫 장에서 시험지를 골랐다. 이제 목록에서 미리 고르고
+   (채점 화면은 그 값을 받아 미리 채워 둔다 — leveltest/integration.js 의 ?exam= ?wtype=).
+   시험지 목록은 leveltest/common.js 의 getExamOptionsByGrade 와 같은 규칙이다(고치면 양쪽). */
+const LT_NEW_TEST_BRANCHES=['br_22jcktj','br_unjeong1','br_unjeong2','br_namdt','br_seosuwon','br_suwon'];   // leveltest/chess.js NEW_TEST_BRANCH_IDS 와 같아야 함
+const LT_CHESS_EXAMS=['I1','D1','D2','D3','D4','L1','L2','L3','L4'];
+const LT_WTYPE={1:'단어 쓰기',2:'문장 배열',3:'질문에 답하기',4:'문단 쓰기',5:'에세이 쓰기'};
+function ltExamOpts(grade,branchId){
+  const g=gradeKey(grade), M=['M1(일반형)','M1(수능형)'], M2=['M2(일반형)','M2(수능형)'], M3=['M3(고1형)','M3(고2형)'];
+  if(/^초[1-5]$/.test(g)){
+    const l=['D1','D2','D3','D4','L1','L2','L3','L4'];
+    if(LT_NEW_TEST_BRANCHES.indexOf(branchId)>=0) l.unshift('I1');
+    if(g==='초5') l.push('E6','Voca & Translation');
+    return l;
+  }
+  if(g==='초6') return ['E6','Voca & Translation'].concat(M);
+  if(g==='중1') return M.concat(['Voca & Translation'],M2);
+  if(g==='중2') return M2.concat(M3);
+  if(g==='중3') return M3;
+  return [];
+}
+/* 이전 시험지 = 새 시험지를 쓰는 분원인데 결과에 새 시험지 표시(dataVersion v2)가 없는 CHESS 결과.
+   서수원은 2026-12-10 에 새 시험지로 바꿨고 그 전 결과는 전부 v1(또는 표시 없음)이라 여기에 걸린다.
+   장안처럼 아직 옛 시험지를 쓰는 분원은 v1 이 '지금 시험지'라 걸리지 않는다. */
+function ltIsOldPaper(r,res){
+  return !!(res && res.report_type==='chess' && LT_NEW_TEST_BRANCHES.indexOf(r.branch_id)>=0 && res.dv!=='v2');
+}
+function ltPick(rid){ const m=(wonmuState.ltPick=wonmuState.ltPick||{}); return (m[rid]=m[rid]||{exam:'',wtype:''}); }
+function ltPickSet(rid,k,v){
+  const o=ltPick(rid); o[k]=v;
+  if(k==='exam' && LT_CHESS_EXAMS.indexOf(v)<0) o.wtype='';   // 체스 시험지가 아니면 Writing 은 없다
+  const m=document.getElementById('ltsMain'); if(m) m.innerHTML=ltScoreMain();
+}
+const LT_DOW=['일','월','화','수','목','금','토'];
+function ltDateDow(d){ const x=new Date(d+'T00:00:00'); return isNaN(x)?'':LT_DOW[x.getDay()]; }
 function ltScoreMain(){
   const R=ltScoreRange(), list=ltScoreList(), p=wonmuState.ltScorePeriod||'today', isAdmin=session.role==='admin';
   const stOf=r=>{ if(ltResults[r.id]) return 'done'; return String(r.reserved_date||'').slice(0,10)>R.today?'before':'wait'; };
   const nDone=list.filter(r=>stOf(r)==='done').length, nWait=list.filter(r=>stOf(r)==='wait').length, nBefore=list.filter(r=>stOf(r)==='before').length;
+  const nOld=list.filter(r=>ltIsOldPaper(r,ltResults[r.id])).length;
   const brName=id=>{ const x=branchList().find(y=>y.id===id); return x?x.name:''; };
   const CAP=300, shown=list.slice(0,CAP);
   const rows=shown.map(r=>{
     const st=stOf(r), res=ltResults[r.id], d=String(r.reserved_date||'').slice(0,10), tm=String(r.reserved_time||'').slice(0,5);
-    const when=(p==='today'?'':`<span class="lts-d">${esc(d.slice(5).replace('-','/'))}</span> `)+esc(tm);
-    const stTxt=st==='done'?`<span class="lts-ok">채점 완료${res.assigned_level?` · ${esc(res.assigned_level)}`:''}${res.total_score!=null&&res.total_score!==''?` ${esc(res.total_score)}점`:''}</span>`:st==='wait'?'<span class="lts-wt">채점 대기</span>':'<span class="lts-bf">시험 전</span>';
-    const btn=st==='done'?`<button class="lts-bt" onclick="openScoreView('${res.id}')">성적표</button>`:st==='wait'?`<button class="lts-bt f" onclick="openScoreTest('${r.id}')">채점 시작</button>`:'';
-    return `<tr><td class="lts-t">${when}</td><td><span class="lts-n">${esc(r.student_name||'')}</span><span class="lts-g">${esc([r.grade,r.school].filter(Boolean).join(' · '))}</span></td>${isAdmin?`<td class="lts-b">${esc(brName(r.branch_id))}</td>`:''}<td>${stTxt}</td><td class="lts-a">${btn}</td></tr>`;
+    const when=`<span class="lts-d">${esc(d.slice(5).replace('-','/'))}(${ltDateDow(d)})</span><br>${esc(tm)}`;
+    const old=st==='done' && ltIsOldPaper(r,res);
+    let examCell, wCell, btn;
+    if(st==='done'){
+      /* 성적표가 나온 학생은 저장된 시험지 그대로(잠금). Writing 유형은 예전 저장에 안 남아서 모른다. */
+      examCell=`<div class="lts-dd lk">${esc(res.exam_key||'-')}${res.report_type==='chess'?' · CHESS':res.report_type?' · ACE':''}</div>`;
+      wCell=res.report_type==='chess'?'<div class="lts-dd lk">기록 없음</div>':'<div class="lts-dd na">해당 없음</div>';
+      btn=(old?'<button class="lts-bt off" disabled title="새 시험지로 바꾸기 전에 채점한 결과라 다시 채점할 수 없어요">다시 채점</button>':'')+`<button class="lts-bt" onclick="openScoreView('${res.id}')">성적표</button>`;
+    }else{
+      const opts=ltExamOpts(r.grade,r.branch_id), pk=ltPick(r.id), isC=LT_CHESS_EXAMS.indexOf(pk.exam)>=0;
+      examCell=`<select class="lts-dd" onchange="ltPickSet('${r.id}','exam',this.value)"><option value="">시험지 선택</option>${opts.map(o=>`<option value="${esc(o)}" ${pk.exam===o?'selected':''}>${esc(o)}</option>`).join('')}</select>`;
+      wCell=!pk.exam?'<div class="lts-dd na">시험지를 먼저 고르세요</div>'
+        :isC?`<select class="lts-dd" onchange="ltPickSet('${r.id}','wtype',this.value)"><option value="">Writing 유형 선택</option>${[1,2,3,4,5].map(n=>`<option value="${n}" ${String(pk.wtype)===String(n)?'selected':''}>Type${n} · ${LT_WTYPE[n]}</option>`).join('')}</select>`
+        :'<div class="lts-dd na">해당 없음</div>';
+      const ready=st==='wait' && pk.exam && (!isC || pk.wtype);
+      btn=st==='wait'?`<button class="lts-bt ${ready?'f':'off'}" ${ready?`onclick="openScoreTest('${r.id}')"`:'disabled'}>채점 시작</button>`:'';
+    }
+    const sc=st==='done'&&res.total_score!=null&&res.total_score!==''?`<span class="lts-sc">${esc(res.total_score)}점</span>`:'';
+    return `<tr><td class="lts-t">${when}</td><td class="lts-nm"><span class="lts-n">${esc(r.student_name||'')}</span><span class="lts-g">${esc([r.grade,r.school].filter(Boolean).join(' · '))}</span>${old?'<span class="lts-old">이전 시험지</span>':''}</td>${isAdmin?`<td class="lts-b">${esc(brName(r.branch_id))}</td>`:''}<td>${examCell}</td><td>${wCell}</td><td class="lts-a">${sc}${btn}</td></tr>`;
   }).join('');
-  const label={today:'오늘',week:'이번 주',sem:'이번 학기'}[p];
-  return `<div class="lts-line">${label} 시험 <b>${list.length}명</b> · 채점 대기 <b>${nWait}명</b> · 채점 완료 <b>${nDone}명</b>${nBefore?` · 시험 전 <b>${nBefore}명</b>`:''}</div>
-    <div class="lts-box"><table class="lts-tb"><thead><tr><th style="width:110px">시간</th><th>학생</th>${isAdmin?'<th style="width:120px">분원</th>':''}<th style="width:230px">상태</th><th style="width:120px"></th></tr></thead>
-    <tbody>${rows||`<tr><td colspan="${isAdmin?5:4}" class="lts-empty">${label} 시험 볼 학생이 없어요</td></tr>`}</tbody></table></div>
+  const label={today:'오늘',week:'이번 주',sem:'이번 학기'}[p], nc=isAdmin?6:5;
+  return `<div class="lts-line">${label} 시험 <b>${list.length}명</b> · 채점 대기 <b>${nWait}명</b> · 채점 완료 <b>${nDone}명</b>${nBefore?` · 시험 전 <b>${nBefore}명</b>`:''}${nOld?` · 이전 시험지 <b>${nOld}명</b>`:''}</div>
+    <div class="lts-box"><table class="lts-tb"><thead><tr><th style="width:84px">시간</th><th style="width:250px">학생</th>${isAdmin?'<th style="width:90px">분원</th>':''}<th style="width:190px">시험지</th><th style="width:210px">Writing</th><th></th></tr></thead>
+    <tbody>${rows||`<tr><td colspan="${nc}" class="lts-empty">${label} 시험 볼 학생이 없어요</td></tr>`}</tbody></table></div>
     ${list.length>CAP?`<div class="lts-more">${CAP}명까지만 보여요. 이름으로 찾으면 줄어요.</div>`:''}`;
 }
 function renderLtScore(){
@@ -4415,7 +4466,7 @@ async function sbSelectAll(table, cols, orderCol){
 async function loadLtResults(){
   try{
     initSupabase();
-    const data = await sbSelectAll('level_test_results','id,reservation_id,assigned_level,total_score,report_type,exam_key,created_at','created_at');
+    const data = await sbSelectAll('level_test_results','id,reservation_id,assigned_level,total_score,report_type,exam_key,created_at,dv:result_json->>dataVersion','created_at');
     ltResults={};
     (data||[]).forEach(r=>{ if(r.reservation_id) ltResults[r.reservation_id]=r; });  // 같은 예약 여러개면 최신 유지
   }catch(e){ console.error('성적 로드 실패', e); }
@@ -4685,7 +4736,8 @@ function ltOverlay(src){
 function closeLevelTest(){ const ov=document.getElementById('ltOverlay'); if(ov) ov.remove(); document.body.style.overflow=''; }
 function openScoreTest(rid){
   const r=reservations.find(x=>x.id===rid); if(!r){ toast('예약을 찾을 수 없어요','err'); return; }
-  const q=new URLSearchParams({ rid:r.id, code:r.student_code||'', name:r.student_name||'', school:r.school||'', grade:r.grade||'', date:String(r.reserved_date||'').slice(0,10), branch:r.branch_id||'' });
+  const pk=ltPick(r.id), q=new URLSearchParams({ rid:r.id, code:r.student_code||'', name:r.student_name||'', school:r.school||'', grade:r.grade||'', date:String(r.reserved_date||'').slice(0,10), branch:r.branch_id||'' });
+  if(pk.exam) q.set('exam',pk.exam); if(pk.wtype) q.set('wtype',pk.wtype);
   ltOverlay('leveltest/index.html?'+q.toString());
 }
 function openScoreView(resultId){ ltOverlay('leveltest/index.html?view='+encodeURIComponent(resultId)); }
