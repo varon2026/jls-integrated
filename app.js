@@ -4242,7 +4242,7 @@ function ltEntryPick(rid){
 function ltIvSet(rid,k,v){ const d=ltDraft(rid); d.interview.speaking[k]=v; ltDraftSave(rid); ltsRefresh(); }
 /* 인터뷰 → 지필: 같은 화면에서 다음 단계로 */
 function ltIvNext(rid){ ltStepGo('paper'); }
-function ltStepGo(st){ wonmuState.ltStep=(st==='paper'||st==='wr')?st:'iv'; ltsRefresh(); window.scrollTo(0,0); }
+function ltStepGo(st){ wonmuState.ltStep=(st==='paper'||st==='wr'||st==='result')?st:'iv'; if(st==='result') delete _ltRes[wonmuState.ltEntry]; ltsRefresh(); window.scrollTo(0,0); }
 /* 지필 → Writing·결과: 이 두 단계는 아직 예전 채점 화면이라 거기로 넘긴다(인터뷰·지필 입력값은 그대로 채워서) */
 function ltPaperNext(rid){
   const pk=ltPick(rid), d=ltDraft(rid), keys=ltIvKeys(pk.exam), sp=d.interview.speaking, miss=keys.filter(k=>!sp[k]);
@@ -4326,6 +4326,83 @@ function ltAnsKey(ev,pre,n){
   if(k==='Enter'||k==='ArrowRight'||k==='ArrowDown'){ ev.preventDefault(); ltAnsFocus(pre+'-'+(n+1)); }
   else if(k==='ArrowLeft'||k==='ArrowUp'||(k==='Backspace'&&ev.target.value==='')){ ev.preventDefault(); ltAnsFocus(pre+'-'+(n-1)); }
 }
+/* ---- 결과 단계 ----
+   지필·인터뷰·Writing 입력값으로 총점·배정 레벨을 계산한다. 계산은 채점 화면(leveltest/chess.js)의 함수를 그대로 쓴다
+   (evaluateChessObjective·chessTrueScore·getChessLevel — 숨은 iframe). 저장은 integration.js 의 saveResult() 와 같은 열을
+   level_test_results 에 쓰고(result_json 모양도 같아서 성적표가 그대로 그려진다), 예약을 '응시'로 바꾼다.
+   새 시험지(v2) 분원만 이 화면이고, 예전 시험지 분원은 서술형 문법·Writing 모양이 달라서 예전 채점 화면으로 보낸다. */
+const _ltRes={};
+const LT_IV_MAP={L:'listening',V:'vocabulary',C:'complexity',P:'phonics',RF:'readFluency',RC:'readComplexity',R:'readComprehension'};
+async function ltResCalc(rid){
+  const r=reservations.find(x=>x.id===rid), pk=ltPick(rid), exam=pk.exam, d=ltDraft(rid), day=String(r.reserved_date||'').slice(0,10);
+  const w=await ltChessWin();
+  w.__LT_ENTRY=Object.assign({},w.__LT_ENTRY||{},{branch:r.branch_id});
+  const v2=exam==='I1'||w.isChessV2();
+  if(!v2) return {ok:false,old:true};
+  const key=Array.from(w.chessAnswerKeyFor(exam)||[]);
+  const ua=key.map((_,i)=>String(d.interview.answers[i+1]||'').trim());
+  const clone=o=>JSON.parse(JSON.stringify(o));
+  const objective=clone(w.evaluateChessObjective(exam,ua));
+  const total=w.chessTrueScore(exam,objective.results) ?? objective.rate;
+  const auto=w.getChessLevel(total,exam);
+  const opts=Array.from(w.chessV2LevelOptions(auto));
+  const sp=d.interview.speaking, keys=ltIvKeys(exam), speaking={}; let blank=0;
+  Object.keys(LT_IV_MAP).forEach(k=>{ speaking[LT_IV_MAP[k]]=''; });
+  keys.forEach(k=>{ if(!sp[k]) blank++; speaking[LT_IV_MAP[k]]=sp[k]||'A'; });
+  let writing=null, wc=null;
+  if(pk.wtype){
+    const t=Number(pk.wtype), tp=w.eval('TYPE_PARTS'), cnt=(tp[t]||[]).length?tp[t].reduce((a,b)=>a+b,0):0;
+    const gs=((d.interview.wgrades||{})[t]||[]).map(g=>g||''); while(gs.length<cnt) gs.push('');
+    writing={type:t,grades:gs.slice(0,Math.max(cnt,gs.length))}; wc=clone(w.chessWritingCountsFromGrades(t,writing.grades));
+  }
+  const lvo=d.interview.lvo, level=(lvo&&lvo.auto===auto&&opts.indexOf(lvo.lv)>=0)?lvo.lv:auto;
+  const areas=ltSecsOf(exam,true,key.length).map(s=>({n:s[0],ok:objective.results.filter(x=>x.no>=s[1]&&x.no<=s[2]&&x.correct).length,max:s[2]-s[1]+1}));
+  const sess={memberCode:r.student_code||'',name:r.student_name||'',school:r.school||'',grade:r.grade||'',testDate:day,examName:exam,
+    totalScore:total,assignedLevel:level,objective,grammar:{results:[],totalCorrect:0,totalCount:0,totalScore:0},rubrics:{speaking,writing},dataVersion:'v2'};
+  return {ok:true,total,auto,level,opts,objective,areas,blank,wc,wtype:pk.wtype,sess,answered:ua.filter(Boolean).length,n:key.length,
+    wrong:objective.results.filter(x=>!x.correct&&String(x.user||'').trim()!=='').map(x=>({no:x.no,user:x.user,answer:x.answer}))};
+}
+function ltResLvl(rid,v){ const c=_ltRes[rid]; if(!c||!c.ok) return; c.level=v; c.sess.assignedLevel=v; const d=ltDraft(rid); d.interview.lvo={auto:c.auto,lv:v}; ltDraftSave(rid); const e=document.getElementById('ltrLv'); if(e) e.textContent=v; const s=document.getElementById('ltrAuto'); if(s) s.textContent=v===c.auto?'자동 배정됨':'직접 변경함 (자동: '+c.auto+')'; }
+function ltResultHtml(rid,pk){
+  let c=_ltRes[rid];
+  if(!c){ _ltRes[rid]={pending:true}; ltResCalc(rid).then(o=>{ _ltRes[rid]=o; if(wonmuState.ltEntry===rid&&wonmuState.ltStep==='result') ltsRefresh(); }).catch(e=>{ console.error(e); _ltRes[rid]={ok:false,err:true}; if(wonmuState.ltEntry===rid) ltsRefresh(); }); return '<div class="lse-empty">계산 중…</div>'; }
+  if(c.pending) return '<div class="lse-empty">계산 중…</div>';
+  if(c.err) return '<div class="lse-empty">계산하지 못했어요. 새로고침 후 다시 열어 주세요</div>';
+  if(c.old) return `<div class="lse-empty">이 분원은 예전 시험지라 결과 확인은 예전 채점 화면에서 해요<br><br><button class="lse-b p" onclick="ltPaperNext('${rid}')">예전 채점 화면 열기 ›</button></div>`;
+  const d=ltDraft(rid), keys=ltIvKeys(pk.exam), sp=d.interview.speaking, wc=c.wc;
+  const ab=k=>`<div class="lsr-ar"><span>${k} · ${esc(LT_IV[k][0])}</span><span class="lsr-ab">${['A','B','C','D'].map(v=>`<i class="${sp[k]===v?'on':''}">${v}</i>`).join('')}</span></div>`;
+  return `<div class="lsr-kp">
+    <div><small>총점</small><b>${c.total}<i>/ 100</i></b></div>
+    <div class="lv"><small>배정 레벨 · <span id="ltrAuto">${c.level===c.auto?'자동 배정됨':'직접 변경함 (자동: '+esc(c.auto)+')'}</span></small><b id="ltrLv">${esc(c.level)}</b><br>
+      <select class="lse-sel" onchange="ltResLvl('${rid}',this.value)">${c.opts.map(o=>`<option ${o===c.level?'selected':''}>${esc(o)}</option>`).join('')}</select></div>
+    <div><small>객관식</small><b>${c.objective.totalCorrect}<i>/ ${c.n}</i></b></div>
+    <div><small>Writing${c.wtype?' (Type'+c.wtype+')':''}</small>${wc&&wc.marked?`<b>A ${wc.A}<i>B ${wc.B} · C ${wc.C}</i></b>`:'<b style="color:#b9b6c8">미입력</b>'}</div></div>
+  <div class="lsr-two">
+    <div class="lsr-bx"><h4>영역별 맞은 문항 <a onclick="ltStepGo('paper')">지필 고치기 ›</a></h4>${c.areas.map(a=>`<div class="lsr-ar"><span>${esc(a.n)}</span><b>${a.ok} / ${a.max}</b></div>`).join('')}</div>
+    <div class="lsr-bx"><h4>인터뷰 <a onclick="ltStepGo('iv')">고치기 ›</a></h4>${keys.map(ab).join('')}</div></div>
+  <div class="lsr-bx"><h4>틀린 문항 ${c.wrong.length}개${c.n-c.answered?` <small style="font-weight:500;color:#9a97a8">· 입력 안 한 ${c.n-c.answered}문항은 따로 표시 안 함</small>`:''}</h4>
+    <div class="lsr-wr">${c.wrong.length?c.wrong.map(x=>`<span>${x.no}번<em>내 답 ${esc(x.user)} · 정답 ${esc(x.answer)}</em></span>`).join(''):'<em style="color:#9a97a8;font-style:normal;font-size:13px">틀린 문항이 없어요</em>'}</div></div>`;
+}
+async function ltResSave(rid){
+  const c=_ltRes[rid]; if(!c||!c.ok){ toast('계산이 끝나지 않았어요','err'); return; }
+  const r=reservations.find(x=>x.id===rid), ex=ltResults[rid], day=String(r.reserved_date||'').slice(0,10);
+  if(c.answered<c.n && !confirm('지필 답안을 '+(c.n-c.answered)+'문항 입력하지 않았어요. 빈 문항은 틀린 것으로 저장돼요. 저장할까요?')) return;
+  if(c.blank && !confirm('입력하지 않은 인터뷰 '+c.blank+'칸은 A로 저장돼요. 저장할까요?')) return;
+  if(ex && !confirm('이미 저장된 성적이 있어요. 지금 값으로 덮어쓸까요?')) return;
+  const sess=Object.assign({},c.sess,{assignedLevel:c.level});
+  const row={reservation_id:rid,branch_id:r.branch_id,student_code:r.student_code||null,student_name:r.student_name||null,school:r.school||null,grade:r.grade||null,test_date:day,
+    exam_key:c.sess.examName,exam_title:c.sess.examName,report_type:'chess',assigned_level:c.level,total_score:c.total,result_json:sess};
+  try{
+    const res=ex?await sb.from('level_test_results').update(row).eq('id',ex.id).select():await sb.from('level_test_results').insert(row).select();
+    if(res.error) throw res.error;
+    const id=ex?ex.id:(res.data&&res.data[0]&&res.data[0].id);
+    const u=await sb.from('level_test_reservations').update({status:'attended',test_level:c.level,test_score:c.total}).eq('id',rid); if(u.error) throw u.error;
+    await ensureReservations();
+    toast('결과가 저장됐어요 ✓');
+    if(wonmuState.ltEntry===rid){ ltsRefresh(); }
+    if(id) openScoreView(id);
+  }catch(e){ console.error(e); toast('저장 실패: '+(e.message||e),'err'); }
+}
 /* ---- Writing 단계 ----
    유형(Type1~5)별 파트·문항·A/B/C 기준은 chess.js 의 WRITING_DATA·TYPE_PARTS·TYPE_TITLE 을 그대로 가져다 쓴다(숨은 iframe).
    문항마다 A/B/C 를 누르면 lt_interview_drafts.interview.wgrades 에 {유형:[A,B,…]} 로 바로 저장한다.
@@ -4393,19 +4470,22 @@ function ltEntryHtml(){
   const keys=ltIvKeys(pk.exam), n=keys.filter(k=>sp[k]).length;
   const row=k=>`<div class="lse-row"><div class="lse-l">${k} · ${esc(LT_IV[k][0])}<small>${esc(LT_IV[k][1])}</small></div><div class="lse-ab">${['A','B','C','D'].map(v=>`<u class="${sp[k]===v?'on':''}" onclick="ltIvSet('${rid}','${k}','${v}')">${v}</u>`).join('')}</div></div>`;
   const rd=k=>k.charAt(0)==='R';
-  const dy=ltDateDow(day), stp=({paper:'paper',wr:'wr'})[wonmuState.ltStep]||'iv';
+  const dy=ltDateDow(day), stp=({paper:'paper',wr:'wr',result:'result'})[wonmuState.ltStep]||'iv';
   return `<div class="lts-wrap" id="ltsWrap" data-m="e"><div class="lse-chips"><span class="lse-back" onclick="ltEntryBack()">‹ 목록</span>${chips}</div>
     ${ltDraftOk?'':'<div class="lse-warn">임시 저장 표가 없어서 입력한 내용이 저장되지 않아요.</div>'}
     <div class="lse-who"><b>${esc(r.student_name||'')}</b><span>${esc([r.grade,r.school].filter(Boolean).join(' · '))} · ${esc(day.slice(5).replace('-','/'))}(${dy}) ${esc(String(r.reserved_time||'').slice(0,5))}</span>
       <select class="lse-sel" onchange="ltPickSet('${rid}','exam',this.value)"><option value="">시험지 선택</option>${opts.map(o=>`<option value="${esc(o)}" ${pk.exam===o?'selected':''}>${esc(o)}</option>`).join('')}</select>
       ${LT_CHESS_EXAMS.indexOf(pk.exam)>=0?`<select class="lse-sel" onchange="ltPickSet('${rid}','wtype',this.value)"><option value="">Writing 유형 선택</option>${[1,2,3,4,5].map(t=>`<option value="${t}" ${String(pk.wtype)===String(t)?'selected':''}>Type${t} · ${LT_WTYPE[t]}</option>`).join('')}</select>`:''}</div>
-    <div class="lse-card"><div class="lse-steps"><div class="d">유형</div><div class="${stp==='iv'?'on':'d'} lse-go" onclick="ltStepGo('iv')">인터뷰</div><div class="${stp==='paper'?'on':stp==='wr'?'d':''} lse-go" onclick="ltStepGo('paper')">지필</div><div class="${stp==='wr'?'on':''} lse-go" onclick="ltStepGo('wr')">Writing</div><div>결과</div></div>
+    <div class="lse-card"><div class="lse-steps"><div class="d">유형</div><div class="${stp==='iv'?'on':'d'} lse-go" onclick="ltStepGo('iv')">인터뷰</div><div class="${stp==='paper'?'on':(stp==='wr'||stp==='result')?'d':''} lse-go" onclick="ltStepGo('paper')">지필</div><div class="${stp==='wr'?'on':stp==='result'?'d':''} lse-go" onclick="ltStepGo('wr')">Writing</div><div class="${stp==='result'?'on':''} lse-go" onclick="ltStepGo('result')">결과</div></div>
       ${LT_CHESS_EXAMS.indexOf(pk.exam)<0?'<div class="lse-empty">위에서 CHESS 시험지를 고르세요</div>'
        :stp==='paper'?ltPaperHtml(rid,pk.exam)
        :stp==='wr'?ltWritingHtml(rid,pk)
+       :stp==='result'?ltResultHtml(rid,pk)
        :`<div class="lse-gh">SPEAKING</div>${keys.filter(k=>!rd(k)).map(row).join('')}<div class="lse-gh" style="margin-top:14px">READING</div>${keys.filter(rd).map(row).join('')}`}
-      <div class="lse-foot">${stp==='wr'
-        ?`<span class="lse-t" id="ltwCnt">${ltWrStatTxt(rid,pk)}</span><button class="lse-b" onclick="ltStepGo('paper')">‹ 지필</button><button class="lse-b p" onclick="ltPaperNext('${rid}')">저장하고 다음 단계 ›</button>`
+      <div class="lse-foot">${stp==='result'
+        ?`<span class="lse-t">저장하면 응시자 명단에 점수와 레벨이 올라가요</span><button class="lse-b" onclick="ltStepGo('wr')">‹ Writing</button>${ltResults[rid]?`<button class="lse-b" onclick="openScoreView('${ltResults[rid].id}')">성적표 보기</button>`:''}<button class="lse-b p" onclick="ltResSave('${rid}')">결과 저장</button>`
+        :stp==='wr'
+        ?`<span class="lse-t" id="ltwCnt">${ltWrStatTxt(rid,pk)}</span><button class="lse-b" onclick="ltStepGo('paper')">‹ 지필</button><button class="lse-b p" onclick="ltStepGo('result')">저장하고 다음 단계 ›</button>`
         :stp==='paper'
         ?`<span class="lse-t" id="ltqCnt">${(()=>{const inf=ltPaperGet(rid,pk.exam);return inf?ltAnsStatTxt(rid,inf):'';})()}</span><button class="lse-b" onclick="ltStepGo('iv')">‹ 인터뷰</button><button class="lse-b p" onclick="ltStepGo('wr')">저장하고 다음 단계 ›</button>`
         :`<span class="lse-t">입력한 만큼만 저장돼요 · ${n} / ${keys.length}칸 입력됨</span><button class="lse-b p" onclick="ltIvNext('${rid}')">지필 입력 ›</button>`}</div></div></div>`;
@@ -6125,7 +6205,7 @@ window.nav=nav; window.setPermLv=setPermLv; window.applyPreset=applyPreset; wind
 window.wonmuGo=wonmuGo; window.ltSetPeriod=ltSetPeriod; window.ltSetFilter=ltSetFilter; window.ltSetListBranch=ltSetListBranch; window.ltSetPage=ltSetPage; window.ltSetSearch=ltSetSearch; window.toggleDelLog=toggleDelLog; window.openBranchCalendar=openBranchCalendar; window.triggerExcelUpload=triggerExcelUpload;
 window.saveResExam=saveResExam; window.ltAskDel=ltAskDel; window.ltDelClose=ltDelClose; window.ltDelGo=ltDelGo; window.ltSetExam=ltSetExam; window.ltTemplateXlsx=ltTemplateXlsx; window.ltMonthXlsx=ltMonthXlsx; window.ltFormReset=ltFormReset; window.ltSetTab=ltSetTab; window.anSetBranch=anSetBranch; window.anSetType=anSetType; window.anSetPeriod=anSetPeriod; window.anSetGrade=anSetGrade; window.anExportCsv=anExportCsv; window.anExamPg=anExamPg; window.anLevelPg=anLevelPg; window.anListPg=anListPg;
 window.ltSetGrade=ltSetGrade; window.ltTip=ltTip; window.ltTipHide=ltTipHide; window.ltTipPage=ltTipPage;
-window.ltScoreFind=ltScoreFind; window.ltScorePeriod=ltScorePeriod; window.openScoreTest=openScoreTest; window.openScoreView=openScoreView; window.closeLevelTest=closeLevelTest; window.openResInCalendar=openResInCalendar;
+window.ltScoreFind=ltScoreFind; window.ltScorePeriod=ltScorePeriod; window.openScoreTest=openScoreTest; window.ltResSave=ltResSave; window.ltResLvl=ltResLvl; window.openScoreView=openScoreView; window.closeLevelTest=closeLevelTest; window.openResInCalendar=openResInCalendar;
 window.openExam=openExam; window.closeExam=closeExam; window.examBack=examBack;
 window.setDashView=setDashView; window.mgSetRange=mgSetRange; window.mgSetBranch=mgSetBranch; window.delBranch=delBranch; window.mgSetLtRange=mgSetLtRange;
 window.banSetBranch=banSetBranch; window.downloadBanXlsx=downloadBanXlsx;

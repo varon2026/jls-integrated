@@ -978,6 +978,13 @@ python3 -I tools/at_report_make.py 성적.xlsx --title "2026 겨울학기 AT시�
 - `저장하고 다음 단계`는 예전 채점 화면을 열면서 `?wg=` 로 Writing 버튼을 채웁니다(`integration.js`, 선택한 유형의 배열만). **결과(성적표) 단계는 아직 예전 화면**입니다.
 - 가짜 DB + Playwright 로 클릭·취소·유형 전환·저장 내용만 확인. 실제 화면과 `?wg=` 채우기는 아직 못 봤습니다.
 
+### 성적 입력 — 결과 단계 (2026-12-14)
+
+단계 막대의 `결과`(`wonmuState.ltStep==='result'`, `ltResultHtml`·`ltResCalc`·`ltResSave`, 스타일 `lsr-`). 인터뷰·지필·Writing 입력값으로 총점·배정 레벨·영역별 맞은 문항·틀린 문항을 보여 주고, 레벨은 드롭다운으로 직접 바꿀 수 있다(자동값과 같이 `interview.lvo` 에 저장, 자동값이 바뀌면 무시). **계산은 채점 화면 함수를 숨은 iframe 으로 그대로 부른다**(`evaluateChessObjective`·`chessTrueScore`·`getChessLevel`·`chessV2LevelOptions`).
+- `결과 저장`은 `integration.js` `saveResult()` 와 **같은 열**을 `level_test_results` 에 쓰고(`result_json` 모양 동일 → 성적표가 그대로 그려짐) 예약을 `attended` 로 바꾼 뒤 성적표(`openScoreView`)를 바로 연다. 이미 저장된 성적이 있으면 덮어쓸지 묻고, 비운 지필·인터뷰 칸이 있으면 한 번 묻는다(인터뷰 빈칸은 A).
+- ⚠️ **새 시험지(v2) 분원만 이 화면**이다. 예전 시험지 분원(서술형 문법·Writing 모양이 다름)은 `예전 채점 화면 열기`로 넘긴다.
+- 가짜 DB + Playwright 로 계산·레벨 변경·저장 내용(열 이름·rubrics 모양)·성적표 호출까지 확인. 실제 Supabase 저장과 실제 성적표 화면은 아직.
+
 ### 기간별 인원마감표 엑셀 (2026-12-14)
 
 본사가 '작년 12월부터 1년치'를 엑셀로 달라고 해서 만들었다. 인원마감표 허브(본사)의 `기간별 엑셀 (전 분원)`, 분원 화면 위의 `기간별 엑셀`(그 분원만). 시작·끝 학기를 고르면 **학기마다 시트 한 장**, 분원마다 CHESS·ACE·합계 세 줄(학기초·신규·전입·퇴원·전출·학기말·학기퇴원율). `inwon-app/app.js` 의 `closingYearCollect`(자료) · `closingYearReason`(사유) · `closing-xlsx.js` 의 `closingYearBuildWorkbook`(엑셀).
