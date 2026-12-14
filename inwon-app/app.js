@@ -4185,7 +4185,11 @@ function closingYearIndex(semId){
     const em = enrollMonth(r), wm = withdrawMonth(r);
     const atStart = presentAtMonthStart(r, m0);
     const counted = atStart || (em != null && months.includes(em));
-    const atEnd = counted && !(wm != null && months.includes(wm));
+    /* 같은 학기 안에서 나갔다가 돌아온 학생(퇴원일이 입학일보다 앞)은 학기 끝에 다니고 있다.
+       예전엔 퇴원월이 학기 안이라는 이유만으로 '끝에 없음'으로 봐서, 인원마감표 숫자(퇴원 −1, 복귀 신규 +1 로 계속 재원)와
+       한 명씩 어긋나 '집계 기준 차이 (명단 확인 필요)' 가 떴다(서수원 25가을 정하윤 등 전 분원 7건). */
+    const ord = monthOrdFn(semId), returned = em != null && wm != null && ord(wm) < ord(em);
+    const atEnd = counted && (returned || !(wm != null && months.includes(wm)));
     if(!idx.has(r.studentId)) idx.set(r.studentId, []);
     idx.get(r.studentId).push({ branchId:r.branchId, div: isChess(r.className) ? 'CHESS' : 'ACE', atStart, atEnd });
   });
