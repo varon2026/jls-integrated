@@ -4141,6 +4141,173 @@ async function downloadClosingXlsx(branchId){
 }
 
 /* ============================================================================
+   기간별 인원마감표 (본사 제출용 — 2026-12-14 운영자 요청)
+   본사가 '작년 12월부터 지금까지 1년치' 마감표를 엑셀로 달라고 해서 만들었다.
+     · 기간은 한 학기 단위로만 고른다(시작 학기 ~ 끝 학기). 학기마다 시트 한 장.
+     · 분원마다 CHESS · ACE · 합계 세 줄 — 학기초(시작) 인원과 학기말(마감) 인원.
+     · 전 학기 마감 인원 ↔ 이번 학기 시작 인원이 다르면 두 칸(전 학기 시트의 마감 · 이번 시트의 시작)을
+       붉게 칠하고 사유를 적는다. 사유는 학생 명단을 실제로 비교해서 만든다 —
+       CHESS→ACE 이관, 타 분원 이동, 다음 학기 명단에 없음 등. 설명하지 못한 차이는 '집계 기준 차이'로 남긴다(추측해서 메우지 않음).
+   숫자는 분원 인원마감표 맨 밑 합계(CHESS·ACE·합계)와 같은 함수(monthlyClosing)로 센다.
+   ============================================================================ */
+function closingSemKey(id){
+  const m = String(id||'').match(/_(\d{4})_(spring|summer|fall|winter)$/);
+  return m ? (+m[1]) * 10 + ({spring:1, summer:2, fall:3, winter:4})[m[2]] : 0;   // 겨울(12~2월)은 그 해 가을 다음, 다음 해 봄 앞
+}
+function closingSemSorted(){ return (db.semesters||[]).slice().sort((a,b)=> closingSemKey(a.id) - closingSemKey(b.id)); }
+function closingSemSpan(semId){   // 학기 첫 달 1일 ~ 마지막 달 말일
+  const m = String(semId||'').match(/_(\d{4})_/), fm = semFirstMonthOf(semId); if(!m || !fm) return null;
+  const y = +m[1]; return { from:new Date(y, fm-1, 1), to:new Date(y, fm+2, 0, 23, 59, 59) };
+}
+/* 한 학기 명단을 학생 id 로 찾기 쉽게 — 그 학기 시작에 있었나 · 끝에 있었나 · CHESS/ACE */
+function closingYearIndex(semId){
+  const months = semesterMonths(semId), m0 = months[0], idx = new Map();
+  db.semesterRecords.forEach(r=>{
+    if(r.semesterId !== semId || (r.kind||'regular') === 'exam') return;
+    const em = enrollMonth(r), wm = withdrawMonth(r);
+    const atStart = presentAtMonthStart(r, m0);
+    const counted = atStart || (em != null && months.includes(em));
+    const atEnd = counted && !(wm != null && months.includes(wm));
+    if(!idx.has(r.studentId)) idx.set(r.studentId, []);
+    idx.get(r.studentId).push({ branchId:r.branchId, div: isChess(r.className) ? 'CHESS' : 'ACE', atStart, atEnd });
+  });
+  return idx;
+}
+/* 분원 한 곳·한 학기의 숫자 — 인원마감표 맨 밑 합계 줄과 같은 함수로 센다 */
+function closingYearStats(branchId, semId){
+  const months = semesterMonths(semId), recs = recordsOf(branchId, semId);
+  const one = rs=>{
+    const r = monthlyClosing(rs, months);
+    const f = r.cells.find(c=>!c.blank) || { monthStart:0 }, l = r.cells[r.cells.length-1];
+    return { start:f.monthStart, add:r.totNew, ti:r.totTransferIn, wd:r.totWithdraw, tr:r.totTransfer,
+             end: Math.max(0, l.baseNew - l.withdraw - l.transfer), rate:r.avgRate };
+  };
+  return { n:recs.length, 'CHESS':one(recs.filter(r=>isChess(r.className))), 'ACE':one(recs.filter(r=>!isChess(r.className))), '합계':one(recs) };
+}
+/* 전 학기 마감 ↔ 이번 학기 시작 차이의 사유 — 학생 명단을 실제로 맞춰 본다.
+   +는 '시작이 마감보다 많은 쪽', −는 '적은 쪽'. 몇 명이 어느 길로 오갔는지를 센다. */
+function closingYearReason(brSet, div, diff, idxP, idxS){
+  const inSet = e => brSet.has(e.branchId);
+  const match = (arr, f)=> (arr||[]).find(e=> inSet(e) && f(e));
+  const tally = new Map(); let explained = 0;
+  const add = (label, sign)=>{ tally.set(label, (tally.get(label)||0) + sign); explained += sign; };
+  const divOk = e => div === '합계' || e.div === div;
+  const ids = new Set([...idxP.keys(), ...idxS.keys()]);
+  ids.forEach(id=>{
+    const P = idxP.get(id), S = idxS.get(id);
+    const inP = !!match(P, e=> e.atEnd && divOk(e)), inS = !!match(S, e=> e.atStart && divOk(e));
+    if(inP === inS) return;
+    if(inS){   // 시작에는 있는데 전 학기 마감에는 없음 → 시작이 더 많은 쪽(+)
+      if(div !== '합계' && match(P, e=> e.atEnd && !divOk(e))) add(div === 'ACE' ? 'CHESS→ACE 이관 (에이스로 진급)' : 'ACE→CHESS 이동', +1);
+      else if((P||[]).some(e=> !inSet(e) && e.atEnd)) add('다른 분원에서 이동', +1);
+      else if(match(P, e=> !e.atEnd)) add('전 학기 중 퇴원·전출 처리됐다가 이번 학기 학기초로 다시 올라옴', +1);
+      else add('전 학기 명단에 없음 (복귀·신규가 학기초로 올라옴)', +1);
+    } else {   // 마감에는 있는데 시작에는 없음 → 시작이 더 적은 쪽(−)
+      if(div !== '합계' && match(S, e=> e.atStart && !divOk(e))) add(div === 'CHESS' ? 'CHESS→ACE 이관 (에이스로 진급)' : 'ACE→CHESS 이동', -1);
+      else if((S||[]).some(e=> !inSet(e) && e.atStart)) add('다른 분원으로 이동', -1);
+      else if(match(S, e=> !e.atStart)) add('이번 학기 학기초가 아니라 신규·전입으로 잡힘', -1);
+      else add('이번 학기 명단에 없음 (미등록·퇴원 미처리 등)', -1);
+    }
+  });
+  const parts = [...tally.entries()].filter(([,n])=>n).sort((a,b)=> Math.abs(b[1]) - Math.abs(a[1]))
+    .map(([k,n])=> k + ' ' + (n>0?'+':'−') + Math.abs(n) + '명');
+  const rest = diff - explained;
+  if(rest) parts.push('집계 기준 차이 ' + (rest>0?'+':'−') + Math.abs(rest) + '명 (명단 확인 필요)');
+  return parts.join(' · ');
+}
+/* 선택한 기간의 자료 모으기 — fromId ~ toId (둘 다 포함), 비교용으로 바로 앞 학기도 읽는다 */
+function closingYearCollect(branchIds, fromId, toId){
+  const all = closingSemSorted();
+  const kf = closingSemKey(fromId), kt = closingSemKey(toId);
+  const picked = all.filter(s=>{ const k = closingSemKey(s.id); return k >= kf && k <= kt; });
+  if(!picked.length) return null;
+  const prevOfFirst = all.filter(s=> closingSemKey(s.id) < kf).pop() || null;
+  const chain = (prevOfFirst ? [prevOfFirst] : []).concat(picked);
+  const idxCache = new Map(); const getIdx = id=>{ if(!idxCache.has(id)) idxCache.set(id, closingYearIndex(id)); return idxCache.get(id); };
+  const brs = branchIds.map(id=>getBranch(id)).filter(Boolean);
+  const DIVS = ['CHESS','ACE','합계'];
+  const now = new Date();
+  const sems = chain.map(s=>{
+    const span = closingSemSpan(s.id);
+    return { id:s.id, name:s.name, shown: s !== prevOfFirst, inProgress: !!(span && now >= span.from && now <= span.to), blocks:[], total:null };
+  });
+  sems.forEach(S=>{
+    const stat = new Map();
+    brs.forEach(b=>{ const st = closingYearStats(b.id, S.id); if(st.n) stat.set(b.id, st); });
+    stat.forEach((st, bid)=> S.blocks.push({ branchId:bid, branch:(getBranch(bid)||{}).name||'', st }));
+    S.stat = stat;
+    if(stat.size > 1){   // 전 분원 합
+      const t = {}; DIVS.forEach(dv=>{
+        const o = { start:0, add:0, ti:0, wd:0, tr:0, end:0 };
+        stat.forEach(st=>{ Object.keys(o).forEach(k=> o[k] += st[dv][k]); });
+        o.rate = wdRatePct(o.wd, o.start + o.add + o.ti); t[dv] = o;
+      });
+      S.total = t;
+    }
+  });
+  /* 전 학기 마감 ↔ 이번 학기 시작 */
+  for(let i = 1; i < sems.length; i++){
+    const P = sems[i-1], S = sems[i], idxP = getIdx(P.id), idxS = getIdx(S.id);
+    const keys = [...S.stat.keys()].filter(k=> P.stat.has(k));
+    const check = (key, brSet, pst, sst)=>{
+      DIVS.forEach(dv=>{
+        const pe = pst[dv].end, ss = sst[dv].start;
+        const r = { prevEnd:pe, diff:ss - pe, reason:'' };
+        if(r.diff) r.reason = closingYearReason(brSet, dv, r.diff, idxP, idxS);
+        (S.cmp = S.cmp || new Map()).set(key + '|' + dv, r);
+        if(r.diff) (P.next = P.next || new Map()).set(key + '|' + dv, { start:ss, diff:r.diff, reason:r.reason, semName:S.name });
+      });
+    };
+    keys.forEach(k=> check(k, new Set([k]), P.stat.get(k), S.stat.get(k)));
+    if(S.total && P.total) check('ALL', new Set(keys), P.total, S.total);
+  }
+  return { sems: sems.filter(s=>s.shown), prevName: prevOfFirst ? prevOfFirst.name : '' };
+}
+/* 기간 고르는 창 */
+function closingYearDialog(branchId){
+  const all = closingSemSorted(); if(!all.length){ toast('학기가 없습니다','err'); return; }
+  const base = new Date(); base.setMonth(base.getMonth() - 12, 1);          // 12개월 전 달 1일 — 올해 12월이면 작년 12월
+  const startSem = all.find(s=>{ const sp = closingSemSpan(s.id); return sp && base >= sp.from && base <= sp.to; }) || all[0];
+  const curSem = state.semId && all.some(s=>s.id===state.semId) ? state.semId : all[all.length-1].id;
+  const opts = sel => all.map(s=>`<option value="${esc(s.id)}"${s.id===sel?' selected':''}>${esc(s.name)}</option>`).join('');
+  const scope = branchId ? (getBranch(branchId)||{}).name : '전 분원';
+  openModal(`
+    <div class="modal-head"><div><h3>기간별 인원마감표 엑셀</h3><div class="mh-sub">${esc(scope)} · 학기 단위 · 학기마다 시트 한 장</div></div>
+      <button class="modal-x" onclick="closeModal()">×</button></div>
+    <div class="modal-body">
+      <div style="display:flex;gap:10px;align-items:center;margin-bottom:12px">
+        <select id="cyFrom" class="inp" style="flex:1">${opts(startSem.id)}</select><span>~</span>
+        <select id="cyTo" class="inp" style="flex:1">${opts(curSem)}</select>
+      </div>
+      <div style="font-size:12px;color:var(--ink-3);line-height:1.7;margin-bottom:14px">
+        분원마다 CHESS · ACE · 합계의 학기초(시작) · 학기말(마감) 인원이 나옵니다.<br>
+        전 학기 마감 인원과 이번 학기 시작 인원이 다르면 두 칸을 붉게 칠하고 사유를 적습니다(대부분 CHESS→ACE 이관).
+      </div>
+      <button class="btn" style="width:100%;padding:12px;font-weight:700;border-color:var(--brand);color:var(--brand)" onclick="downloadClosingYear('${branchId||''}')">엑셀 받기</button>
+    </div>`);
+}
+async function downloadClosingYear(branchId){
+  const f = el('cyFrom').value, t = el('cyTo').value;
+  if(closingSemKey(f) > closingSemKey(t)){ toast('시작 학기가 끝 학기보다 뒤입니다','err'); return; }
+  if(typeof ExcelJS === 'undefined' || typeof closingYearBuildWorkbook !== 'function'){ toast('엑셀 도구를 불러오지 못했습니다. 새로고침(Ctrl+Shift+R) 후 다시 눌러 주세요','err'); return; }
+  try{
+    const ids = branchId ? [branchId] : db.branches.map(b=>b.id);
+    const data = closingYearCollect(ids, f, t);
+    if(!data){ toast('선택한 기간에 학기가 없습니다','err'); return; }
+    const nm = id=>(db.semesters.find(s=>s.id===id)||{}).name||'';
+    const who = branchId ? ((getBranch(branchId)||{}).name||'') : '전 분원';
+    data.title = `${who} 인원마감표 · ${nm(f)} ~ ${nm(t)}`;
+    const wb = closingYearBuildWorkbook(ExcelJS, data);
+    const buf = await wb.xlsx.writeBuffer();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([buf], { type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+    a.download = `인원마감표_${who}_${nm(f)}~${nm(t)}.xlsx`.replace(/\s+/g,'');
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href), 2000);
+    closeModal(); toast('엑셀을 다운로드했습니다','ok');
+  }catch(e){ console.error(e); toast('엑셀을 만들지 못했습니다','err'); }
+}
+
+/* ============================================================================
    14-3. 인원마감표 (강사별·레벨별 월별 퇴원현황)
    ============================================================================ */
 /* 관리자: 분원 고르는 허브 */
@@ -4148,9 +4315,10 @@ function renderClosingHub(){
   const semId = state.semId;
   crumbs([{label:'인원마감표'}]);
   let html = `
-    <div class="page-head">
-      <h2>인원마감표</h2>
-      <div class="sub">분원을 선택하면 강사별·레벨별 월별 퇴원현황을 봅니다 · ${esc(db.semesters.find(s=>s.id===semId).name)}</div>
+    <div class="page-head" style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
+      <div><h2>인원마감표</h2>
+      <div class="sub">분원을 선택하면 강사별·레벨별 월별 퇴원현황을 봅니다 · ${esc(db.semesters.find(s=>s.id===semId).name)}</div></div>
+      <button class="btn sm" style="flex:none;white-space:nowrap;border-color:var(--brand);color:var(--brand)" onclick="closingYearDialog('')">기간별 엑셀 (전 분원)</button>
     </div>
     <div class="card-grid g3">
     ${db.branches.map(b=>{
@@ -4383,7 +4551,8 @@ function renderClosing(branchId){
         <h2>${esc(b.name)} 인원마감표</h2>
         <div class="sub">${esc(db.semesters.find(s=>s.id===semId).name)} · 월별 퇴원현황 (월초+신규 / 퇴원 / 퇴원율)</div>
       </div>
-      <button class="btn sm" style="flex:none;white-space:nowrap;border-color:var(--brand);color:var(--brand)" onclick="downloadClosingXlsx('${branchId}')">⬇ 엑셀 다운로드</button>
+      <div style="flex:none;display:flex;gap:8px"><button class="btn sm" style="flex:none;white-space:nowrap;border-color:var(--brand);color:var(--brand)" onclick="downloadClosingXlsx('${branchId}')">⬇ 엑셀 다운로드</button>
+      <button class="btn sm" style="flex:none;white-space:nowrap;border-color:var(--brand);color:var(--brand)" onclick="closingYearDialog('${branchId}')">기간별 엑셀</button></div>
     </div>${tabBar}`;
 
   // 일별 탭은 별도 렌더

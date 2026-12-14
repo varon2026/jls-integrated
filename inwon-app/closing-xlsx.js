@@ -134,3 +134,99 @@ function closingBuildWorkbook(ExcelJS, d){
   }
   return wb;
 }
+
+/* ============================================================================
+   기간별 인원마감표 엑셀 (2026-12-14 — 본사에 1년치를 학기별로 제출)
+   학기마다 시트 한 장. 분원마다 CHESS · ACE · 합계 세 줄.
+   · 전 학기 마감 ↔ 이번 학기 시작이 다르면 이번 시트의 '시작' 칸과 '전 학기 마감' 칸을 붉게 + 사유 칸에 이유,
+     전 학기 시트의 '마감' 칸도 붉게 + 메모(다음 학기 시작 인원과 이유).
+   · 맨 앞 '불일치 요약' 시트에 어긋난 곳만 모아 보여준다.
+   자료(d)는 inwon-app/app.js 의 closingYearCollect 가 만든다 — 브라우저 없이 node 에서도 돌려 볼 수 있게 ExcelJS 를 인자로 받는다.
+   ============================================================================ */
+function closingYearBuildWorkbook(ExcelJS, d){
+  const wb = new ExcelJS.Workbook();
+  const C = { ink:'FF2A2440', head:'FFE9E1FA', chess:'FFEAF3FC', ace:'FFE8F5EE', all:'FFF3EEFD', brName:'FFF8F6FD',
+              tot:'FFD9CCF5', warn:'FFFFD6D6', warnTx:'FFB42318', line:'FFD6CCEF' };
+  const thin = { style:'thin', color:{ argb:C.line } };
+  const border = { top:thin, left:thin, bottom:thin, right:thin };
+  const fillOf = argb => ({ type:'pattern', pattern:'solid', fgColor:{ argb } });
+  const DIVS = ['CHESS','ACE','합계'];
+  const divFill = dv => dv === 'CHESS' ? C.chess : dv === 'ACE' ? C.ace : C.all;
+  const style = (cell, o)=>{
+    o = o || {};
+    cell.font = { name:'Malgun Gothic', size:o.size||10, bold:!!o.bold, color:{ argb:o.color||C.ink } };
+    cell.alignment = { horizontal:o.left?'left':'center', vertical:'middle', wrapText:!!o.wrap };
+    if(o.fill) cell.fill = fillOf(o.fill);
+    cell.border = border;
+  };
+  const safeName = (n, used)=>{ let s = String(n||'학기').replace(/[\\\/\?\*\[\]:]/g,' ').slice(0,28); let k = s, i = 2; while(used.has(k)){ k = s.slice(0,26)+'_'+i++; } used.add(k); return k; };
+  const used = new Set(['불일치 요약']);
+
+  /* 불일치 요약 시트 — 자료를 다 훑은 뒤 채우려고 먼저 만들어 둔다 */
+  const sum = wb.addWorksheet('불일치 요약', { views:[{ showGridLines:false }] });
+  const bad = [];
+
+  const HEAD = ['분원','구분','학기초\n(시작 인원)','신규','전입','퇴원','전출','학기말\n(마감 인원)','학기\n퇴원율','전 학기\n마감 인원','차이\n(시작−마감)','사유 (전 학기 마감 ≠ 이번 학기 시작)'];
+  const NC = HEAD.length;
+  d.sems.forEach(S=>{
+    const ws = wb.addWorksheet(safeName(S.name, used), { views:[{ showGridLines:false }] });
+    ws.mergeCells(1, 1, 1, NC);
+    const t = ws.getCell(1, 1); t.value = d.title + ' — ' + S.name + (S.inProgress ? ' (진행 중 · 학기말은 현재 기준)' : '');
+    t.font = { bold:true, size:14, color:{ argb:'FF4B3A8F' } }; t.alignment = { horizontal:'left', vertical:'middle' }; ws.getRow(1).height = 28;
+    ws.mergeCells(2, 1, 2, NC);
+    const sub = ws.getCell(2, 1);
+    sub.value = '학기초 = 학기 첫날 재원 · 학기말 = 학기초 + 신규 + 전입 − 퇴원 − 전출 · 붉은 칸 = 전 학기 마감과 이번 학기 시작이 다른 곳(사유 칸 참고)';
+    sub.font = { size:9, color:{ argb:'FF6B6385' } }; sub.alignment = { horizontal:'left', vertical:'middle' };
+    HEAD.forEach((h,i)=>{ const c = ws.getCell(4, i+1); c.value = h; style(c, { bold:true, fill:C.head, color:'FF4B3A8F', wrap:true }); });
+    ws.getRow(4).height = 36;
+    let r = 5;
+    const writeBlock = (key, label, st, isTotal)=>{
+      DIVS.forEach((dv, di)=>{
+        const o = st[dv], row = r + di, cmp = S.cmp && S.cmp.get(key + '|' + dv), nxt = S.next && S.next.get(key + '|' + dv);
+        const bg = isTotal ? C.tot : divFill(dv);
+        const vals = [di === 0 ? label : null, dv, o.start, o.add, o.ti, o.wd, o.tr, o.end, (o.rate||0)/100,
+                      cmp ? cmp.prevEnd : null, cmp ? cmp.diff : null, cmp ? cmp.reason : null];
+        vals.forEach((v,i)=>{
+          const c = ws.getCell(row, i+1); c.value = v;
+          const mis = !!(cmp && cmp.diff && (i === 2 || i === 9 || i === 10 || i === 11)) || !!(nxt && i === 7);
+          style(c, { fill: mis ? C.warn : (i === 0 ? C.brName : bg), bold: i === 0 || i === 1 || i === 2 || i === 7 || isTotal, color: mis ? C.warnTx : C.ink, left: i === 11, wrap: i === 11, size: i === 11 ? 9 : 10 });
+          if(i === 8) c.numFmt = '0.0%';
+          else if(i >= 2 && i <= 10 && v != null) c.numFmt = i === 10 ? '+0;-0;0' : '0';
+        });
+        if(nxt) ws.getCell(row, 8).note = '다음 학기(' + nxt.semName + ') 시작 인원 ' + nxt.start + '명 (차이 ' + (nxt.diff>0?'+':'') + nxt.diff + ')\n' + nxt.reason;
+        if(cmp && cmp.diff) bad.push({ sem:S.name, branch:label, div:dv, prevEnd:cmp.prevEnd, start:o.start, diff:cmp.diff, reason:cmp.reason });
+        ws.getRow(row).height = Math.max(20, Math.ceil(((cmp && cmp.reason) ? cmp.reason.length : 0) / 62) * 13 + 7);
+      });
+      ws.mergeCells(r, 1, r + 2, 1);
+      r += 3;
+    };
+    S.blocks.forEach(b=> writeBlock(b.branchId, b.branch, b.st, false));
+    if(S.total) writeBlock('ALL', '전 분원 합계', S.total, true);
+    [14,9,11,8,8,8,8,11,9,11,11,64].forEach((w,i)=> ws.getColumn(i+1).width = w);
+    ws.views = [{ state:'frozen', xSplit:2, ySplit:4, showGridLines:false }];
+    ws.pageSetup = { orientation:'landscape', fitToPage:true, fitToWidth:1, fitToHeight:0, paperSize:9 };
+  });
+
+  /* 요약 시트 */
+  sum.mergeCells(1, 1, 1, 7);
+  const h = sum.getCell(1, 1); h.value = d.title + ' — 전 학기 마감 ≠ 이번 학기 시작';
+  h.font = { bold:true, size:14, color:{ argb:'FF4B3A8F' } }; h.alignment = { horizontal:'left', vertical:'middle' }; sum.getRow(1).height = 28;
+  sum.mergeCells(2, 1, 2, 7);
+  const e = sum.getCell(2, 1);
+  e.value = bad.length ? ('어긋난 곳 ' + bad.length + '건 — 사유는 학생 명단을 맞춰 본 결과입니다(CHESS→ACE 이관이면 CHESS −n, ACE +n 이 같이 나옵니다). \'집계 기준 차이\'는 명단으로 설명되지 않은 몫입니다.')
+                  : '✔ 모든 학기 전환에서 전 학기 마감 인원과 이번 학기 시작 인원이 일치합니다';
+  e.font = { size:10, bold:true, color:{ argb: bad.length ? C.warnTx : 'FF1E7B4F' } }; e.alignment = { wrapText:true, vertical:'middle' }; sum.getRow(2).height = 34;
+  ['학기','분원','구분','전 학기 마감','이번 학기 시작','차이','사유'].forEach((x,i)=>{ const c = sum.getCell(4, i+1); c.value = x; style(c, { bold:true, fill:C.head, color:'FF4B3A8F' }); });
+  bad.forEach((b,i)=>{
+    [b.sem, b.branch, b.div, b.prevEnd, b.start, b.diff, b.reason].forEach((v,k)=>{
+      const c = sum.getCell(5+i, k+1); c.value = v;
+      style(c, { fill: (k >= 3 && k <= 5) ? C.warn : divFill(b.div), color: (k >= 3 && k <= 5) ? C.warnTx : C.ink, bold:k === 5, left:k === 6, wrap:k === 6, size:k === 6 ? 9 : 10 });
+      if(k === 5) c.numFmt = '+0;-0;0';
+    });
+    sum.getRow(5+i).height = Math.max(20, Math.ceil(b.reason.length / 90) * 13 + 7);
+  });
+  [18,14,9,12,13,8,80].forEach((w,i)=> sum.getColumn(i+1).width = w);
+  sum.views = [{ state:'frozen', ySplit:4, showGridLines:false }];
+  sum.pageSetup = { orientation:'landscape', fitToPage:true, fitToWidth:1, fitToHeight:0, paperSize:9 };
+  return wb;
+}
