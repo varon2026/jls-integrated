@@ -19,7 +19,7 @@
     rid: qs.get('rid'), code: qs.get('code'), name: qs.get('name'),
     school: qs.get('school'), grade: qs.get('grade'), date: qs.get('date'),
     branch: qs.get('branch'), viewId: qs.get('view'), answerFor: qs.get('answerFor'),
-    exam: qs.get('exam'), wtype: qs.get('wtype'), iv: qs.get('iv')   // 목록에서 미리 고른 시험지·Writing 유형(통합관리 성적 입력 탭)
+    exam: qs.get('exam'), wtype: qs.get('wtype'), iv: qs.get('iv'), ans: qs.get('ans')   // 목록에서 미리 고른 시험지·Writing 유형(통합관리 성적 입력 탭)
   };
   window.__LT_ENTRY = P;
   /* 2026-11-02 — 어드민 "성적표 보기"(?view=)로 열람할 때 원본 행을 기억해둔다 —
@@ -291,6 +291,22 @@
         ivMo.disconnect();
       });
       ivMo.observe(appEl, { childList: true, subtree: true });
+    }
+    /* 통합관리 성적 입력 화면에서 미리 입력한 지필 답(?ans={"1":"i,e","g1":"1",...})을 채점 화면 답안칸에 채운다.
+       칸(chess-q-N·chess-g-N)은 '다음'을 눌러 채점 화면이 그려질 때 생긴다 — 인터뷰 값과 같은 방식. */
+    if (P.ans && appEl) {
+      var ansObj = {}; try { ansObj = JSON.parse(P.ans) || {}; } catch (e) { ansObj = {}; }
+      var ansMo = new MutationObserver(function () {
+        if (!document.getElementById('chess-q-1')) return;
+        Object.keys(ansObj).forEach(function (k) {
+          var g = /^g(\d+)$/.exec(k), el = document.getElementById(g ? 'chess-g-' + g[1] : 'chess-q-' + k);
+          if (!el) return;
+          el.value = ansObj[k];
+          if (!g && typeof markChessAns === 'function') markChessAns(el, el.dataset.ans, el.dataset.alt);
+        });
+        ansMo.disconnect();
+      });
+      ansMo.observe(appEl, { childList: true, subtree: true });
     }
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

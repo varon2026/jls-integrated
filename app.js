@@ -4149,7 +4149,7 @@ function ltIsOldPaper(r,res){
    예전엔 화면 변수에만 있어서 나가면 사라졌다. */
 function ltDraft(rid){
   if(!ltDrafts[rid]){ const r=reservations.find(x=>x.id===rid); ltDrafts[rid]={reservation_id:rid,branch_id:r?r.branch_id:null,exam_key:'',wtype:null,interview:{speaking:{}}}; }
-  const d=ltDrafts[rid]; if(!d.interview) d.interview={}; if(!d.interview.speaking) d.interview.speaking={};
+  const d=ltDrafts[rid]; if(!d.interview) d.interview={}; if(!d.interview.speaking) d.interview.speaking={}; if(!d.interview.answers) d.interview.answers={};
   return d;
 }
 function ltPick(rid){ const d=ltDrafts[rid]; return {exam:(d&&d.exam_key)||'', wtype:(d&&d.wtype)?String(d.wtype):''}; }
@@ -4231,7 +4231,7 @@ const LT_IV={L:['Listening','청취력'],V:['Vocabulary','어휘력'],C:['Speaki
 function ltIvKeys(exam){ return (exam==='I1'||exam==='D1')?['L','V','C','P']:exam==='D2'?['L','V','C','P','RF','RC','R']:['L','V','C','RF','RC','R']; }
 function ltStart(rid){
   const pk=ltPick(rid);
-  if(LT_CHESS_EXAMS.indexOf(pk.exam)>=0){ wonmuState.ltEntry=rid; ltsRefresh(); window.scrollTo(0,0); }
+  if(LT_CHESS_EXAMS.indexOf(pk.exam)>=0){ wonmuState.ltEntry=rid; wonmuState.ltStep='iv'; ltsRefresh(); window.scrollTo(0,0); }
   else openScoreTest(rid);
 }
 function ltEntryBack(){ wonmuState.ltEntry=null; ltsRefresh(); }
@@ -4240,33 +4240,133 @@ function ltEntryPick(rid){
   wonmuState.ltEntry=rid; ltsRefresh();
 }
 function ltIvSet(rid,k,v){ const d=ltDraft(rid); d.interview.speaking[k]=v; ltDraftSave(rid); ltsRefresh(); }
-function ltIvNext(rid){
+/* 인터뷰 → 지필: 같은 화면에서 다음 단계로 */
+function ltIvNext(rid){ ltStepGo('paper'); }
+function ltStepGo(st){ wonmuState.ltStep=st==='paper'?'paper':'iv'; ltsRefresh(); window.scrollTo(0,0); }
+/* 지필 → Writing·결과: 이 두 단계는 아직 예전 채점 화면이라 거기로 넘긴다(인터뷰·지필 입력값은 그대로 채워서) */
+function ltPaperNext(rid){
   const pk=ltPick(rid), d=ltDraft(rid), keys=ltIvKeys(pk.exam), sp=d.interview.speaking, miss=keys.filter(k=>!sp[k]);
   if(!pk.wtype){ toast('Writing 유형을 먼저 골라 주세요','err'); return; }
   if(miss.length && !confirm('입력하지 않은 인터뷰 '+miss.length+'칸('+miss.join(', ')+')은 A로 들어가요. 계속할까요?')) return;
   openScoreTest(rid);
+}
+/* ---- 지필 단계 ----
+   정답표·주관식 표시·맞고 틀림 판정은 레벨테스트 채점 화면(leveltest/chess.js)의 함수를 그대로 쓴다
+   (정답표를 여기에 따로 베끼면 시험지가 바뀔 때 어긋난다). 그 페이지를 숨은 iframe 으로 한 번만 열어 함수를 부른다.
+   영역 이름·문항 범위는 chess.js 의 배점표(chessTrueScoreRows·getProfile)와 같은 값이라, 거기가 바뀌면 여기도 같이 고칠 것. */
+let _ltChessF=null;
+function ltChessWin(){
+  return new Promise((res,rej)=>{
+    if(_ltChessF&&_ltChessF.contentWindow&&_ltChessF.contentWindow.chessAnswerKeyFor) return res(_ltChessF.contentWindow);
+    if(!_ltChessF){ _ltChessF=document.createElement('iframe'); _ltChessF.style.cssText='position:fixed;left:-9999px;width:10px;height:10px;border:0'; _ltChessF.src='leveltest/index.html'; document.body.appendChild(_ltChessF); }
+    let t=0; (function wait(){ const w=_ltChessF.contentWindow; if(w&&w.chessAnswerKeyFor&&w.getChessMeta) return res(w); if(++t>80) return rej(new Error('timeout')); setTimeout(wait,150); })();
+  });
+}
+const LT_SEC_V2={
+  I1:[['Phonics',1,15],['Vocabulary & Expression',16,27],['TPR',28,33]],
+  D1:[['Phonics',1,16],['Voca & Expressions',17,33]],
+  D2:[['Phonics',1,5],['Listening Comprehension',6,15],['Reading Comprehension',16,25],['Vocabulary in Context',26,33]],
+  D3:[['Listening Comprehension',1,14],['Reading Comprehension',15,28],['Vocabulary in Context',29,33]],
+  D4:[['Listening Comprehension',1,14],['Reading Comprehension',15,28],['Vocabulary in Context',29,30],['Grammar',31,33]],
+  L:[['Listening Comprehension',1,12],['Reading Comprehension',13,24],['Vocabulary in Context',25,29],['Grammar',30,33]]
+};
+const LT_SEC_V1={
+  D1:[['Phonics',1,16],['Voca & Expressions',17,33]],
+  D2:[['Listening Comprehension',1,15],['Reading Comprehension',16,27],['Vocabulary in Context',28,33]],
+  L:[['Listening Comprehension',1,15],['Reading Comprehension',16,33]]
+};
+function ltSecsOf(exam,v2,n){
+  const T=v2?LT_SEC_V2:LT_SEC_V1, k=/^L/.test(exam)?'L':exam;
+  return T[k]||[['답안',1,n]];
+}
+let _ltPaper={};
+function ltPaperGet(rid,exam){
+  const r=reservations.find(x=>x.id===rid), ck=(r?r.branch_id:'')+'|'+exam;
+  if(_ltPaper[ck]) return _ltPaper[ck].info||null;
+  _ltPaper[ck]={info:null};
+  ltChessWin().then(w=>{
+    w.__LT_ENTRY=Object.assign({},w.__LT_ENTRY||{},{branch:r?r.branch_id:''});
+    const key=w.chessAnswerKeyFor(exam)||[], v2=exam==='I1'||w.isChessV2();
+    const meta=w.getChessMeta(exam);
+    _ltPaper[ck].info={ key:Array.from(key), alts:key.map((_,i)=>Array.from(w.chessAltFor(exam,i)||[])), subj:key.map((_,i)=>!!(v2&&w.chessIsSubjV2(exam,i))),
+      secs:ltSecsOf(exam,v2,key.length), gram:meta.hasGrammar?10:0, match:(u,c,a)=>w.chessAnswerMatches(u,c,a) };
+    if(wonmuState.ltEntry===rid && wonmuState.ltStep==='paper') ltsRefresh();
+  }).catch(()=>{ _ltPaper[ck]={info:null,fail:true}; if(wonmuState.ltEntry===rid) ltsRefresh(); });
+  return null;
+}
+function ltAnsCls(info,i,val){
+  const v=String(val||'').trim(); let c=info.subj[i]?'sj':'';
+  if(v) c+=info.match(v,info.key[i],info.alts[i])?' ok':' no';
+  return c.trim();
+}
+function ltPaperStat(rid,info){
+  const a=ltDraft(rid).interview.answers; let f=0,ok=0;
+  info.key.forEach((_,i)=>{ const v=a[i+1]; if(v!=null&&String(v).trim()!==''){ f++; if(info.match(String(v).trim(),info.key[i],info.alts[i])) ok++; } });
+  return {f,ok,n:info.key.length};
+}
+function ltAnsStatTxt(rid,info){ const s=ltPaperStat(rid,info); return `입력한 만큼만 저장돼요 · ${s.f} / ${s.n}문항 입력됨 · 맞은 개수 ${s.ok}`; }
+const _ltNorm=v=>String(v||'').trim().toLowerCase().replace(/\s+/g,'').replace(/[.,]/g,'');
+function ltAnsFocus(id){ const e=document.getElementById(id); if(e){ e.focus(); e.select&&e.select(); } }
+function ltAnsIn(rid,n,el){
+  const pk=ltPick(rid), info=ltPaperGet(rid,pk.exam); if(!info) return;
+  const d=ltDraft(rid); if(String(el.value).trim()==='') delete d.interview.answers[n]; else d.interview.answers[n]=el.value;
+  ltDraftSave(rid);
+  el.className=ltAnsCls(info,n-1,el.value);
+  const t=document.getElementById('ltqCnt'); if(t) t.textContent=ltAnsStatTxt(rid,info);
+  /* 정답 글자 수만큼 쳤으면 다음 칸으로. 주관식은 길이가 제각각이라 Enter 로 넘긴다 */
+  if(!info.subj[n-1] && _ltNorm(el.value).length>=_ltNorm(info.key[n-1]).length) ltAnsFocus('ltq-'+(n+1));
+}
+function ltGrIn(rid,n,el){
+  el.value=el.value.replace(/[^01]/g,'').slice(0,1);
+  const d=ltDraft(rid); if(el.value==='') delete d.interview.answers['g'+n]; else d.interview.answers['g'+n]=el.value;
+  ltDraftSave(rid); if(el.value!=='') ltAnsFocus('ltg-'+(n+1));
+}
+function ltAnsKey(ev,pre,n){
+  const k=ev.key;
+  if(k==='Enter'||k==='ArrowRight'||k==='ArrowDown'){ ev.preventDefault(); ltAnsFocus(pre+'-'+(n+1)); }
+  else if(k==='ArrowLeft'||k==='ArrowUp'||(k==='Backspace'&&ev.target.value==='')){ ev.preventDefault(); ltAnsFocus(pre+'-'+(n-1)); }
+}
+function ltPaperHtml(rid,exam){
+  const info=ltPaperGet(rid,exam);
+  if(!info){
+    const f=(_ltPaper[(reservations.find(x=>x.id===rid)||{}).branch_id+'|'+exam]||{}).fail;
+    return `<div class="lse-empty">${f?'정답표를 불러오지 못했어요. 새로고침해 주세요':'정답표를 불러오는 중이에요…'}</div>`;
+  }
+  const a=ltDraft(rid).interview.answers;
+  const box=n=>`<div class="lsq"><i>${n}</i><input id="ltq-${n}" class="${ltAnsCls(info,n-1,a[n])}" value="${esc(a[n]==null?'':a[n])}" autocomplete="off" onfocus="this.select()" oninput="ltAnsIn('${rid}',${n},this)" onkeydown="ltAnsKey(event,'ltq',${n})"></div>`;
+  let h=`<div class="lsq-note">정답 글자를 그대로 치거나, 주관식(노란 테두리)은 <b>맞으면 1 / 틀리면 0</b> 으로 써도 돼요 · 객관식은 치면 다음 칸으로 넘어가요</div>`;
+  info.secs.forEach(([t,s,e])=>{ let c=''; for(let n=s;n<=Math.min(e,info.key.length);n++) c+=box(n); h+=`<div class="lsq-sec"><div class="lsq-h">${esc(t)}<small>${e-s+1}문항</small></div><div class="lsq-g">${c}</div></div>`; });
+  if(info.gram){
+    let c=''; for(let n=1;n<=info.gram;n++) c+=`<div class="lsq"><i>${n}</i><input id="ltg-${n}" value="${esc(a['g'+n]||'')}" maxlength="1" autocomplete="off" inputmode="numeric" onfocus="this.select()" oninput="ltGrIn('${rid}',${n},this)" onkeydown="ltAnsKey(event,'ltg',${n})"></div>`;
+    h+=`<div class="lsq-sec"><div class="lsq-h">서술형 문법<small>맞으면 1, 틀리면 0</small></div><div class="lsq-g">${c}</div></div>`;
+  }
+  h+=`<div class="lsq-lg"><b class="g">초록</b> 정답 · <b class="r">분홍</b> 오답</div>`;
+  return h;
 }
 function ltEntryHtml(){
   const rid=wonmuState.ltEntry, r=reservations.find(x=>x.id===rid), pk=ltPick(rid), d=ltDraft(rid), sp=d.interview.speaking;
   const day=String(r.reserved_date||'').slice(0,10);
   const mates=reservations.filter(x=>x.branch_id===r.branch_id && String(x.reserved_date||'').slice(0,10)===day && ['canceled','noshow','parent_only'].indexOf(x.status)<0)
     .sort((a,b)=>String(a.reserved_time||'').localeCompare(String(b.reserved_time||'')));
-  const dot=x=>ltResults[x.id]?'g':(ltDrafts[x.id]&&ltDrafts[x.id].interview&&Object.keys((ltDrafts[x.id].interview.speaking)||{}).length?'w':'');
+  const dot=x=>ltResults[x.id]?'g':(ltDrafts[x.id]&&ltDrafts[x.id].interview&&(Object.keys((ltDrafts[x.id].interview.speaking)||{}).length||Object.keys((ltDrafts[x.id].interview.answers)||{}).length)?'w':'');
   const chips=mates.map(x=>`<span class="lse-chip${x.id===rid?' on':''}" onclick="ltEntryPick('${x.id}')"><i class="lse-d ${dot(x)}"></i>${esc(x.student_name||'')}</span>`).join('');
   const opts=ltExamOpts(r.grade,r.branch_id);
   const keys=ltIvKeys(pk.exam), n=keys.filter(k=>sp[k]).length;
   const row=k=>`<div class="lse-row"><div class="lse-l">${k} · ${esc(LT_IV[k][0])}<small>${esc(LT_IV[k][1])}</small></div><div class="lse-ab">${['A','B','C','D'].map(v=>`<u class="${sp[k]===v?'on':''}" onclick="ltIvSet('${rid}','${k}','${v}')">${v}</u>`).join('')}</div></div>`;
   const rd=k=>k.charAt(0)==='R';
-  const dy=ltDateDow(day);
+  const dy=ltDateDow(day), stp=wonmuState.ltStep==='paper'?'paper':'iv';
   return `<div class="lts-wrap" id="ltsWrap" data-m="e"><div class="lse-chips"><span class="lse-back" onclick="ltEntryBack()">‹ 목록</span>${chips}</div>
     ${ltDraftOk?'':'<div class="lse-warn">임시 저장 표가 없어서 입력한 내용이 저장되지 않아요.</div>'}
     <div class="lse-who"><b>${esc(r.student_name||'')}</b><span>${esc([r.grade,r.school].filter(Boolean).join(' · '))} · ${esc(day.slice(5).replace('-','/'))}(${dy}) ${esc(String(r.reserved_time||'').slice(0,5))}</span>
       <select class="lse-sel" onchange="ltPickSet('${rid}','exam',this.value)"><option value="">시험지 선택</option>${opts.map(o=>`<option value="${esc(o)}" ${pk.exam===o?'selected':''}>${esc(o)}</option>`).join('')}</select>
       ${LT_CHESS_EXAMS.indexOf(pk.exam)>=0?`<select class="lse-sel" onchange="ltPickSet('${rid}','wtype',this.value)"><option value="">Writing 유형 선택</option>${[1,2,3,4,5].map(t=>`<option value="${t}" ${String(pk.wtype)===String(t)?'selected':''}>Type${t} · ${LT_WTYPE[t]}</option>`).join('')}</select>`:''}</div>
-    <div class="lse-card"><div class="lse-steps"><div class="d">유형</div><div class="on">인터뷰</div><div>지필</div><div>Writing</div><div>결과</div></div>
+    <div class="lse-card"><div class="lse-steps"><div class="d">유형</div><div class="${stp==='iv'?'on':'d'} lse-go" onclick="ltStepGo('iv')">인터뷰</div><div class="${stp==='paper'?'on':''} lse-go" onclick="ltStepGo('paper')">지필</div><div>Writing</div><div>결과</div></div>
       ${LT_CHESS_EXAMS.indexOf(pk.exam)<0?'<div class="lse-empty">위에서 CHESS 시험지를 고르세요</div>'
+       :stp==='paper'?ltPaperHtml(rid,pk.exam)
        :`<div class="lse-gh">SPEAKING</div>${keys.filter(k=>!rd(k)).map(row).join('')}<div class="lse-gh" style="margin-top:14px">READING</div>${keys.filter(rd).map(row).join('')}`}
-      <div class="lse-foot"><span class="lse-t">입력한 만큼만 저장돼요 · ${n} / ${keys.length}칸 입력됨</span><button class="lse-b p" onclick="ltIvNext('${rid}')">지필 채점으로 ›</button></div></div></div>`;
+      <div class="lse-foot">${stp==='paper'
+        ?`<span class="lse-t" id="ltqCnt">${(()=>{const inf=ltPaperGet(rid,pk.exam);return inf?ltAnsStatTxt(rid,inf):'';})()}</span><button class="lse-b" onclick="ltStepGo('iv')">‹ 인터뷰</button><button class="lse-b p" onclick="ltPaperNext('${rid}')">저장하고 다음 단계 ›</button>`
+        :`<span class="lse-t">입력한 만큼만 저장돼요 · ${n} / ${keys.length}칸 입력됨</span><button class="lse-b p" onclick="ltIvNext('${rid}')">지필 입력 ›</button>`}</div></div></div>`;
 }
 function ltScoreFind(v){ wonmuState.ltScoreQ=v; const m=document.getElementById('ltsMain'); if(m) m.innerHTML=ltScoreMain(); }
 function ltScorePeriod(v){ wonmuState.ltScorePeriod=v; const m=document.getElementById('ltsMain'); if(m) m.innerHTML=ltScoreMain(); }
@@ -4819,6 +4919,8 @@ function openScoreTest(rid){
   if(pk.exam) q.set('exam',pk.exam); if(pk.wtype) q.set('wtype',pk.wtype);
   const sp=(ltDrafts[r.id]&&ltDrafts[r.id].interview&&ltDrafts[r.id].interview.speaking)||{}, iv=Object.keys(sp).map(k=>k+':'+sp[k]).join(',');
   if(iv) q.set('iv',iv);
+  const an=(ltDrafts[r.id]&&ltDrafts[r.id].interview&&ltDrafts[r.id].interview.answers)||{};
+  if(Object.keys(an).length) q.set('ans',JSON.stringify(an));
   ltOverlay('leveltest/index.html?'+q.toString());
 }
 function openScoreView(resultId){ ltOverlay('leveltest/index.html?view='+encodeURIComponent(resultId)); }

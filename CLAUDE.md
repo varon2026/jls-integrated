@@ -964,6 +964,14 @@ python3 -I tools/at_report_make.py 성적.xlsx --title "2026 겨울학기 AT시�
 - ⚠️ **지필·Writing·결과는 아직 예전 화면**입니다. 설명회 일괄 입력 화면도 아직. 이름표는 위쪽(안 A)으로 만들었고 왼쪽 학생 목록(안 B)은 안 만들었습니다.
 - 가짜 DB + Playwright 로 입력·임시 저장(upsert 내용)·목록 복귀 후 시험지 유지까지 확인했고 실제 화면은 아직입니다.
 
+### 성적 입력 — 지필 단계 (2026-12-14)
+
+`성적 입력` 입력 화면(`app.js` `ltEntryHtml`)의 단계 막대에서 `인터뷰` → `지필`로 같은 화면에서 넘어갑니다(`wonmuState.ltStep`, 막대의 두 단계는 눌러서 이동). 영역별로 묶은 작은 칸(`ltPaperHtml`, 스타일 `lsq-`)에 학생 답을 치면 **정답은 초록·오답은 분홍**으로 바로 칠해지고, 주관식은 노란 테두리, 객관식은 정답 글자 수만큼 치면 다음 칸으로 넘어갑니다(주관식은 Enter). 주관식은 정답 글자 그대로 또는 **맞으면 1**을 쓰면 정답이고 `0`은 오답입니다(`chessAltFor`가 `1`만 같이 인정 — 새 시험지 분원 한정). v1 시험지의 서술형 문법(D3·D4·L)은 영역 밑에 0/1 칸이 따로 뜹니다.
+- **정답표·주관식·맞고 틀림 판정은 `leveltest/chess.js` 함수를 그대로 씁니다** — 레벨테스트 페이지를 숨은 iframe 으로 한 번 열어 `chessAnswerKeyFor`·`chessAltFor`·`chessIsSubjV2`·`chessAnswerMatches` 를 부릅니다(`ltChessWin`, `lt-bulk.js` 와 같은 방식). 분원은 그 iframe 의 `__LT_ENTRY.branch` 로 넘겨 새/옛 시험지를 가립니다.
+- ⚠️ **영역 이름·문항 범위(`LT_SEC_V2`·`LT_SEC_V1`)는 `chess.js` 의 `chessTrueScoreRows`·`getProfile` 값을 옮긴 것**이라 거기가 바뀌면 같이 고쳐야 합니다. D1 은 배점표에 범위가 없어서 Phonics 1~16 / Voca & Expressions 17~33 으로 둔 것(운영자 화면 캡처 기준)이고, 범위를 모르는 시험지는 '답안' 한 묶음으로 나옵니다.
+- 입력값은 `lt_interview_drafts.interview.answers`(`{"1":"i,e","g1":"1"}`)에 인터뷰와 같이 바로 저장됩니다(표 변경 없음). `저장하고 다음 단계`는 Writing 유형을 확인한 뒤 예전 채점 화면을 열면서 `?ans=` 로 답안칸을 채웁니다(`integration.js`). **Writing·결과는 아직 예전 화면**이고, 설명회 일괄 입력도 아직입니다.
+- 가짜 DB + Playwright 로 영역 구분·정답/오답 색·자동 이동·임시 저장 내용만 확인. 실제 화면, 서술형 문법 칸, `?ans=` 채우기는 아직 못 봤습니다.
+
 ### 기간별 인원마감표 엑셀 (2026-12-14)
 
 본사가 '작년 12월부터 1년치'를 엑셀로 달라고 해서 만들었다. 인원마감표 허브(본사)의 `기간별 엑셀 (전 분원)`, 분원 화면 위의 `기간별 엑셀`(그 분원만). 시작·끝 학기를 고르면 **학기마다 시트 한 장**, 분원마다 CHESS·ACE·합계 세 줄(학기초·신규·전입·퇴원·전출·학기말·학기퇴원율). `inwon-app/app.js` 의 `closingYearCollect`(자료) · `closingYearReason`(사유) · `closing-xlsx.js` 의 `closingYearBuildWorkbook`(엑셀).
