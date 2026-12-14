@@ -4243,7 +4243,7 @@ function closingYearReason(brSet, div, diff, idxP, idxS){
   return parts.join(' · ');
 }
 /* 선택한 기간의 자료 모으기 — fromId ~ toId (둘 다 포함), 비교용으로 바로 앞 학기도 읽는다 */
-function closingYearCollect(branchIds, fromId, toId){
+function closingYearCollect(branchIds, fromId, toId, withDetail){
   const all = closingSemSorted();
   const kf = closingSemKey(fromId), kt = closingSemKey(toId);
   const picked = all.filter(s=>{ const k = closingSemKey(s.id); return k >= kf && k <= kt; });
@@ -4288,6 +4288,29 @@ function closingYearCollect(branchIds, fromId, toId){
     keys.forEach(k=> check(k, new Set([k]), P.stat.get(k), S.stat.get(k)));
     if(S.total && P.total) check('ALL', new Set(keys), P.total, S.total);
   }
+  /* 강사별 월별 상세 — 분원 화면 '강사별 인원마감표'와 같은 표를 만들어 같은 읽기 함수(closingRead)로 읽는다.
+     예전 기간별 엑셀은 분원 × CHESS/ACE 합계만 나와서 선생님별 월별 숫자를 못 봤다(2026-12-14 운영자 요청). */
+  if(withDetail){
+    sems.filter(s=>s.shown).forEach(S=>{
+      S.details = [];
+      const months = semesterMonths(S.id);
+      brs.forEach(b=>{
+        if(!S.stat.has(b.id)) return;
+        try{
+          const recs = recordsOf(b.id, S.id);
+          const groups = teacherGroupsWithChanges(b.id, S.id, recs, months);
+          const box = document.createElement('div');
+          box.innerHTML = closingTable(groups, months, '강사명', recs, { showCA:true });
+          const tbl = box.querySelector('table'); if(!tbl) return;
+          const rd = closingRead(tbl);
+          rd.title = b.name + ' 인원마감표 · 강사별 · ' + S.name;
+          rd.notes = ['월초+신규 = 그 달 시작 인원 + 그 달 신규 · 한 달 퇴원율 = 그 달 퇴원 ÷ (월초 + 그 달 신규 + 그 달 전입)',
+                      '학기퇴원율 = 학기 총퇴원 ÷ (학기초 + 총신규 + 총전입) · 월평균퇴원율 = 월별 퇴원율의 평균 · 전출은 퇴원에서 빼고 분모에는 넣습니다 · 노란 칸 = 담임 변경·반이동으로 월초가 달라진 칸'];
+          S.details.push({ branchId:b.id, branch:b.name, d:rd });
+        }catch(e){ console.warn('강사별 상세 실패', b.name, S.name, e); }
+      });
+    });
+  }
   return { sems: sems.filter(s=>s.shown), prevName: prevOfFirst ? prevOfFirst.name : '' };
 }
 /* 기간 고르는 창 */
@@ -4310,6 +4333,7 @@ function closingYearDialog(branchId){
         분원마다 CHESS · ACE · 합계의 학기초(시작) · 학기말(마감) 인원이 나옵니다.<br>
         전 학기 마감 인원과 이번 학기 시작 인원이 다르면 두 칸을 붉게 칠하고 사유를 적습니다(대부분 CHESS→ACE 이관).
       </div>
+      <label style="display:flex;gap:8px;align-items:center;font-size:13px;font-weight:700;margin-bottom:14px;cursor:pointer"><input type="checkbox" id="cyDetail" checked> 강사별 월별 상세 시트도 넣기 (분원·학기마다 한 장 — 시트가 많아집니다)</label>
       <button class="btn" style="width:100%;padding:12px;font-weight:700;border-color:var(--brand);color:var(--brand)" onclick="downloadClosingYear('${branchId||''}')">엑셀 받기</button>
     </div>`);
 }
@@ -4319,7 +4343,7 @@ async function downloadClosingYear(branchId){
   if(typeof ExcelJS === 'undefined' || typeof closingYearBuildWorkbook !== 'function'){ toast('엑셀 도구를 불러오지 못했습니다. 새로고침(Ctrl+Shift+R) 후 다시 눌러 주세요','err'); return; }
   try{
     const ids = branchId ? [branchId] : db.branches.map(b=>b.id);
-    const data = closingYearCollect(ids, f, t);
+    const data = closingYearCollect(ids, f, t, !!(el('cyDetail') && el('cyDetail').checked));
     if(!data){ toast('선택한 기간에 학기가 없습니다','err'); return; }
     const nm = id=>(db.semesters.find(s=>s.id===id)||{}).name||'';
     const who = branchId ? ((getBranch(branchId)||{}).name||'') : '전 분원';

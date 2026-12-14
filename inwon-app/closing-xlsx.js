@@ -12,7 +12,12 @@
    ============================================================================ */
 function closingBuildWorkbook(ExcelJS, d){
   const wb = new ExcelJS.Workbook();
-  const ws = wb.addWorksheet('인원마감표', { views:[{ showGridLines:false }] });
+  closingFillWorkbook(wb, d, '인원마감표', '검산');
+  return wb;
+}
+/* 시트 하나(+검산 시트)를 이미 있는 통합문서에 붙인다 — 기간별 엑셀이 분원·학기마다 강사별 표를 붙일 때도 쓴다 */
+function closingFillWorkbook(wb, d, wsName, checkName){
+  const ws = wb.addWorksheet(wsName, { views:[{ showGridLines:false }] });
   const C = { ink:'FF2A2440', head:'FFE9E1FA', headB:'FFF1EBFC', headTerm:'FFDCEBFA', cur:'FFEFEAFB', curBody:'FFF8F6FD',
               main:'FFF3EEFD', chess:'FFEAF3FC', ace:'FFE8F5EE',
               footMain:'FFD9CCF5', footChess:'FFC9DFF5', footAce:'FFC6E8D6', warn:'FFFFD6D6', move:'FFFFE4A3', line:'FFD6CCEF' };
@@ -108,7 +113,7 @@ function closingBuildWorkbook(ExcelJS, d){
 
   /* 검산 시트 */
   if(d.check && d.check.applicable){
-    const s = wb.addWorksheet('검산', { views:[{ showGridLines:false }] });
+    const s = wb.addWorksheet(checkName || '검산', { views:[{ showGridLines:false }] });
     s.getColumn(1).width = 12; s.getColumn(2).width = 10; s.getColumn(3).width = 12; s.getColumn(4).width = 16; s.getColumn(5).width = 16; s.getColumn(6).width = 10;
     s.mergeCells(1, 1, 1, 6);
     const h = s.getCell(1, 1); h.value = '검산 — 줄을 세로로 더한 값 vs 맨 밑 합계'; h.font = { bold:true, size:14, color:{ argb:'FF4B3A8F' } };
@@ -132,7 +137,7 @@ function closingBuildWorkbook(ExcelJS, d){
       });
     });
   }
-  return wb;
+  return ws;
 }
 
 /* ============================================================================
@@ -206,6 +211,14 @@ function closingYearBuildWorkbook(ExcelJS, d){
     ws.views = [{ state:'frozen', xSplit:2, ySplit:4, showGridLines:false }];
     ws.pageSetup = { orientation:'landscape', fitToPage:true, fitToWidth:1, fitToHeight:0, paperSize:9 };
   });
+
+  /* 강사별 월별 상세 — 분원·학기마다 시트 한 장(강사별 인원마감표 엑셀과 같은 모양). 검산이 어긋난 시트만 검산 시트를 따로 붙인다 */
+  d.sems.forEach(S=> (S.details||[]).forEach(x=>{
+    const nm = safeName((x.branch||'분원').replace(/분원$/,'') + '_' + S.name, used);
+    const bad2 = x.d.check && x.d.check.applicable && x.d.check.items.length;
+    closingFillWorkbook(wb, x.d, nm, bad2 ? safeName('검산_' + nm, used) : '__skip__');
+    if(!bad2){ const sk = wb.getWorksheet('__skip__'); if(sk) wb.removeWorksheet(sk.id); }
+  }));
 
   /* 요약 시트 */
   sum.mergeCells(1, 1, 1, 7);
