@@ -963,10 +963,26 @@ function withdrawMonth(rec){
    (2026 여름 서수원 오윤진 — 6/30 퇴원(타학원 이동) 후 8/3 복귀. 입학일이 8월로
     남아서 6월 학기초 인원에서 1명 빠졌었다. 대시보드는 원래 이 문제가 없다 —
     입학일을 안 보고 '재원+퇴원+전출−신규−전입' 공식으로만 학기초를 구하기 때문.) */
+/* 달 번호를 '그 학기 안에서 몇 번째 달'로 바꾸는 함수를 돌려준다.
+   겨울학기는 12·1·2월이라 숫자로 비교하면 1월 < 12월 이 되어, 1·2월에 들어온 신규생이
+   12월 시작 인원에 들어가고 1·2월에 나간 학생은 12월 시작에서 빠졌다
+   (서수원 25-26 겨울 CHESS 시작 128이어야 하는데 123으로 나옴 — 마감 135는 맞았음).
+   학기 밖 달은 학기 앞(-1)이나 뒤(길이)로 본다. 13월은 1월로 접는다. */
+function monthOrdFn(semId){
+  const months = semesterMonths(semId);
+  return x=>{
+    if(x==null) return null;
+    x = ((x-1)%12)+1;
+    const i = months.indexOf(x);
+    if(i>=0) return i;
+    return ((x - months[0] + 12) % 12) >= 6 ? -1 : months.length;
+  };
+}
 function presentAtMonthStart(rec, m){
-  const em = enrollMonth(rec), wm = withdrawMonth(rec);
-  if(em!=null && wm!=null && wm<em) return m<=wm || em<m;   // 나갔다 돌아온 경우 — 두 구간 중 하나에 걸치면 그 달엔 있었던 것
-  return (em==null || em<m) && (wm==null || wm>=m);
+  const ord = monthOrdFn(rec.semesterId);
+  const em = ord(enrollMonth(rec)), wm = ord(withdrawMonth(rec)), mm = ord(m);
+  if(em!=null && wm!=null && wm<em) return mm<=wm || em<mm;   // 나갔다 돌아온 경우 — 두 구간 중 하나에 걸치면 그 달엔 있었던 것
+  return (em==null || em<mm) && (wm==null || wm>=mm);
 }
 /* 변경월을 변경일(cutDay) 기준으로 앞/뒤 구간 실적으로 쪼갬.
    퇴원 책임: 변경일 당일까지(<=cutDay) = 이전 담임(마지막 수업이 이전 담임),
@@ -974,11 +990,12 @@ function presentAtMonthStart(rec, m){
    신규/등원: 변경일 당일부터(>=cutDay) = 새 담임이 받음. */
 function splitMonthForGroup(recs, month, cutDay){
   let monthStart = 0;
+  const ordM = monthOrdFn(recs[0] && recs[0].semesterId);
   recs.forEach(r=>{
     const em = r.enrollDate ? monthOfDate(r.enrollDate) : null;
     const wm = r.withdrawDate ? monthOfDate(r.withdrawDate) : null;
-    const enrolledBefore = (em==null || em<month);
-    const notLeftBefore  = (wm==null || wm>=month);
+    const enrolledBefore = (em==null || ordM(em)<ordM(month));
+    const notLeftBefore  = (wm==null || ordM(wm)>=ordM(month));
     if(enrolledBefore && notLeftBefore) monthStart++;
   });
   // 신규: 변경일 전(<cutDay)은 이전 담임, 당일부터(>=cutDay)는 새 담임
@@ -1154,11 +1171,12 @@ function monthOfDate(s){ const m=String(s||'').match(/\d{4}-(\d{1,2})-\d{1,2}/);
 function dailyClosing(recs, year, month){
   const days = daysInMonth(year, month);
   let startCount = 0;
+  const ordM = monthOrdFn(recs[0] && recs[0].semesterId);
   recs.forEach(r=>{
     const em = r.enrollDate ? monthOfDate(r.enrollDate) : null;
     const wm = r.withdrawDate ? monthOfDate(r.withdrawDate) : null;
-    const enrolledBefore = (em==null || em<month);
-    const notLeftBefore  = (wm==null || wm>=month);
+    const enrolledBefore = (em==null || ordM(em)<ordM(month));
+    const notLeftBefore  = (wm==null || ordM(wm)>=ordM(month));
     if(enrolledBefore && notLeftBefore) startCount++;
   });
   let running = startCount, newAcc = 0, wdAcc = 0;
