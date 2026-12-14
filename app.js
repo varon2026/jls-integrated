@@ -4180,12 +4180,13 @@ function ltScoreMain(){
       btn=st==='wait'?`<button class="lts-bt ${ready?'f':'off'}" ${ready?`onclick="openScoreTest('${r.id}')"`:'disabled'}>채점 시작</button>`:'';
     }
     const hasSc=st==='done'&&res.total_score!=null&&res.total_score!=='';
-    const sc=st==='done'&&(res.assigned_level||hasSc)?`<span class="lts-sc">${res.assigned_level?`<b>${esc(res.assigned_level)}</b>`:''}${hasSc?`<i>${esc(res.total_score)}점</i>`:''}</span>`:'';
-    return `<tr><td class="lts-t">${when}</td><td class="lts-nm"><span class="lts-n">${esc(r.student_name||'')}</span><span class="lts-g">${esc([r.grade,r.school].filter(Boolean).join(' · '))}</span>${old?'<span class="lts-old">이전 시험지</span>':''}</td>${isAdmin?`<td class="lts-b">${esc(brName(r.branch_id))}</td>`:''}<td>${examCell}</td><td>${wCell}</td><td class="lts-a">${sc}${btn}</td></tr>`;
+    /* 점수 칸: 레벨은 굵게, 점수는 그 아래 작게. 아직 채점 전이면 줄 하나(—) */
+    const sc=st==='done'&&(res.assigned_level||hasSc)?`<div class="lts-sc">${res.assigned_level?`<b>${esc(res.assigned_level)}</b>`:''}${hasSc?`<i>${esc(res.total_score)}점</i>`:''}</div>`:'<span class="lts-none">—</span>';
+    return `<tr><td class="lts-t">${when}</td><td class="lts-nm"><span class="lts-n">${esc(r.student_name||'')}</span><span class="lts-g">${esc([r.grade,r.school].filter(Boolean).join(' · '))}</span>${old?'<span class="lts-old">이전 시험지</span>':''}</td>${isAdmin?`<td class="lts-b">${esc(brName(r.branch_id))}</td>`:''}<td>${examCell}</td><td>${wCell}</td><td class="lts-s">${sc}</td><td class="lts-a">${btn}</td></tr>`;
   }).join('');
-  const label={today:'오늘',week:'이번 주',sem:'이번 학기'}[p], nc=isAdmin?6:5;
+  const label={today:'오늘',week:'이번 주',sem:'이번 학기'}[p], nc=isAdmin?7:6;
   return `<div class="lts-line">${label} 시험 <b>${list.length}명</b> · 채점 대기 <b>${nWait}명</b> · 채점 완료 <b>${nDone}명</b>${nBefore?` · 시험 전 <b>${nBefore}명</b>`:''}${nOld?` · 이전 시험지 <b>${nOld}명</b>`:''}</div>
-    <div class="lts-box"><table class="lts-tb"><thead><tr><th style="width:84px">시간</th><th style="width:250px">학생</th>${isAdmin?'<th style="width:90px">분원</th>':''}<th style="width:190px">시험지</th><th style="width:210px">Writing</th><th style="width:250px">결과</th></tr></thead>
+    <div class="lts-box"><table class="lts-tb"><thead><tr><th style="width:84px">시간</th><th style="width:250px">학생</th>${isAdmin?'<th style="width:90px">분원</th>':''}<th style="width:190px">시험지</th><th style="width:210px">Writing</th><th style="width:96px">점수</th><th style="width:190px">성적표</th></tr></thead>
     <tbody>${rows||`<tr><td colspan="${nc}" class="lts-empty">${label} 시험 볼 학생이 없어요</td></tr>`}</tbody></table></div>
     ${list.length>CAP?`<div class="lts-more">${CAP}명까지만 보여요. 이름으로 찾으면 줄어요.</div>`:''}`;
 }
