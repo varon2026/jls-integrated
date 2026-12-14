@@ -402,6 +402,7 @@ function postProcessLoadedDB(d){
     if(memo==='퇴원 처리') memo='';
     r.withdrawMemo = memo;
   });
+  markGapLeavers(d);
 }
 async function loadDB(){
   initSupabase();
@@ -944,8 +945,37 @@ function enrollMonth(rec){
   if(first && mo===(first===1?12:first-1) && day>=lastDay-6) return first;   // 마지막 7일 — semesterOfDate 와 같은 기준
   return mo;
 }
+/* 학기가 끝난 뒤, 다음 학기 명단에 올라가기 전에 나간 학생은 '전 학기 퇴원'으로 센다 (2026-12-14 운영자 결정).
+   예전엔 퇴원일이 12월이면 가을학기 어느 달에도 안 걸려서 가을 마감 인원에는 '아직 다니는 사람'으로 남고, 겨울 명단에는 아예 없어
+   '전 학기 마감 ≠ 이번 학기 시작' 불일치가 생겼다(운정1 25가을→겨울 20명). 지금은 아래 조건이면 gapLeft 표시를 달고
+   withdrawMonth()가 그 학기의 마지막 달을 돌려준다 → 마감표·기간별 엑셀·퇴원 집계가 같이 바뀐다. 저장된 퇴원일은 그대로다.
+     조건: 퇴원(전출 포함) · 퇴원월이 그 학기 바로 뒤 3달 안 · 다음 학기 명단이 그 분원에 올라와 있고 · 그 학생이 거기 없음
+   다음 학기 명단에 있는 학생(12월에 나갔지만 겨울 명단에 남은 사람)은 겨울 퇴원으로 두니 두 번 세지 않는다.
+   다음 학기 명단이 아직 안 올라온 분원은 건드리지 않는다. 통합관리 app.js 와 학사관리 inwon-app/app.js 에 같은 함수가 있다. */
+function markGapLeavers(d){
+  const key = id=>{ const m=String(id||'').match(/_(\d{4})_(spring|summer|fall|winter)$/); return m ? (+m[1])*10 + ({spring:1,summer:2,fall:3,winter:4})[m[2]] : 0; };
+  const ids = (d.semesters||[]).map(s=>s.id).filter(id=>key(id)).sort((a,b)=>key(a)-key(b));
+  const nextOf = new Map(); ids.forEach((id,i)=>{ if(ids[i+1]) nextOf.set(id, ids[i+1]); });
+  const regs = (d.semesterRecords||[]).filter(r=>(r.kind||'regular')!=='exam');
+  const inSem = new Set(), brSem = new Set();
+  regs.forEach(r=>{ inSem.add(r.branchId+'|'+r.semesterId+'|'+r.studentId); brSem.add(r.branchId+'|'+r.semesterId); });
+  const mvs = d.studentMovements||[];
+  regs.forEach(r=>{
+    r.gapLeft = false;
+    if(r.status!=='withdraw') return;
+    const ns = nextOf.get(r.semesterId);
+    if(!ns || !brSem.has(r.branchId+'|'+ns) || inSem.has(r.branchId+'|'+ns+'|'+r.studentId)) return;
+    let dt = r.withdrawDate;
+    if(!dt){ const mv = mvs.find(m=>m.studentId===r.studentId && m.branchId===r.branchId && m.semesterId===r.semesterId && m.type==='withdraw'); dt = mv && mv.date; }
+    const mm = dt && (String(dt).match(/\d{4}-(\d{1,2})/) || String(dt).match(/\d{4}\.(\d{1,2})/));
+    const f = semFirstMonthOf(r.semesterId); if(!mm || !f) return;
+    const pos = ((+mm[1]) - f + 12) % 12;
+    if(pos >= 3 && pos <= 5) r.gapLeft = true;
+  });
+}
 /* 퇴원월 추출 (withdrawDate 우선, 없으면 이동이력) */
 function withdrawMonth(rec){
+  if(rec.gapLeft){ const f=semFirstMonthOf(rec.semesterId); if(f) return ((f-1+2)%12)+1; }   // 학기 끝난 뒤 나간 학생 → 그 학기 마지막 달 (markGapLeavers)
   let d = rec.withdrawDate;
   if(!d){
     const mv = db.studentMovements.find(m=>m.studentId===rec.studentId && m.branchId===rec.branchId && m.semesterId===rec.semesterId && m.type==='withdraw');
@@ -988,6 +1018,9 @@ function presentAtMonthStart(rec, m){
    퇴원 책임: 변경일 당일까지(<=cutDay) = 이전 담임(마지막 수업이 이전 담임),
             변경일 다음날부터(>cutDay) = 새 담임.
    신규/등원: 변경일 당일부터(>=cutDay) = 새 담임이 받음. */
+/* 담임 변경 달을 날짜로 쪼갤 때의 퇴원 달·일 — gapLeft 학생은 마지막 달 말일로 본다 */
+function wdMonthOf(r){ return r.gapLeft ? withdrawMonth(r) : monthOfDate(r.withdrawDate); }
+function wdDayOf(r){ return r.gapLeft ? 31 : dayOfDate(r.withdrawDate); }
 function splitMonthForGroup(recs, month, cutDay){
   let monthStart = 0;
   const ordM = monthOrdFn(recs[0] && recs[0].semesterId);
@@ -1002,10 +1035,10 @@ function splitMonthForGroup(recs, month, cutDay){
   const newBefore = recs.filter(r=> monthOfDate(r.enrollDate)===month && dayOfDate(r.enrollDate)<cutDay).length;
   const newAfter  = recs.filter(r=> monthOfDate(r.enrollDate)===month && dayOfDate(r.enrollDate)>=cutDay).length;
   // 퇴원: 변경일 당일까지(<=cutDay)는 이전 담임, 다음날부터(>cutDay)는 새 담임
-  const wdBefore  = recs.filter(r=> monthOfDate(r.withdrawDate)===month && dayOfDate(r.withdrawDate)<=cutDay && !r.transfer).length;
-  const trBefore  = recs.filter(r=> monthOfDate(r.withdrawDate)===month && dayOfDate(r.withdrawDate)<=cutDay && r.transfer).length;
-  const wdAfter   = recs.filter(r=> monthOfDate(r.withdrawDate)===month && dayOfDate(r.withdrawDate)>cutDay && !r.transfer).length;
-  const trAfter   = recs.filter(r=> monthOfDate(r.withdrawDate)===month && dayOfDate(r.withdrawDate)>cutDay && r.transfer).length;
+  const wdBefore  = recs.filter(r=> wdMonthOf(r)===month && wdDayOf(r)<=cutDay && !r.transfer).length;
+  const trBefore  = recs.filter(r=> wdMonthOf(r)===month && wdDayOf(r)<=cutDay && r.transfer).length;
+  const wdAfter   = recs.filter(r=> wdMonthOf(r)===month && wdDayOf(r)>cutDay && !r.transfer).length;
+  const trAfter   = recs.filter(r=> wdMonthOf(r)===month && wdDayOf(r)>cutDay && r.transfer).length;
   const handover  = monthStart + newBefore - wdBefore - trBefore; // 인계 시점 인원
   return {
     before:{ monthStart, newCnt:newBefore, wd:wdBefore, tr:trBefore },
@@ -1104,7 +1137,7 @@ let newThis, tiThis=0, wdThis, trThis;
       trThis  = rest.filter(r=> withdrawMonth(r)===m && r.transfer).length;
       byCls.forEach((o, cn)=>{
         const cr = R.filter(r=> r.className===cn);
-        const dEnr = r=> dayOfDate(r.enrollDate), dWd = r=> dayOfDate(r.withdrawDate);
+        const dEnr = r=> dayOfDate(r.enrollDate), dWd = r=> wdDayOf(r);
         // 신규·전입: 받은 날(포함) ~ 넘긴 날(미포함). 퇴원: 받은 날 다음날 ~ 넘긴 날(포함).
         const inEnr = r=> enrollMonth(r)===m && dEnr(r)>=o.lo && dEnr(r)<o.hi;
         const inWd  = r=> withdrawMonth(r)===m && dWd(r)>o.loW && dWd(r)<=o.hiW;

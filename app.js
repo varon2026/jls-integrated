@@ -112,6 +112,7 @@ async function loadDB(){
     if(t.key==='students') STUDENT_PHONE_COL = all.length>0 && Object.prototype.hasOwnProperty.call(all[0],'parent_phone');
     db[t.key]=all.map(t.fromRow);
   }));
+  markGapLeavers(db);
 }
 let STUDENT_PHONE_COL = false;   // students 표에 parent_phone 칸이 있는지 (sql/student_parent_phone.sql)
 /* 전화번호 비교 — '010-1234-5678' '01012345678' '1012345678'(앞 0 빠짐) 을 같은 번호로 보고, 칸에 여러 번호가 적혀 있으면 전부 꺼낸다.
@@ -142,7 +143,36 @@ function enrollMonth(rec){
   if(first && mo===(first===1?12:first-1) && (dayOfDate(rec.enrollDate)||0)>=lastDay-6) return first;   // 마지막 7일 — 학사관리 semesterOfDate 와 같은 기준
   return mo;
 }
+/* 학기가 끝난 뒤, 다음 학기 명단에 올라가기 전에 나간 학생은 '전 학기 퇴원'으로 센다 (2026-12-14 운영자 결정).
+   예전엔 퇴원일이 12월이면 가을학기 어느 달에도 안 걸려서 가을 마감 인원에는 '아직 다니는 사람'으로 남고, 겨울 명단에는 아예 없어
+   '전 학기 마감 ≠ 이번 학기 시작' 불일치가 생겼다(운정1 25가을→겨울 20명). 지금은 아래 조건이면 gapLeft 표시를 달고
+   withdrawMonth()가 그 학기의 마지막 달을 돌려준다 → 마감표·기간별 엑셀·퇴원 집계가 같이 바뀐다. 저장된 퇴원일은 그대로다.
+     조건: 퇴원(전출 포함) · 퇴원월이 그 학기 바로 뒤 3달 안 · 다음 학기 명단이 그 분원에 올라와 있고 · 그 학생이 거기 없음
+   다음 학기 명단에 있는 학생(12월에 나갔지만 겨울 명단에 남은 사람)은 겨울 퇴원으로 두니 두 번 세지 않는다.
+   다음 학기 명단이 아직 안 올라온 분원은 건드리지 않는다. 통합관리 app.js 와 학사관리 inwon-app/app.js 에 같은 함수가 있다. */
+function markGapLeavers(d){
+  const key = id=>{ const m=String(id||'').match(/_(\d{4})_(spring|summer|fall|winter)$/); return m ? (+m[1])*10 + ({spring:1,summer:2,fall:3,winter:4})[m[2]] : 0; };
+  const ids = (d.semesters||[]).map(s=>s.id).filter(id=>key(id)).sort((a,b)=>key(a)-key(b));
+  const nextOf = new Map(); ids.forEach((id,i)=>{ if(ids[i+1]) nextOf.set(id, ids[i+1]); });
+  const regs = (d.semesterRecords||[]).filter(r=>(r.kind||'regular')!=='exam');
+  const inSem = new Set(), brSem = new Set();
+  regs.forEach(r=>{ inSem.add(r.branchId+'|'+r.semesterId+'|'+r.studentId); brSem.add(r.branchId+'|'+r.semesterId); });
+  const mvs = d.studentMovements||[];
+  regs.forEach(r=>{
+    r.gapLeft = false;
+    if(r.status!=='withdraw') return;
+    const ns = nextOf.get(r.semesterId);
+    if(!ns || !brSem.has(r.branchId+'|'+ns) || inSem.has(r.branchId+'|'+ns+'|'+r.studentId)) return;
+    let dt = r.withdrawDate;
+    if(!dt){ const mv = mvs.find(m=>m.studentId===r.studentId && m.branchId===r.branchId && m.semesterId===r.semesterId && m.type==='withdraw'); dt = mv && mv.date; }
+    const mm = dt && (String(dt).match(/\d{4}-(\d{1,2})/) || String(dt).match(/\d{4}\.(\d{1,2})/));
+    const f = semFirstMonthOf(r.semesterId); if(!mm || !f) return;
+    const pos = ((+mm[1]) - f + 12) % 12;
+    if(pos >= 3 && pos <= 5) r.gapLeft = true;
+  });
+}
 function withdrawMonth(rec){
+  if(rec.gapLeft){ const f=semFirstMonthOf(rec.semesterId); if(f) return ((f-1+2)%12)+1; }   // 학기 끝난 뒤 나간 학생 → 그 학기 마지막 달 (markGapLeavers)
   let d=rec.withdrawDate;
   if(!d){ const mv=db.studentMovements.find(m=>m.studentId===rec.studentId&&m.branchId===rec.branchId&&m.semesterId===rec.semesterId&&m.type==='withdraw'); d=mv&&mv.date; }
   return d?monthOfDate(d):null;
