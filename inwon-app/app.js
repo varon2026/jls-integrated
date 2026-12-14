@@ -4686,6 +4686,11 @@ function applyClassMoves(groups, branchId, semId, months, recs, keyOf, makeGroup
         ACE 월초 9·10·11월이 줄 합 > 맨 밑 합계로 +1 씩 어긋났다.) 정상 학생은 한 그룹에만 있어서 달라지는 게 없다. */
     groups.forEach(g=>{ g.baseRecs=g.baseRecs.filter(r=> r.studentId!==studentId); });
     ensureG(originName).baseRecs.push(rec);
+    /* 옮겨 간 반이 나중에 담임까지 바뀌었으면(Lily→Francis 로 이동한 학생이 속한 반이 10/14 에 Mark 에게 넘어감),
+       그 뒤 담임의 월초 명단에도 이 학생을 넣어야 한다. 위에서 모든 그룹에서 뺐기 때문에 안 넣으면
+       그 담임의 다음 달 월초에서 한 명이 사라진다(이동 기록에 나온 그룹은 이미 이동 증감으로 따로 센다).
+       2026 가을 서수원 김아인 — 11월 월초 줄 합 321 ↔ 맨 밑 322. */
+    groups.forEach(g=>{ if(!touched.has(g.name) && g.recs.some(r=> r.studentId===studentId)) g.baseRecs.push(rec); });
     list.forEach(x=>{
       const aff=monthAfter(x.mMonth);   // 월초가 바뀌는(하이라이트) 달 = 이동월 다음 달
       const fl=x.info.fromLabel||x.info.fromClass||x.fromT, tl=x.info.toLabel||x.info.toClass||x.toT;
