@@ -19,7 +19,7 @@
     rid: qs.get('rid'), code: qs.get('code'), name: qs.get('name'),
     school: qs.get('school'), grade: qs.get('grade'), date: qs.get('date'),
     branch: qs.get('branch'), viewId: qs.get('view'), answerFor: qs.get('answerFor'),
-    exam: qs.get('exam'), wtype: qs.get('wtype'), iv: qs.get('iv'), ans: qs.get('ans')   // 목록에서 미리 고른 시험지·Writing 유형(통합관리 성적 입력 탭)
+    exam: qs.get('exam'), wtype: qs.get('wtype'), iv: qs.get('iv'), ans: qs.get('ans'), wg: qs.get('wg')   // 목록에서 미리 고른 시험지·Writing 유형(통합관리 성적 입력 탭)
   };
   window.__LT_ENTRY = P;
   /* 2026-11-02 — 어드민 "성적표 보기"(?view=)로 열람할 때 원본 행을 기억해둔다 —
@@ -307,6 +307,20 @@
         ansMo.disconnect();
       });
       ansMo.observe(appEl, { childList: true, subtree: true });
+    }
+    /* Writing A/B/C(?wg=["A","B",...])를 문항별 버튼으로 채운다 — 표(.wr-item)는 Type 에 맞춰 그려진 뒤에 생긴다. */
+    if (P.wg && appEl) {
+      var wgArr = []; try { wgArr = JSON.parse(P.wg) || []; } catch (e) { wgArr = []; }
+      var wgMo = new MutationObserver(function () {
+        var items = document.querySelectorAll('#chess-writing-items .wr-item');
+        if (!items.length) return;
+        items.forEach(function (it, i) {
+          var g = wgArr[i]; if (!g) return;
+          var b = it.querySelector('.wr-opt.' + g); if (b && typeof chessPickWritingGrade === 'function') chessPickWritingGrade(b, g);
+        });
+        wgMo.disconnect();
+      });
+      wgMo.observe(appEl, { childList: true, subtree: true });
     }
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

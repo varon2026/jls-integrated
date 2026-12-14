@@ -972,6 +972,12 @@ python3 -I tools/at_report_make.py 성적.xlsx --title "2026 겨울학기 AT시�
 - 입력값은 `lt_interview_drafts.interview.answers`(`{"1":"i,e","g1":"1"}`)에 인터뷰와 같이 바로 저장됩니다(표 변경 없음). `저장하고 다음 단계`는 Writing 유형을 확인한 뒤 예전 채점 화면을 열면서 `?ans=` 로 답안칸을 채웁니다(`integration.js`). **Writing·결과는 아직 예전 화면**이고, 설명회 일괄 입력도 아직입니다.
 - 가짜 DB + Playwright 로 영역 구분·정답/오답 색·자동 이동·임시 저장 내용만 확인. 실제 화면, 서술형 문법 칸, `?ans=` 채우기는 아직 못 봤습니다.
 
+### 성적 입력 — Writing 단계 (2026-12-14)
+
+단계 막대의 `Writing`(`wonmuState.ltStep==='wr'`, `ltWritingHtml`, 스타일 `lsw-`). 위에 Type1~5 버튼(인터뷰 때 고른 유형이 켜져 있고 여기서 바꿀 수도 있음), 파트마다 A/B/C 기준 + 문항마다 A·B·C 버튼 — 누르면 바로 저장, 같은 버튼을 다시 누르면 취소. 파트·문항·기준은 `chess.js` 의 `WRITING_DATA`·`TYPE_PARTS`·`TYPE_TITLE` 을 숨은 iframe 에서 `eval` 로 가져와 그대로 씁니다(`ltWrData`). 값은 `lt_interview_drafts.interview.wgrades`(`{"3":["A","B",…]}` — 유형별로 따로) 에 저장돼 유형을 바꿨다 돌아와도 남습니다(표 변경 없음).
+- `저장하고 다음 단계`는 예전 채점 화면을 열면서 `?wg=` 로 Writing 버튼을 채웁니다(`integration.js`, 선택한 유형의 배열만). **결과(성적표) 단계는 아직 예전 화면**입니다.
+- 가짜 DB + Playwright 로 클릭·취소·유형 전환·저장 내용만 확인. 실제 화면과 `?wg=` 채우기는 아직 못 봤습니다.
+
 ### 기간별 인원마감표 엑셀 (2026-12-14)
 
 본사가 '작년 12월부터 1년치'를 엑셀로 달라고 해서 만들었다. 인원마감표 허브(본사)의 `기간별 엑셀 (전 분원)`, 분원 화면 위의 `기간별 엑셀`(그 분원만). 시작·끝 학기를 고르면 **학기마다 시트 한 장**, 분원마다 CHESS·ACE·합계 세 줄(학기초·신규·전입·퇴원·전출·학기말·학기퇴원율). `inwon-app/app.js` 의 `closingYearCollect`(자료) · `closingYearReason`(사유) · `closing-xlsx.js` 의 `closingYearBuildWorkbook`(엑셀).

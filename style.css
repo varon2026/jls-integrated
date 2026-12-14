@@ -1140,4 +1140,14 @@ select.lts-dd{line-height:normal;cursor:pointer}
 .wscope .lsq input.ok{background:#e9f6ee;border-color:#bfe3cc;color:#2c7a4b}.wscope .lsq input.no{background:#fdecee;border-color:#f3c3c9;color:#b4414f}
 .wscope .lsq input.sj{border-color:#f0d58a}.wscope .lsq input.sj:focus{border-color:#6b5fb5}
 .wscope .lsq-lg{font-size:12px;color:#86868b;margin-top:18px}.wscope .lsq-lg .g{color:#2c7a4b}.wscope .lsq-lg .r{color:#b4414f}
+.wscope .lsw-t{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 12px}.wscope .lsw-t b{font-size:12.5px;font-weight:600;padding:7px 13px;border-radius:999px;background:#f5f5f7;color:#6b6780;cursor:pointer}.wscope .lsw-t b.on{background:#6b5fb5;color:#fff}
+.wscope .lsw-note{font-size:12.5px;color:var(--wink3);margin-bottom:2px}
+.wscope .lsw-p{margin-top:20px}.wscope .lsw-ph b{font-size:14px;color:#2b2740}.wscope .lsw-ph{margin-bottom:8px}
+.wscope .lsw-rb{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:6px}.wscope .lsw-rb div{font-size:11.5px;line-height:1.5;color:#6b6780;background:#faf9fd;border-radius:10px;padding:8px 11px}.wscope .lsw-rb i{font-style:normal;font-weight:700;margin-right:5px}
+.wscope .lsw-rb .a i{color:#2c7a4b}.wscope .lsw-rb .b i{color:#b98a1a}.wscope .lsw-rb .c i{color:#b4414f}
+.wscope .lsw-nt{font-size:11.5px;color:#9a97a8;margin:2px 0 4px}
+.wscope .lsw-i{display:flex;align-items:center;gap:12px;padding:9px 2px;border-top:1px solid #f3f1f8}
+.wscope .lsw-i .n{width:22px;text-align:right;font-size:12px;color:#a09ab4}.wscope .lsw-i .x{flex:1;min-width:0}.wscope .lsw-i .x b{font-size:13.5px;color:#2b2740;font-weight:600}.wscope .lsw-i .x small{display:block;font-size:11.5px;color:#9a97a8;margin-top:1px}
+.wscope .lsw-i .g3{display:flex;gap:5px}.wscope .lsw-i .g3 u{text-decoration:none;width:42px;height:32px;border-radius:9px;background:#f5f5f7;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;color:#8a869a;cursor:pointer}
+.wscope .lsw-i .g3 u:hover{background:#ebe8f6}.wscope .lsw-i .g3 u.A{background:#e9f6ee;color:#2c7a4b}.wscope .lsw-i .g3 u.B{background:#fff4d9;color:#b98a1a}.wscope .lsw-i .g3 u.C{background:#fdecee;color:#b4414f}
 .wscope .lse-warn{background:#fdf1f1;color:#b4373c;border-radius:12px;padding:10px 14px;font-size:13px;margin-bottom:12px}

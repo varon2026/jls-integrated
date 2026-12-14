@@ -4149,7 +4149,7 @@ function ltIsOldPaper(r,res){
    예전엔 화면 변수에만 있어서 나가면 사라졌다. */
 function ltDraft(rid){
   if(!ltDrafts[rid]){ const r=reservations.find(x=>x.id===rid); ltDrafts[rid]={reservation_id:rid,branch_id:r?r.branch_id:null,exam_key:'',wtype:null,interview:{speaking:{}}}; }
-  const d=ltDrafts[rid]; if(!d.interview) d.interview={}; if(!d.interview.speaking) d.interview.speaking={}; if(!d.interview.answers) d.interview.answers={};
+  const d=ltDrafts[rid]; if(!d.interview) d.interview={}; if(!d.interview.speaking) d.interview.speaking={}; if(!d.interview.answers) d.interview.answers={}; if(!d.interview.wgrades) d.interview.wgrades={};
   return d;
 }
 function ltPick(rid){ const d=ltDrafts[rid]; return {exam:(d&&d.exam_key)||'', wtype:(d&&d.wtype)?String(d.wtype):''}; }
@@ -4242,7 +4242,7 @@ function ltEntryPick(rid){
 function ltIvSet(rid,k,v){ const d=ltDraft(rid); d.interview.speaking[k]=v; ltDraftSave(rid); ltsRefresh(); }
 /* 인터뷰 → 지필: 같은 화면에서 다음 단계로 */
 function ltIvNext(rid){ ltStepGo('paper'); }
-function ltStepGo(st){ wonmuState.ltStep=st==='paper'?'paper':'iv'; ltsRefresh(); window.scrollTo(0,0); }
+function ltStepGo(st){ wonmuState.ltStep=(st==='paper'||st==='wr')?st:'iv'; ltsRefresh(); window.scrollTo(0,0); }
 /* 지필 → Writing·결과: 이 두 단계는 아직 예전 채점 화면이라 거기로 넘긴다(인터뷰·지필 입력값은 그대로 채워서) */
 function ltPaperNext(rid){
   const pk=ltPick(rid), d=ltDraft(rid), keys=ltIvKeys(pk.exam), sp=d.interview.speaking, miss=keys.filter(k=>!sp[k]);
@@ -4326,6 +4326,45 @@ function ltAnsKey(ev,pre,n){
   if(k==='Enter'||k==='ArrowRight'||k==='ArrowDown'){ ev.preventDefault(); ltAnsFocus(pre+'-'+(n+1)); }
   else if(k==='ArrowLeft'||k==='ArrowUp'||(k==='Backspace'&&ev.target.value==='')){ ev.preventDefault(); ltAnsFocus(pre+'-'+(n-1)); }
 }
+/* ---- Writing 단계 ----
+   유형(Type1~5)별 파트·문항·A/B/C 기준은 chess.js 의 WRITING_DATA·TYPE_PARTS·TYPE_TITLE 을 그대로 가져다 쓴다(숨은 iframe).
+   문항마다 A/B/C 를 누르면 lt_interview_drafts.interview.wgrades 에 {유형:[A,B,…]} 로 바로 저장한다.
+   Type5 는 문항이 아니라 관점 4개라 chess.js 와 같은 방식(parts 의 items)으로 그대로 보여 준다. */
+let _ltWr=null;
+function ltWrData(rid){
+  if(_ltWr) return _ltWr;
+  ltChessWin().then(w=>{ _ltWr=w.eval('({WD:WRITING_DATA,TP:TYPE_PARTS,TT:TYPE_TITLE})'); if(wonmuState.ltEntry===rid&&wonmuState.ltStep==='wr') ltsRefresh(); }).catch(()=>{ _ltWr={fail:true}; ltsRefresh(); });
+  return null;
+}
+function ltWrGrades(rid,t){ const g=ltDraft(rid).interview.wgrades; return g[t]||(g[t]=[]); }
+function ltWrPick(rid,t,i,g){
+  const arr=ltWrGrades(rid,t); arr[i]=(arr[i]===g)?'':g; ltDraftSave(rid);
+  const row=document.getElementById('ltw-'+i); if(row) row.querySelectorAll('u').forEach(u=>{ u.className=(u.textContent===arr[i]?u.textContent:''); });
+  const c=document.getElementById('ltwCnt'); if(c) c.textContent=ltWrStatTxt(rid,ltPick(rid));
+}
+function ltWrStatTxt(rid,pk){
+  const t=parseInt(pk.wtype,10); if(!t||!_ltWr||_ltWr.fail) return '입력한 만큼만 저장돼요';
+  const a=ltWrGrades(rid,t), n=_ltWr.TP[t].reduce((x,y)=>x+y,0)||a.length, cnt={A:0,B:0,C:0};
+  a.forEach(v=>{ if(cnt[v]!=null) cnt[v]++; });
+  return `A ${cnt.A} · B ${cnt.B} · C ${cnt.C} · ${cnt.A+cnt.B+cnt.C} / ${n}문항 입력됨 · 입력한 만큼만 저장돼요`;
+}
+function ltWritingHtml(rid,pk){
+  const D=ltWrData(rid);
+  if(!D) return '<div class="lse-empty">Writing 기준을 불러오는 중이에요…</div>';
+  if(D.fail) return '<div class="lse-empty">Writing 기준을 불러오지 못했어요. 새로고침해 주세요</div>';
+  const t=parseInt(pk.wtype,10);
+  const btns=[1,2,3,4,5].map(n=>`<b class="${n===t?'on':''}" onclick="ltPickSet('${rid}','wtype','${n}')">Type${n} · ${esc(D.TT[n])}</b>`).join('');
+  let h=`<div class="lsw-t">${btns}</div>`;
+  if(!t) return h+'<div class="lse-empty">위에서 Writing 유형을 고르세요</div>';
+  const arr=ltWrGrades(rid,t); let no=0;
+  h+='<div class="lsw-note">학생이 쓴 답을 보고 문항마다 A / B / C 를 눌러요 · 누를 때마다 저장돼요 · 다시 누르면 취소돼요</div>';
+  D.WD[t].parts.forEach(part=>{
+    const r=part.rubric; let rows='';
+    part.items.forEach(it=>{ const i=no++; rows+=`<div class="lsw-i" id="ltw-${i}"><span class="n">${i+1}</span><div class="x"><b>${esc(it.w)}</b><small>${esc(it.d)}</small></div><div class="g3">${['A','B','C'].map(g=>`<u class="${arr[i]===g?g:''}" onclick="ltWrPick('${rid}',${t},${i},'${g}')">${g}</u>`).join('')}</div></div>`; });
+    h+=`<div class="lsw-p"><div class="lsw-ph"><b>${esc(part.label)}</b></div><div class="lsw-rb"><div class="a"><i>A</i>${esc(r.A)}</div><div class="b"><i>B</i>${esc(r.B)}</div><div class="c"><i>C</i>${esc(r.C)}</div></div>${part.note?`<div class="lsw-nt">${esc(String(part.note).replace(/^※\s*/,'※ '))}</div>`:''}${rows}</div>`;
+  });
+  return h;
+}
 function ltPaperHtml(rid,exam){
   const info=ltPaperGet(rid,exam);
   if(!info){
@@ -4348,24 +4387,27 @@ function ltEntryHtml(){
   const day=String(r.reserved_date||'').slice(0,10);
   const mates=reservations.filter(x=>x.branch_id===r.branch_id && String(x.reserved_date||'').slice(0,10)===day && ['canceled','noshow','parent_only'].indexOf(x.status)<0)
     .sort((a,b)=>String(a.reserved_time||'').localeCompare(String(b.reserved_time||'')));
-  const dot=x=>ltResults[x.id]?'g':(ltDrafts[x.id]&&ltDrafts[x.id].interview&&(Object.keys((ltDrafts[x.id].interview.speaking)||{}).length||Object.keys((ltDrafts[x.id].interview.answers)||{}).length)?'w':'');
+  const dot=x=>ltResults[x.id]?'g':(ltDrafts[x.id]&&ltDrafts[x.id].interview&&(Object.keys((ltDrafts[x.id].interview.speaking)||{}).length||Object.keys((ltDrafts[x.id].interview.answers)||{}).length||Object.keys((ltDrafts[x.id].interview.wgrades)||{}).length)?'w':'');
   const chips=mates.map(x=>`<span class="lse-chip${x.id===rid?' on':''}" onclick="ltEntryPick('${x.id}')"><i class="lse-d ${dot(x)}"></i>${esc(x.student_name||'')}</span>`).join('');
   const opts=ltExamOpts(r.grade,r.branch_id);
   const keys=ltIvKeys(pk.exam), n=keys.filter(k=>sp[k]).length;
   const row=k=>`<div class="lse-row"><div class="lse-l">${k} · ${esc(LT_IV[k][0])}<small>${esc(LT_IV[k][1])}</small></div><div class="lse-ab">${['A','B','C','D'].map(v=>`<u class="${sp[k]===v?'on':''}" onclick="ltIvSet('${rid}','${k}','${v}')">${v}</u>`).join('')}</div></div>`;
   const rd=k=>k.charAt(0)==='R';
-  const dy=ltDateDow(day), stp=wonmuState.ltStep==='paper'?'paper':'iv';
+  const dy=ltDateDow(day), stp=({paper:'paper',wr:'wr'})[wonmuState.ltStep]||'iv';
   return `<div class="lts-wrap" id="ltsWrap" data-m="e"><div class="lse-chips"><span class="lse-back" onclick="ltEntryBack()">‹ 목록</span>${chips}</div>
     ${ltDraftOk?'':'<div class="lse-warn">임시 저장 표가 없어서 입력한 내용이 저장되지 않아요.</div>'}
     <div class="lse-who"><b>${esc(r.student_name||'')}</b><span>${esc([r.grade,r.school].filter(Boolean).join(' · '))} · ${esc(day.slice(5).replace('-','/'))}(${dy}) ${esc(String(r.reserved_time||'').slice(0,5))}</span>
       <select class="lse-sel" onchange="ltPickSet('${rid}','exam',this.value)"><option value="">시험지 선택</option>${opts.map(o=>`<option value="${esc(o)}" ${pk.exam===o?'selected':''}>${esc(o)}</option>`).join('')}</select>
       ${LT_CHESS_EXAMS.indexOf(pk.exam)>=0?`<select class="lse-sel" onchange="ltPickSet('${rid}','wtype',this.value)"><option value="">Writing 유형 선택</option>${[1,2,3,4,5].map(t=>`<option value="${t}" ${String(pk.wtype)===String(t)?'selected':''}>Type${t} · ${LT_WTYPE[t]}</option>`).join('')}</select>`:''}</div>
-    <div class="lse-card"><div class="lse-steps"><div class="d">유형</div><div class="${stp==='iv'?'on':'d'} lse-go" onclick="ltStepGo('iv')">인터뷰</div><div class="${stp==='paper'?'on':''} lse-go" onclick="ltStepGo('paper')">지필</div><div>Writing</div><div>결과</div></div>
+    <div class="lse-card"><div class="lse-steps"><div class="d">유형</div><div class="${stp==='iv'?'on':'d'} lse-go" onclick="ltStepGo('iv')">인터뷰</div><div class="${stp==='paper'?'on':stp==='wr'?'d':''} lse-go" onclick="ltStepGo('paper')">지필</div><div class="${stp==='wr'?'on':''} lse-go" onclick="ltStepGo('wr')">Writing</div><div>결과</div></div>
       ${LT_CHESS_EXAMS.indexOf(pk.exam)<0?'<div class="lse-empty">위에서 CHESS 시험지를 고르세요</div>'
        :stp==='paper'?ltPaperHtml(rid,pk.exam)
+       :stp==='wr'?ltWritingHtml(rid,pk)
        :`<div class="lse-gh">SPEAKING</div>${keys.filter(k=>!rd(k)).map(row).join('')}<div class="lse-gh" style="margin-top:14px">READING</div>${keys.filter(rd).map(row).join('')}`}
-      <div class="lse-foot">${stp==='paper'
-        ?`<span class="lse-t" id="ltqCnt">${(()=>{const inf=ltPaperGet(rid,pk.exam);return inf?ltAnsStatTxt(rid,inf):'';})()}</span><button class="lse-b" onclick="ltStepGo('iv')">‹ 인터뷰</button><button class="lse-b p" onclick="ltPaperNext('${rid}')">저장하고 다음 단계 ›</button>`
+      <div class="lse-foot">${stp==='wr'
+        ?`<span class="lse-t" id="ltwCnt">${ltWrStatTxt(rid,pk)}</span><button class="lse-b" onclick="ltStepGo('paper')">‹ 지필</button><button class="lse-b p" onclick="ltPaperNext('${rid}')">저장하고 다음 단계 ›</button>`
+        :stp==='paper'
+        ?`<span class="lse-t" id="ltqCnt">${(()=>{const inf=ltPaperGet(rid,pk.exam);return inf?ltAnsStatTxt(rid,inf):'';})()}</span><button class="lse-b" onclick="ltStepGo('iv')">‹ 인터뷰</button><button class="lse-b p" onclick="ltStepGo('wr')">저장하고 다음 단계 ›</button>`
         :`<span class="lse-t">입력한 만큼만 저장돼요 · ${n} / ${keys.length}칸 입력됨</span><button class="lse-b p" onclick="ltIvNext('${rid}')">지필 입력 ›</button>`}</div></div></div>`;
 }
 function ltScoreFind(v){ wonmuState.ltScoreQ=v; const m=document.getElementById('ltsMain'); if(m) m.innerHTML=ltScoreMain(); }
@@ -4921,6 +4963,8 @@ function openScoreTest(rid){
   if(iv) q.set('iv',iv);
   const an=(ltDrafts[r.id]&&ltDrafts[r.id].interview&&ltDrafts[r.id].interview.answers)||{};
   if(Object.keys(an).length) q.set('ans',JSON.stringify(an));
+  const wg=(ltDrafts[r.id]&&ltDrafts[r.id].interview&&ltDrafts[r.id].interview.wgrades)||{}, wgs=pk.wtype&&wg[pk.wtype];
+  if(wgs&&wgs.some(Boolean)) q.set('wg',JSON.stringify(wgs));
   ltOverlay('leveltest/index.html?'+q.toString());
 }
 function openScoreView(resultId){ ltOverlay('leveltest/index.html?view='+encodeURIComponent(resultId)); }
