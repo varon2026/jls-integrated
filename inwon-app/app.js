@@ -4745,12 +4745,19 @@ function teacherGroupsWithChanges(branchId, semId, recs, months){
       if(!nx) classRecs.forEach(r=> g.currentRecs.push(r));   // 마지막 구간 = 현재 담당
 
       const ownAll = [], ownStart = [];
-      months.forEach(m=>{
+      /* 달 번호(12·1·2)를 숫자로 비교하면 겨울학기에서 1월 < 12월 이라 순서가 거꾸로 된다.
+         그래서 '학기 안에서 몇 번째 달인가'로 비교한다. 예전엔 12월에 담임을 바꾸면 새 담임의 1·2월이 통째로
+         '안 맡음'이 되고 이전 담임이 1·2월까지 계속 맡은 것으로 나와 새 담임 줄이 텅 비었다
+         (2026 겨울 서수원 Victoria→James, 12/14 변경 — 이전 담임 줄에 1·2월 28명이 남고 James 줄은 빈칸). */
+      const ordOf = (mm)=>{ const i = months.indexOf(mm); if(i>=0) return i;
+        return ((mm - months[0] + 12) % 12) >= 6 ? -1 : months.length; };   // 학기 앞 달(11/30 시작 등)은 -1, 학기 뒤는 끝 너머
+      const sO = sg.startM==null ? null : ordOf(sg.startM), eO = eM==null ? null : ordOf(eM);
+      months.forEach((m, mi)=>{
         // 시작 조건 : startM 이전이면 안 맡음. startM 달은 startD 부터(월초는 startD===1 일 때만)
-        const begunAll   = (sg.startM==null) || (m > sg.startM) || (m===sg.startM);
-        const begunStart = (sg.startM==null) || (m > sg.startM) || (m===sg.startM && sg.startD<=1);
+        const begunAll   = (sO==null) || (mi >= sO);
+        const begunStart = (sO==null) || (mi > sO) || (mi===sO && sg.startD<=1);
         // 끝 조건 : eM 이후면 안 맡음. eM 달은 eD 가 2일 이상일 때만 (앞부분을 맡음)
-        const notEnded   = (eM==null) || (m < eM) || (m===eM && eD>1);
+        const notEnded   = (eO==null) || (mi < eO) || (mi===eO && eD>1);
         if(begunAll && notEnded) ownAll.push(m);
         if(begunStart && notEnded) ownStart.push(m);
       });
