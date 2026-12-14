@@ -12,6 +12,7 @@
   var SUPABASE_URL = 'https://hplndiuoohantbalixwu.supabase.co';
   var SUPABASE_KEY = 'sb_publishable_xO8KB46SzMx8KeuEE-OVSw_su22mv9X';
   var sb = null;
+  window.__ltGetSb = function () { return getSb(); };
   function getSb() { if (!sb && window.supabase) sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY); return sb; }
 
   var qs = new URLSearchParams(location.search);
@@ -280,6 +281,9 @@
     if (P.viewId) { renderViewMode(); return; }
     if (P.answerFor) { showAnswerDirect(P.answerFor); return; }
     prefill();
+    window.__ltPrefill = prefill;
+    /* 성적 입력 목록에서 [채점 시작]으로 들어오면(시험지가 D1~L4) 새 인터뷰 화면부터 연다(entry.js) */
+    if (P.rid && window.LTEntry && window.LTEntry.wants(P.exam)) window.LTEntry.open().then(function (ok) { if (!ok) { /* 못 열면 예전 입력 폼이 그대로 보이게 */ var a = document.getElementById('app'); if (a && !a.innerHTML.trim()) { renderHome(); prefill(); } } });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
