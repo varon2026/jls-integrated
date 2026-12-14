@@ -4192,7 +4192,7 @@ function ltScoreMain(){
     if(st==='done'){
       /* 성적표가 나온 학생은 저장된 시험지 그대로(잠금). Writing 유형은 예전 저장에 안 남아서 모른다. */
       examCell=`<div class="lts-dd lk">${esc(res.exam_key||'-')}${res.report_type==='chess'?' · CHESS':res.report_type?' · ACE':''}</div>`;
-      wCell=res.report_type==='chess'?'<div class="lts-dd lk">기록 없음</div>':'<div class="lts-dd na">해당 없음</div>';
+      wCell=res.report_type==='chess'?(res.wt&&LT_WTYPE[res.wt]?'<div class="lts-dd lk">Type'+esc(res.wt)+' · '+esc(LT_WTYPE[res.wt])+'</div>':'<div class="lts-dd lk">기록 없음</div>'):'<div class="lts-dd na">해당 없음</div>';
       btn=`<button class="lts-bt" onclick="openScoreView('${res.id}')">성적표</button>`;
     }else{
       const opts=ltExamOpts(r.grade,r.branch_id), pk=ltPick(r.id), isC=LT_CHESS_EXAMS.indexOf(pk.exam)>=0;
@@ -4763,7 +4763,7 @@ async function sbSelectAll(table, cols, orderCol){
 async function loadLtResults(){
   try{
     initSupabase();
-    const data = await sbSelectAll('level_test_results','id,reservation_id,assigned_level,total_score,report_type,exam_key,created_at,dv:result_json->>dataVersion','created_at');
+    const data = await sbSelectAll('level_test_results','id,reservation_id,assigned_level,total_score,report_type,exam_key,created_at,dv:result_json->>dataVersion,wt:result_json->rubrics->writing->>type','created_at');
     ltResults={};
     (data||[]).forEach(r=>{ if(r.reservation_id) ltResults[r.reservation_id]=r; });  // 같은 예약 여러개면 최신 유지
     /* 성적 입력 화면에서 미리 고른 시험지·Writing 유형·인터뷰 입력(임시). 표가 없으면(SQL 전) 조용히 비워 둔다. */
