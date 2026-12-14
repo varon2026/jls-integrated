@@ -107,7 +107,7 @@ function chessAnswerMatches(user, correct, alts) {
 /* 새 시험지를 쓰는 분원 목록 — 탕정에 이어 운정1·운정2(2026-12-07)·남동탄·서수원·수원(2026-12-10)도 같은 걸로 쓴다(운영자 요청).
    분원을 더 늘릴 땐 여기에만 추가하면 chess.js·common.js 세 곳이 같이 따라간다.
    예전엔 탕정 id가 chess.js·common.js 에 따로 박혀 있어 한쪽만 고치면 시험지와 표지가 어긋났다. */
-const NEW_TEST_BRANCH_IDS = ["br_22jcktj", "br_unjeong1", "br_unjeong2", "br_namdt", "br_seosuwon", "br_suwon"];
+const NEW_TEST_BRANCH_IDS = ["br_22jcktj", "br_unjeong1", "br_unjeong2", "br_namdt", "br_seosuwon", "br_suwon", "br_jangan"];
 function isNewTestBranch(id) { return NEW_TEST_BRANCH_IDS.indexOf(id) >= 0; }
 function isChessV2() {
   try {

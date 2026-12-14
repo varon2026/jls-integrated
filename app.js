@@ -4122,7 +4122,7 @@ function ltScoreList(){
    예전엔 '채점 시작'을 누른 뒤 채점 화면 첫 장에서 시험지를 골랐다. 이제 목록에서 미리 고르고
    (채점 화면은 그 값을 받아 미리 채워 둔다 — leveltest/integration.js 의 ?exam= ?wtype=).
    시험지 목록은 leveltest/common.js 의 getExamOptionsByGrade 와 같은 규칙이다(고치면 양쪽). */
-const LT_NEW_TEST_BRANCHES=['br_22jcktj','br_unjeong1','br_unjeong2','br_namdt','br_seosuwon','br_suwon'];   // leveltest/chess.js NEW_TEST_BRANCH_IDS 와 같아야 함
+const LT_NEW_TEST_BRANCHES=['br_22jcktj','br_unjeong1','br_unjeong2','br_namdt','br_seosuwon','br_suwon','br_jangan'];   // leveltest/chess.js NEW_TEST_BRANCH_IDS 와 같아야 함
 const LT_CHESS_EXAMS=['I1','D1','D2','D3','D4','L1','L2','L3','L4'];
 const LT_WTYPE={1:'단어 쓰기',2:'문장 배열',3:'질문에 답하기',4:'문단 쓰기',5:'에세이 쓰기'};
 function ltExamOpts(grade,branchId){
