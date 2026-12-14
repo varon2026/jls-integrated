@@ -4169,7 +4169,7 @@ function ltScoreMain(){
       /* 성적표가 나온 학생은 저장된 시험지 그대로(잠금). Writing 유형은 예전 저장에 안 남아서 모른다. */
       examCell=`<div class="lts-dd lk">${esc(res.exam_key||'-')}${res.report_type==='chess'?' · CHESS':res.report_type?' · ACE':''}</div>`;
       wCell=res.report_type==='chess'?'<div class="lts-dd lk">기록 없음</div>':'<div class="lts-dd na">해당 없음</div>';
-      btn=(old?'<button class="lts-bt off" disabled title="새 시험지로 바꾸기 전에 채점한 결과라 다시 채점할 수 없어요">다시 채점</button>':'')+`<button class="lts-bt" onclick="openScoreView('${res.id}')">성적표</button>`;
+      btn=`<button class="lts-bt" onclick="openScoreView('${res.id}')">성적표</button>`;
     }else{
       const opts=ltExamOpts(r.grade,r.branch_id), pk=ltPick(r.id), isC=LT_CHESS_EXAMS.indexOf(pk.exam)>=0;
       examCell=`<select class="lts-dd" onchange="ltPickSet('${r.id}','exam',this.value)"><option value="">시험지 선택</option>${opts.map(o=>`<option value="${esc(o)}" ${pk.exam===o?'selected':''}>${esc(o)}</option>`).join('')}</select>`;
