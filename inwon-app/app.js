@@ -4194,7 +4194,7 @@ function closingYearIndex(semId){
     /* 학기가 끝난 뒤(다음 달)에 나간 학생 — 이 학기 퇴원으로는 안 세어져 마감에 재원으로 남는다.
        그래서 다음 학기 명단에 없으면 '명단에 없음'이 아니라 이 이유로 보여준다(운정1 25가을 12월 퇴원·전출 20명). */
     const leftAfter = wm != null && ord(wm) >= months.length && !months.includes(wm);
-    idx.get(r.studentId).push({ branchId:r.branchId, online: /온라인/.test(r.className||''), div: isChess(r.className) ? 'CHESS' : 'ACE', atStart, atEnd, leftAfter, moved: !!r.transfer });
+    idx.get(r.studentId).push({ branchId:r.branchId, online: /온라인/.test(r.className||''), unassigned: /미배정/.test(r.className||''), div: isChess(r.className) ? 'CHESS' : 'ACE', atStart, atEnd, leftAfter, moved: !!r.transfer });
   });
   return idx;
 }
@@ -4223,13 +4223,15 @@ function closingYearReason(brSet, div, diff, idxP, idxS){
     const inP = !!match(P, e=> e.atEnd && divOk(e)), inS = !!match(S, e=> e.atStart && divOk(e));
     if(inP === inS) return;
     if(inS){   // 시작에는 있는데 전 학기 마감에는 없음 → 시작이 더 많은 쪽(+)
-      if(div !== '합계' && match(P, e=> e.atEnd && !divOk(e) && e.online)) add('온라인 수강 → 정규반으로 옮김', +1);
+      if(div !== '합계' && match(P, e=> e.atEnd && !divOk(e) && e.unassigned)) add('미배정 → 반 배정', +1);
+      else if(div !== '합계' && match(P, e=> e.atEnd && !divOk(e) && e.online)) add('온라인 수강 → 정규반으로 옮김', +1);
       else if(div !== '합계' && match(P, e=> e.atEnd && !divOk(e))) add(div === 'ACE' ? 'CHESS→ACE 이관 (에이스로 진급)' : 'ACE→CHESS 이동', +1);
       else if((P||[]).some(e=> !inSet(e) && e.atEnd)) add('다른 분원에서 이동', +1);
       else if(match(P, e=> !e.atEnd)) add('전 학기 중 퇴원·전출 처리됐다가 이번 학기 학기초로 다시 올라옴', +1);
       else add('전 학기 명단에 없음 (복귀·신규가 학기초로 올라옴)', +1);
     } else {   // 마감에는 있는데 시작에는 없음 → 시작이 더 적은 쪽(−)
-      if(div !== '합계' && match(P, e=> e.atEnd && e.online) && match(S, e=> e.atStart && !divOk(e))) add('온라인 수강 → 정규반으로 옮김', -1);
+      if(div !== '합계' && match(P, e=> e.atEnd && e.unassigned) && match(S, e=> e.atStart && !divOk(e))) add('미배정 → 반 배정', -1);
+      else if(div !== '합계' && match(P, e=> e.atEnd && e.online) && match(S, e=> e.atStart && !divOk(e))) add('온라인 수강 → 정규반으로 옮김', -1);
       else if(div !== '합계' && match(S, e=> e.atStart && !divOk(e))) add(div === 'CHESS' ? 'CHESS→ACE 이관 (에이스로 진급)' : 'ACE→CHESS 이동', -1);
       else if((S||[]).some(e=> !inSet(e) && e.atStart)) add('다른 분원으로 이동', -1);
       else if(match(S, e=> !e.atStart)) add('이번 학기 학기초가 아니라 신규·전입으로 잡힘', -1);
@@ -12095,7 +12097,7 @@ function startOnKeydown(e){
 
 /* CHESS 레벨 목록 (이 알파벳으로 시작하면 CHESS, 나머지는 ACE) */
 /* ISB — 장안이 [ISB]FA1/매일반 으로 올리는 체스 반(IS 계열). 목록에 없어서 에이스로 읽혀 기간별 엑셀에 'ACE→CHESS 이동' 5명이 떴다(2026-12-14) */
-const CHESS_LEVELS = ['IS','ISB','DSA','DSB','DSC','DSD','LSA','LSB','LSC','LSD','MSA','MSB'];
+const CHESS_LEVELS = ['IS','ISA','ISB','DSA','DSB','DSC','DSD','LSA','LSB','LSC','LSD','MSA','MSB'];
 
 /* 반 이름에서 레벨 알파벳만 추출: "[LSA1]SP1/..." → "LSA" */
 function levelAlphaOf(className){
