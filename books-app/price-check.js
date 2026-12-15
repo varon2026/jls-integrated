@@ -10,7 +10,7 @@
 var PC_BRANCHES=[ // 카드 순서 — 운영자 지정
   ['suwonjls2009','장안'],['suwon_jls','수원'],['seosuwonjls','서수원'],['unjeongjls','운정1'],
   ['unjeongjls2','운정2'],['namdongtanjls','남동탄'],['asantangjeongjls','탕정']];
-var PC={rows:null,books:null,sem:'',branch:'',view:'check',open:{},q:''};
+var PC={rows:null,bookMap:null,frozen:null,bp:{},base:{},semSeen:{},sem:'',branch:'',view:'check',open:{},q:''};
 
 function esc(s){return escapeHtml(s);}
 function won(n){return Number(n||0).toLocaleString()+'원';}
@@ -44,6 +44,7 @@ function pcCss(){
   '.pc-seg{display:flex;gap:4px;background:#eceaf4;border-radius:12px;padding:4px}'+
   '.pc-seg div{padding:8px 20px;border-radius:9px;font-size:14px;color:#7a7699;cursor:pointer}'+
   '.pc-seg .on{background:#fff;color:#2b2842;font-weight:600;box-shadow:0 1px 2px #0001}'+
+  '.pc-wrap input{width:auto;padding:8px 12px;border-radius:10px;border:1px solid #ddd9ee;font-size:14px;background:#fff}'+
   '.pc-top select,.pc-top input{width:auto;min-width:150px;padding:8px 12px;border-radius:10px;border:1px solid #ddd9ee;font-size:14px;background:#fff}'+
   '.pc-cards{display:grid;grid-template-columns:repeat(7,1fr);gap:10px;margin-bottom:20px}'+
   '.pc-c{background:#fff;border-radius:16px;padding:16px 6px;text-align:center;border:2px solid transparent;cursor:pointer}'+
@@ -59,37 +60,46 @@ function pcCss(){
   '.pc-sub td{background:#faf9fd;font-size:13px;color:#5c5880}'+
   '.pc-h2{font-size:14px;font-weight:600;margin:22px 0 4px;color:#5c5880}'+
   '.pc-muted{color:#9a97b3;font-size:13px}'+
-  '.pc-gray{color:#9a97b3}.pc-btn{width:auto;border:0;background:#6b5fb5;color:#fff;border-radius:10px;padding:8px 16px;font-size:14px;cursor:pointer}'+
+  '.pc-ed{cursor:pointer;font-weight:700;border-radius:6px;padding:1px 4px}.pc-ed:hover{background:#eceaf4}.pc-gray{color:#9a97b3}.pc-btn{width:auto;border:0;background:#6b5fb5;color:#fff;border-radius:10px;padding:8px 16px;font-size:14px;cursor:pointer}'+
   '@media(max-width:820px){.pc-cards{grid-template-columns:repeat(2,1fr)}}';
   document.head.appendChild(s);
 }
 
 async function pcFetch(){
-  if(PC.rows&&PC.books)return;
-  var books=await sbGetAll('bk_books','select=barcode,name,price&order=barcode');
+  if(PC.rows&&PC.bookMap)return;
+  var books=await sbGetAll('bk_books','select=barcode,name,price,purchase_price&order=barcode');
   var rows=await sbGetAll('bk_sales_history','select=barcode,book_name,unit_price,qty,sale_date,student_name,class_name,semester,memo,branch&type=eq.출고&unit_price=gt.0'+(pcFull()?'':'&branch=eq.'+encodeURIComponent(currentBranch))+'&order=sale_date.desc');
   if(!Array.isArray(books)||!Array.isArray(rows))throw new Error('불러오기 실패');
-  var list={};books.forEach(function(b){list[b.barcode]=Number(b.price||0);});
-  PC.books=list;
+  PC.bookMap={};books.forEach(function(b){PC.bookMap[b.barcode]=b;});
   /* 정가는 학기마다 바뀐다 — 포트폴리오는 26년봄 9,000원, 여름부터 10,000원이었다(운영자 확인).
      그런데 bk_books.price 에는 지금 정가 하나뿐이라, 그대로 비교하면 봄에 정가대로 받은 장안·남동탄
      포트폴리오 250여 건이 '정가보다 싸게 받음'으로 잡혔다(처음 화면의 137건·114건 대부분이 이것).
-     정가 이력은 저장돼 있지 않아서, 그 교재·그 학기에 **전 분원이 가장 많이 받은 금액(60% 이상·3건 이상)**을
-     그 학기 정가로 본다. 모든 분원이 같이 틀린 학기는 못 잡는 한계가 있다. */
+     그래서 학기별 정가를 bk_list_prices 에 얼려 두고(아래), 표가 없을 때만 그 교재·그 학기에
+     **전 분원이 가장 많이 받은 금액(60% 이상·3건 이상)**을 그 학기 정가로 본다. */
   var all=rows;
   if(!pcFull()){ // 분원 계정은 자기 줄만 화면에 쓰지만, 학기 기준 금액은 전 분원 값으로 구해야 한다(교재·학기·금액만, 이름·분원 없음)
     try{var a2=await sbGetAll('bk_sales_history','select=barcode,semester,unit_price&type=eq.출고&unit_price=gt.0');if(Array.isArray(a2))all=a2;}catch(e){}
   }
   /* 학기별 정가 이력(bk_list_prices, sql/bk_list_prices.sql) — 정가를 고쳐도 지난 학기 값은 안 바뀌게 DB 트리거가
-     얼려 둔다. 이게 있으면 이 값이 1순위. 표가 없거나 못 읽을 때만 위 '전 분원 최빈값' 으로 대신한다. */
-  var frozen=null;
-  try{var fz=await sbGetAll('bk_list_prices','select=barcode,semester,list_price');if(Array.isArray(fz)){frozen={};fz.forEach(function(f){frozen[f.barcode+'|'+f.semester]=Number(f.list_price||0);});}}catch(e){}
+     얼려 둔다. 이게 있으면 이 값이 1순위. */
+  PC.frozen=null;
+  try{var fz=await sbGetAll('bk_list_prices','select=barcode,semester,list_price');if(Array.isArray(fz)){PC.frozen={};fz.forEach(function(f){PC.frozen[f.barcode+'|'+f.semester]=Number(f.list_price||0);});}}catch(e){}
+  /* 학기별 매입 단가(bk_book_prices) — 화면의 '단가' */
+  PC.bp={};
+  try{var bp=await sbGetAll('bk_book_prices','select=barcode,semester,purchase_price');if(Array.isArray(bp))bp.forEach(function(f){PC.bp[f.barcode+'|'+f.semester]=Number(f.purchase_price||0);});}catch(e){}
   var cnt={};
   all.forEach(function(r){if(!r.semester)return;var k=r.barcode+'|'+r.semester,o=(cnt[k]=cnt[k]||{t:0,p:{}});var u=Number(r.unit_price||0);o.t++;o.p[u]=(o.p[u]||0)+1;});
-  var base={};
-  Object.keys(cnt).forEach(function(k){var o=cnt[k];if(o.t<3)return;var best=0,bn=0;Object.keys(o.p).forEach(function(u){if(o.p[u]>bn){bn=o.p[u];best=Number(u);}});if(bn/o.t>=0.6)base[k]=best;});
-  PC.rows=rows.map(function(r){
-    var cur=Number(list[r.barcode]||0);
+  PC.base={};
+  Object.keys(cnt).forEach(function(k){var o=cnt[k];if(o.t<3)return;var best=0,bn=0;Object.keys(o.p).forEach(function(u){if(o.p[u]>bn){bn=o.p[u];best=Number(u);}});if(bn/o.t>=0.6)PC.base[k]=best;});
+  PC.rows=rows;
+  PC.semSeen={};all.forEach(function(r){if(r.semester)PC.semSeen[r.barcode+'|'+r.semester]=1;});
+  pcRecalc();
+}
+/* 정가를 고친 뒤에도 다시 불러오지 않고 이 줄들의 '정가와 다름' 판정만 다시 한다 */
+function pcRecalc(){
+  var frozen=PC.frozen,base=PC.base;
+  PC.rows.forEach(function(r){
+    var cur=Number((PC.bookMap[r.barcode]||{}).price||0);
     var key=r.barcode+'|'+r.semester;
     var fp=(frozen&&r.semester)?frozen[key]:0;               // 얼려 둔 그 학기 정가
     var bs=fp>0?fp:((!frozen&&r.semester)?base[key]:0);      // 이력 표가 없을 때만 최빈값으로 대신
@@ -99,7 +109,6 @@ async function pcFetch(){
     r._up=Number(r.unit_price||0);r._qty=Number(r.qty||1)||1;
     r._dev=r._list>0&&r._up!==r._list;      // 정가가 있는데 다른 금액으로 받음
     r._np=!(cur>0);                          // 정가가 없는 교재
-    return r;
   });
 }
 function pcRows(){return PC.rows.filter(function(r){return !PC.sem||r.semester===PC.sem;});}
@@ -118,7 +127,7 @@ window.pcLoad=async function(){
   try{await pcFetch();}catch(e){host.innerHTML='<div class="pc-muted" style="padding:30px">불러오지 못했어요. 새로고침 후 다시 눌러주세요.</div>';return;}
   pcRender();
 };
-window.pcReload=function(){PC.rows=null;PC.books=null;pcLoad();};
+window.pcReload=function(){PC.rows=null;PC.bookMap=null;pcLoad();};
 window.pcSetSem=function(v){PC.sem=v;pcRender();};
 window.pcSetView=function(v){PC.view=v;pcRender();};
 window.pcPick=function(b){if(!pcFull())return;PC.branch=(PC.branch===b?'':b);PC.open={};pcRender();};
@@ -129,11 +138,11 @@ function pcRender(){
   var host=document.getElementById('pc-host');if(!host)return;
   var sems=[...new Set(PC.rows.map(function(r){return r.semester;}).filter(Boolean))].sort(function(a,b){return b.localeCompare(a,'ko');});
   var top='<div class="pc-top"><div class="pc-seg"><div class="'+(PC.view==='check'?'on':'')+'" onclick="pcSetView(\'check\')">분원별 점검</div>'+
-    '<div class="'+(PC.view==='price'?'on':'')+'" onclick="pcSetView(\'price\')">교재 가격표</div></div>'+
+    '<div class="'+(PC.view==='price'?'on':'')+'" onclick="pcSetView(\'price\')">교재 가격표</div>'+(pcFull()?'<div class="'+(PC.view==='table'?'on':'')+'" onclick="pcSetView(\'table\')">학기별 정가표</div>':'')+'</div>'+
     '<select onchange="pcSetSem(this.value)"><option value="">전체 학기</option>'+sems.map(function(s){return '<option value="'+esc(s)+'"'+(PC.sem===s?' selected':'')+'>'+esc(s)+'</option>';}).join('')+'</select>'+
     '<button class="pc-btn" style="background:#eceaf4;color:#5c5880" onclick="pcReload()">새로고침</button>'+
     '<span style="flex:1"></span><button class="pc-btn" onclick="pcXlsx()">엑셀 다운로드</button></div>';
-  host.innerHTML='<div class="pc-wrap">'+top+(PC.view==='check'?pcCheckHtml():'<div id="pc-body2">'+pcPriceTable(true)+'</div>')+'</div>';
+  host.innerHTML='<div class="pc-wrap">'+top+(PC.view==='check'?pcCheckHtml():PC.view==='table'&&pcFull()?pcTermHtml():'<div id="pc-body2">'+pcPriceTable(true)+'</div>')+'</div>';
 }
 
 function pcCheckHtml(){
@@ -214,6 +223,86 @@ function pcPriceTable(first){
   }).join('');
   t+='</table>'+(data.length>300?'<div class="pc-muted" style="margin-top:8px">300개까지만 보여줘요. 검색으로 좁혀보세요.</div>':'')+(data.length?'':'<div class="pc-muted" style="padding:20px">해당하는 교재가 없어요.</div>')+'</div>';
   return first?h+t+'</div>':t;
+}
+/* ===== 학기별 정가표: 교재마다 '현재 정가·현재 단가'와 학기별 정가·단가, 학기 정가는 여기서 고친다 =====
+   · 정가 = 학생에게 받는 값, 단가 = 매입 단가(bk_book_prices, 학기별) — 단가는 보기만 한다.
+   · 지난 학기 정가를 고치면 bk_list_prices 에 저장(그 학기만 바뀜). 현재 학기(오늘 달력의 학기) 정가를 고치면
+     교재 등록의 현재 정가(bk_books.price)가 바뀐다 — 그때 DB 트리거가 지난 학기 정가를 자동으로 얼려 둔다. */
+function pcCurSem(){
+  var d=new Date(Date.now()+9*3600*1000),y=d.getUTCFullYear(),m=d.getUTCMonth()+1,yy=function(n){return String(n).slice(-2);};
+  if(m>=3&&m<=5)return yy(y)+'년봄';if(m>=6&&m<=8)return yy(y)+'년여름';if(m>=9&&m<=11)return yy(y)+'년가을';
+  return m===12?yy(y)+'-'+yy(y+1)+'년겨울':yy(y-1)+'-'+yy(y)+'년겨울';
+}
+function pcSemRank(t){var m=/^(\d+)(?:-\d+)?년(봄|여름|가을|겨울)$/.exec(t||'');return m?Number(m[1])*4+{'봄':0,'여름':1,'가을':2,'겨울':3}[m[2]]:-1;}
+function pcTermSems(){
+  var set={};set[pcCurSem()]=1;
+  Object.keys(PC.frozen||{}).concat(Object.keys(PC.bp||{}),Object.keys(PC.semSeen||{})).forEach(function(k){set[k.split('|')[1]]=1;});
+  return Object.keys(set).filter(function(t){return pcSemRank(t)>=0;}).sort(function(a,b){return pcSemRank(a)-pcSemRank(b);});
+}
+function pcTermBooks(){
+  var sold={};Object.keys(PC.semSeen||{}).forEach(function(k){sold[k.split('|')[0]]=1;});
+  Object.keys(PC.frozen||{}).forEach(function(k){sold[k.split('|')[0]]=1;});
+  var q=(PC.q||'').trim().toLowerCase();
+  return Object.keys(PC.bookMap).map(function(k){return PC.bookMap[k];}).filter(function(b){
+    if(String(b.name||'').indexOf('[교사용]')===0)return false;
+    if(!(Number(b.price)>0||sold[b.barcode]))return false;
+    return !q||String(b.name||'').toLowerCase().indexOf(q)>=0;
+  }).sort(function(a,b){return String(a.name).localeCompare(String(b.name),'ko');});
+}
+function pcTermHtml(){
+  if(!PC.frozen)return '<div class="pc-panel"><div class="pc-muted">학기별 정가 표(bk_list_prices)를 못 읽었어요. sql/bk_list_prices.sql 을 실행했는지 확인해 주세요.</div></div>';
+  var sems=pcTermSems(),cur=pcCurSem();
+  return '<div style="margin-bottom:10px"><input placeholder="교재 검색" value="'+esc(PC.q)+'" oninput="pcTermSearch(this.value)" style="width:260px"></div>'+
+    '<div class="pc-hint" style="margin-top:0">정가(위 줄)를 누르면 그 학기 정가를 고칠 수 있어요. 지난 학기를 고치면 그 학기만 바뀌고, <b>'+cur+'(이번 학기)</b>를 고치면 교재의 현재 정가가 바뀌어요. 단가(아래 줄)는 매입 단가이고 보기만 해요.</div>'+
+    '<div id="pc-term">'+pcTermTable(sems,cur)+'</div>';
+}
+function pcTermTable(sems,cur){
+  var list=pcTermBooks(),t='<div class="pc-panel" style="overflow:auto"><table class="pc-t"><tr><th>교재</th><th class="r">현재 정가<br><span class="pc-muted">현재 단가</span></th>'+
+    sems.map(function(t){return '<th class="r">'+t+(t===cur?' <span class="pc-muted">(이번)</span>':'')+'<br><span class="pc-muted">정가 / 단가</span></th>';}).join('')+'</tr>';
+  t+=list.slice(0,200).map(function(b){
+    return '<tr><td>'+esc(b.name)+'</td><td class="r"><b>'+(Number(b.price)>0?Number(b.price).toLocaleString():'-')+'</b><div class="pc-gray">'+(Number(b.purchase_price)>0?Number(b.purchase_price).toLocaleString():'-')+'</div></td>'+
+      sems.map(function(sm){
+        var k=b.barcode+'|'+sm,lp=PC.frozen[k],isCur=sm===cur;
+        var v=lp>0?lp:(isCur&&Number(b.price)>0?Number(b.price):0);
+        var bp=PC.bp[k]>0?PC.bp[k]:(isCur&&Number(b.purchase_price)>0?Number(b.purchase_price):0);
+        var has=v>0||bp>0||PC.semSeen[k];
+        if(!has)return '<td class="r pc-gray">-</td>';
+        return '<td class="r"><div class="pc-ed" title="눌러서 이 학기 정가 고치기" data-b="'+esc(b.barcode)+'" data-s="'+esc(sm)+'" data-v="'+v+'" onclick="pcEdit(this)">'+(v>0?v.toLocaleString():'<span class="pc-gray">입력</span>')+'</div><div class="pc-gray">'+(bp>0?bp.toLocaleString():'-')+'</div></td>';
+      }).join('')+'</tr>';
+  }).join('');
+  return t+'</table>'+(list.length>200?'<div class="pc-muted" style="margin-top:8px">200권까지만 보여줘요. 검색으로 좁혀보세요.</div>':'')+(list.length?'':'<div class="pc-muted" style="padding:20px">해당하는 교재가 없어요.</div>')+'</div>';
+}
+window.pcTermSearch=function(v){PC.q=v;var el=document.getElementById('pc-term');if(el)el.innerHTML=pcTermTable(pcTermSems(),pcCurSem());};
+window.pcEdit=function(el){
+  if(!pcFull()||el.querySelector('input'))return;
+  var v=el.getAttribute('data-v')||'';
+  el.innerHTML='<input class="pc-in" type="number" min="0" step="100" value="'+(v>0?v:'')+'" style="width:90px;padding:4px 6px;text-align:right">';
+  var inp=el.querySelector('input');inp.focus();inp.select();
+  inp.onkeydown=function(e){
+    if(e.key==='Enter'){pcSaveTerm(el.getAttribute('data-b'),el.getAttribute('data-s'),inp.value);}
+    else if(e.key==='Escape'){pcTermSearch(PC.q);}
+  };
+  inp.onblur=function(){setTimeout(function(){if(document.body.contains(inp))pcTermSearch(PC.q);},150);};
+  el.onclick=null;
+};
+async function pcSaveTerm(bc,sem,raw){
+  var val=Math.round(Number(raw));
+  if(!(val>=0)||raw===''){toast('금액을 숫자로 넣어주세요.',false);return;}
+  var b=PC.bookMap[bc],cur=pcCurSem();
+  try{
+    if(sem===cur){
+      if(!confirm(b.name+'\n이번 학기('+cur+') 정가를 '+val.toLocaleString()+'원으로 바꿉니다.\n교재의 현재 정가가 바뀌고, 지난 학기 정가는 그대로 유지돼요. 계속할까요?'))return;
+      await sbPatch('bk_books','barcode=eq.'+encodeURIComponent(bc),{price:val});
+      // 트리거가 지난 학기를 얼렸을 수 있어 새로 읽는다
+      b.price=val;PC.frozen=null;
+      try{var fz=await sbGetAll('bk_list_prices','select=barcode,semester,list_price');if(Array.isArray(fz)){PC.frozen={};fz.forEach(function(f){PC.frozen[f.barcode+'|'+f.semester]=Number(f.list_price||0);});}}catch(e){}
+    }else{
+      var r=await fetch(SB_URL+'/bk_list_prices?on_conflict=barcode,semester',{method:'POST',headers:Object.assign({},SB_HEADERS,{'Prefer':'resolution=merge-duplicates,return=minimal'}),body:JSON.stringify([{barcode:bc,semester:sem,list_price:val,source:'manual'}])});
+      if(!r.ok)throw new Error(r.status+': '+(await r.text()));
+      PC.frozen[bc+'|'+sem]=val;
+    }
+    pcRecalc();toast(sem+' 정가를 '+val.toLocaleString()+'원으로 저장했어요.');pcRender();
+  }catch(e){toast('저장하지 못했어요: '+e.message,false);pcTermSearch(PC.q);}
 }
 window.pcXlsx=function(){
   if(!PC.rows)return;
