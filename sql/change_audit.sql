@@ -1,0 +1,13 @@
+-- 변경 이력 안전망 (2026-12-15, Supabase 에 이미 적용함)
+-- 중요한 표의 줄이 수정·삭제될 때마다 '바뀌기 전 값'을 change_audit 에 자동으로 쌓는다.
+-- 웹 키로는 못 읽는다(RLS 켜고 정책 없음) — Supabase SQL Editor 에서만 본다.
+-- 대상: semester_records · students · student_movements · counseling_histories · level_test_reservations · level_test_results
+-- (본문은 apply_migration 'change_audit_log' 와 같다. 다시 돌려도 안전: if not exists / drop trigger if exists)
+
+-- 1. 조회: 어떤 학생 줄이 언제 어떻게 바뀌었나
+-- select at, tbl, op, row_id, old_row->>'withdraw_reason' as 옛사유, new_row->>'withdraw_reason' as 새사유
+--   from change_audit where tbl='semester_records' and row_id='<줄 id>' order by at desc;
+-- 2. 되돌리기 예: 옛 사유로 복구
+-- update semester_records s set withdraw_reason=(a.old_row->>'withdraw_reason')
+--   from change_audit a where a.id=<이력 id> and s.id::text=a.row_id;
+-- 3. 지워진 줄 되살리기: select old_row from change_audit where op='DELETE' ... → jsonb_populate_record 로 insert
