@@ -277,6 +277,16 @@ function estRender(){
      +'<td style="text-align:right">'+(b?estFmt(amt):'-')+'</td></tr>';
   }).join('');
   var tax=EST.vat?Math.round(sup*0.1):0;
+  /* 가격이 바뀐 교재 알림 — 견적서 단가가 DB 매입단가와 다르면 맨 위에 모아서 보여준다(운영자 요청).
+     갱신 버튼은 엄윤경 계정에만(정가·단가 수정 권한과 같다). 안 눌러도 입고는 견적서 단가로 들어간다. */
+  var chg=EST.rows.filter(function(r){var b=r.barcode?estBook(r.barcode):null;return b&&r.on&&!r.dup&&(b['매입단가']||0)!==r.price;});
+  var canUp=false;try{canUp=sessionStorage.getItem('jls_books_reg_override')==='1';}catch(e){}
+  var chgBox=chg.length?'<div style="background:#fff3d6;border:1px solid #f0c96b;border-radius:12px;padding:12px 16px;margin-bottom:12px">'
+    +'<div style="font-weight:800;color:#8a5a00;margin-bottom:6px">가격이 바뀐 교재 '+chg.length+'권</div>'
+    +chg.map(function(r){var b=estBook(r.barcode),o=b['매입단가']||0,d=r.price-o;
+      return '<div style="font-size:13px;padding:2px 0">'+r.raw.replace(/</g,'&lt;').slice(0,60)+' → <b>'+b['교재명']+'</b> : DB '+estFmt(o)+'원 → 견적서 <b>'+estFmt(r.price)+'원</b> <b style="color:'+(d>0?'#c0455a':'#2f8f5b')+'">('+(d>0?'+':'')+estFmt(d)+')</b></div>';}).join('')
+    +'<div style="font-size:12px;color:#8a5a00;margin-top:6px">입고는 견적서 단가로 들어가요. '+(canUp?'아래 버튼을 누르면 교재의 매입단가도 견적서 값으로 바꿔요(다음 입고부터 자동 적용).':'교재의 매입단가를 바꾸려면 엄윤경 계정에서 판매가 확인 › 학기별 정가표를 이용하세요.')+'</div>'
+    +(canUp?'<button class="btn btn-p btn-sm" style="margin-top:8px" onclick="estUpdatePrices()">매입단가를 견적서 값으로 갱신</button>':'')+'</div>':'';
   var mineNm=(BRANCHES[currentBranch]||{}).name||'';
   ov.innerHTML='<div style="max-width:1180px;margin:0 auto;background:#fff;border-radius:20px;padding:24px 26px;box-shadow:0 10px 40px rgba(0,0,0,.25)">'
    +'<div style="font-size:20px;font-weight:800;margin-bottom:4px">'+EST.kind+' 읽은 결과</div>'
@@ -287,6 +297,7 @@ function estRender(){
    +'<span style="background:#efeafc;color:#6b4fc4;padding:5px 12px;border-radius:99px;font-weight:700">'+(EST.ocr?'명세서일 ':'견적일 ')+EST.date+'</span>'
    +'<span>입고일 <input type="date" value="'+EST.inDate+'" onchange="EST.inDate=this.value"></span>'
    +'<span>학기 <select onchange="EST.sem=this.value">'+estSemOptions()+'</select></span></div>'
+   +chgBox
    +(EST.bad?'<div style="background:#fdecef;color:#c0455a;font-weight:700;padding:10px 14px;border-radius:10px;margin-bottom:10px">'+EST.bad+'</div>':'')
    +'<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr style="background:#f5f4fa;color:#666">'
    +'<th style="padding:8px">입고</th><th>상태</th><th>견적서 원문</th><th style="min-width:300px">교재명 (바꿀 수 있어요)</th><th>수량</th><th>매입단가</th><th>정가</th><th>공급가</th></tr></thead><tbody>'+body+'</tbody></table></div>'
@@ -295,6 +306,25 @@ function estRender(){
    +(miss?'<div style="color:#c0455a;font-size:12px">교재를 못 찾은 줄이 '+miss+'개 있어요. 골라 주거나 체크를 꺼 주세요.</div>':'')+'</div>'
    +'<div style="display:flex;gap:8px"><button class="btn" onclick="estClose()">취소</button>'
    +'<button class="btn btn-p" id="est-go" '+((EST.bad||miss||!cnt||EST.busy)?'disabled style="opacity:.5"':'')+' onclick="estImport()">'+cnt+'줄 입고하기</button></div></div></div>';
+}
+async function estUpdatePrices(){
+  var chg=EST.rows.filter(function(r){var b=r.barcode?estBook(r.barcode):null;return b&&r.on&&!r.dup&&(b['매입단가']||0)!==r.price;});
+  if(!chg.length)return;
+  if(!confirm(chg.length+'권의 매입단가를 견적서 단가로 바꿉니다.\n이미 입고한 기록은 그대로예요. 계속할까요?'))return;
+  try{
+    for(var i=0;i<chg.length;i++){
+      var r=chg[i],b=estBook(r.barcode);
+      await sbPatch('bk_books','barcode=eq.'+encodeURIComponent(r.barcode),{purchase_price:r.price});
+      if(EST.sem){
+        var h=Object.assign({},SB_HEADERS,{'Prefer':'resolution=merge-duplicates,return=minimal'});
+        var x=await fetch(SB_URL+'/bk_book_prices?on_conflict=barcode,semester',{method:'POST',headers:h,body:JSON.stringify([{barcode:r.barcode,semester:EST.sem,purchase_price:r.price}])});
+        if(!x.ok)throw new Error(x.status+': '+(await x.text()));
+      }
+      b['매입단가']=r.price;
+    }
+    toast(chg.length+'권 매입단가를 갱신했어요.',true);
+  }catch(e){alert('갱신하지 못했어요: '+e.message);}
+  estRender();
 }
 function estPick(i,bc){
   var r=EST.rows[i];r.barcode=bc;r.dup=false;
