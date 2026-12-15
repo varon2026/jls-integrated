@@ -1078,6 +1078,7 @@ function banSetBranch(v){ state.banBranch=v; render(); }
    (이관테스트 시험지 형식이 아직 안 정해짐 — 정해지면 그때 추가).
    ============================================================================ */
 function aceMoveSetBranch(v){ state.aceMoveBranch=v; state.aceMovePage=1; render(); }
+function aceMoveSetWave(v){ state.aceMoveWave=v; state.aceMovePage=1; render(); }
 function aceMoveSetPage(n){ state.aceMovePage=n; render(); }
 const ACE_MOVE_PER=15;
 function aceMovePager(pg, pgN, total){
@@ -1107,13 +1108,32 @@ function renderAceMoveDash(c){
     c.innerHTML=h; return;
   }
 
-  h+=`<div class="kpis" style="grid-template-columns:repeat(3,1fr)">
-    <div class="kpi"><div class="l"><span class="kdot" style="background:var(--brand)"></span>전체 진급 대상자</div><div class="v num">${fmt(total)}<span class="unit">명</span></div></div>
-    <div class="kpi"><div class="l"><span class="kdot" style="background:var(--warn)"></span>진급 확정</div><div class="v num">${loaded?fmt(promoted):'…'}<span class="unit">명</span></div></div>
-    <div class="kpi"><div class="l"><span class="kdot" style="background:var(--pos)"></span>전체 진급률</div><div class="v num">${loaded?rate:'…'}<span class="unit">%</span></div></div>
+  /* 1차(여름 체스→가을 에이스 얼리버드)·2차(가을 진급고사→겨울 정식 진급) 구분 — 부장님 요청(2026-12-15).
+     예전 주석엔 "1차/2차로 안 나눔"이라 적혀 있었지만 이제 나눠서 본다. 한 학생은 한 칸에만 센다. */
+  const waveRows = perBranch.map(x=>{ const l=aceMoveCandidates(x.b.id, semId); const w={'1':0,'2':0,'x':0,'wd':0}; l.forEach(i=>{ w[aceMoveWaveOf(i,semId)]++; }); return {b:x.b, total:l.length, w}; });
+  const wsum = k=>waveRows.reduce((s,x)=>s+x.w[k],0);
+  const wTot = waveRows.reduce((s,x)=>s+x.total,0);
+  const wRate = (a,b)=> b? Math.round(a/b*1000)/10 : 0;
+  const isFallView = semSeasonOf(semId)==='fall';
+  h+=`<div class="kpis" style="grid-template-columns:repeat(4,1fr)">
+    <div class="kpi"><div class="l"><span class="kdot" style="background:var(--brand)"></span>전체 진급 대상자</div><div class="v num">${fmt(wTot)}<span class="unit">명</span></div></div>
+    <div class="kpi"><div class="l"><span class="kdot" style="background:#e8933a"></span>1차 얼리버드</div><div class="v num" style="color:#d9822b">${fmt(wsum('1'))}<span class="unit">명</span></div><div style="font-size:11.5px;color:#8a86a3;margin-top:4px">여름 체스 → 가을 에이스 (진급고사 없이)</div></div>
+    <div class="kpi"><div class="l"><span class="kdot" style="background:#5b6fe0"></span>2차 정식 진급</div><div class="v num" style="color:#5b6fe0">${fmt(wsum('2'))}<span class="unit">명</span></div><div style="font-size:11.5px;color:#8a86a3;margin-top:4px">가을 진급고사 → 겨울 에이스</div></div>
+    <div class="kpi"><div class="l"><span class="kdot" style="background:#bbb"></span>퇴원·미반영</div><div class="v num">${fmt(wsum('wd'))}<span class="unit">명</span></div><div style="font-size:11.5px;color:#8a86a3;margin-top:4px">퇴원했거나 겨울 반이 아직 없음</div></div>
   </div>`;
 
-  h+=`<div class="twrap"><div class="tw-h"><div class="t">분원별 진급 현황</div></div>
+  h+=`<div class="twrap"><div class="tw-h"><div class="t">분원별 1차·2차 진급</div><div class="leg"><span style="font-size:12px;color:#6b6385">1차로 간 학생은 2차에 안 셉니다</span></div></div>
+    <table class="grid" style="table-layout:fixed"><thead><tr><th style="width:16%">분원</th><th style="width:14%">대상자</th><th style="width:15%;color:#d9822b">1차 얼리버드</th><th style="width:15%;color:#5b6fe0">2차 정식 진급</th><th style="width:12%;color:#999">기타</th><th style="width:14%">퇴원·미반영</th><th style="width:14%">진급률</th></tr></thead><tbody>`;
+  waveRows.forEach(x=>{
+    h+=`<tr><td>${esc(x.b.name)}</td><td style="text-align:center">${x.total}</td><td style="text-align:center;color:#d9822b;font-weight:700">${x.w['1']}</td><td style="text-align:center;color:#5b6fe0;font-weight:700">${x.w['2']}</td><td style="text-align:center;color:#999">${x.w['x']}</td><td style="text-align:center">${x.w['wd']}</td><td style="text-align:center">${wRate(x.w['1']+x.w['2'],x.total)}%</td></tr>`;
+  });
+  h+=`<tr style="font-weight:800;background:#faf8fe"><td>합계</td><td style="text-align:center">${wTot}</td><td style="text-align:center;color:#d9822b">${wsum('1')}</td><td style="text-align:center;color:#5b6fe0">${wsum('2')}</td><td style="text-align:center;color:#999">${wsum('x')}</td><td style="text-align:center">${wsum('wd')}</td><td style="text-align:center">${wRate(wsum('1')+wsum('2'),wTot)}%</td></tr>`;
+  h+=`</tbody></table><div style="padding:10px 18px;font-size:12px;color:#8a86a3;background:#faf9fd">`
+    +`기타 = 가을에 B레벨 에이스반인데 여름 체스 기록이 없는 학생(신규 입학 등, 1차인지 확인 필요). 운정1은 에이스가 없어 운정2로 이관한 학생을 셉니다. 진급률 = (1차+2차) ÷ 대상자.`
+    +(isFallView?`<br><b>가을학기를 보는 중이라 2차(겨울 진급)는 아직 0 입니다 — 위 학기 선택에서 겨울학기를 고르세요.</b>`:'')
+    +`</div></div>`;
+
+  h+=`<div class="twrap"><div class="tw-h"><div class="t">담임이 '진급'으로 확정한 기준</div></div>
     <table class="grid" style="table-layout:fixed"><thead><tr><th style="width:16%">분원</th><th style="width:14%">대상자</th><th style="width:14%">진급</th><th style="width:14%">진급 안함</th><th style="width:14%">선택 전</th><th style="width:14%">퇴원</th><th style="width:14%">진급률</th></tr></thead><tbody>`;
   perBranch.forEach(x=>{
     h+=`<tr><td>${esc(x.b.name)}</td><td style="text-align:center">${x.mv.total}</td><td style="text-align:center">${pv(x.mv.promoted)}</td><td style="text-align:center">${pv(x.mv.held)}</td><td style="text-align:center">${pv(x.mv.waiting)}</td><td style="text-align:center">${x.mv.withdrawn}</td><td style="text-align:center">${loaded?x.mv.rate+'%':'…'}</td></tr>`;
@@ -1128,9 +1148,13 @@ function renderAceMoveDash(c){
       ${brs.map(b=>`<option value="${b.id}" ${state.aceMoveBranch===b.id?'selected':''}>${esc(b.name)}</option>`).join('')}
     </select></div>`;
   }
+  if(!state.aceMoveWave) state.aceMoveWave='all';
+  h+=`<div class="pick" style="margin:14px 0"><span>구분</span><select onchange="aceMoveSetWave(this.value)">
+    ${[['all','전체'],['1','1차 얼리버드'],['2','2차 정식 진급'],['x','기타'],['wd','퇴원·미반영']].map(o=>`<option value="${o[0]}" ${state.aceMoveWave===o[0]?'selected':''}>${o[1]}</option>`).join('')}
+  </select></div>`;
   const showBranch = state.aceMoveBranch && state.aceMoveBranch!=='all' ? state.aceMoveBranch : null;
   const flatList=[];
-  perBranch.forEach(x=>{ if(!showBranch || showBranch===x.b.id) aceMoveCandidates(x.b.id, semId).forEach(item=>flatList.push({b:x.b, item})); });
+  perBranch.forEach(x=>{ if(!showBranch || showBranch===x.b.id) aceMoveCandidates(x.b.id, semId).filter(item=>state.aceMoveWave==='all'||aceMoveWaveOf(item,semId)===state.aceMoveWave).forEach(item=>flatList.push({b:x.b, item})); });
 
   const pgN=Math.max(1, Math.ceil(flatList.length/ACE_MOVE_PER));
   const pg=Math.min(Math.max(1, state.aceMovePage||1), pgN);
@@ -1138,13 +1162,14 @@ function renderAceMoveDash(c){
   const pageList=flatList.slice((pg-1)*ACE_MOVE_PER, pg*ACE_MOVE_PER);
 
   h+=`<div class="twrap"><div class="tw-h"><div class="t">진급 대상자 명단</div><div class="leg"><span style="font-size:12px;color:#6b6385;font-weight:700">${flatList.length}명</span></div></div>
-    <table class="grid"><thead><tr><th style="width:100px">분원</th><th style="width:90px">이름</th><th style="width:130px">담임</th><th>현재 반</th><th style="width:80px">학년</th><th style="width:90px">상태</th></tr></thead><tbody>`;
+    <table class="grid"><thead><tr><th style="width:100px">분원</th><th style="width:90px">이름</th><th style="width:130px">담임</th><th>현재 반</th><th style="width:80px">학년</th><th style="width:90px">상태</th><th style="width:120px">구분</th></tr></thead><tbody>`;
   pageList.forEach(({b,item})=>{
     const r=item.rec, st=getStudent(r.studentId);
     h+=`<tr><td>${esc(b.name)}</td><td>${esc(st?st.name:'')}</td><td>${esc(r.teacher)}</td>
       <td><span class="${isChess(r.className)?'ca-chess':'ca-ace'}" style="padding:3px 9px;border-radius:6px;font-size:11.5px;font-weight:700">${esc(r.classLabel||r.className)}</span></td>
       <td>${esc(r.grade||(st?st.grade:''))}</td>
       <td>${(()=>{ const stt=aceMoveStatusOf(item); const m={promote:['#e6f6ec','#1a8f4b','진급'],hold:['#fdf0d9','#b8790a','진급 안함'],withdraw:['#fdecec','#c0392b','퇴원'],undecided:['#f1eef8','#8b859c',loaded?'선택 전':'…']}[stt]; return `<span style="background:${m[0]};color:${m[1]};padding:3px 9px;border-radius:6px;font-size:11.5px;font-weight:700">${m[2]}</span>`; })()}</td>
+      <td>${(()=>{ const w=aceMoveWaveOf(item,semId); const m={'1':['#fdeedd','#c06a14','1차 얼리버드'],'2':['#e6eafc','#4257c9','2차 정식 진급'],'x':['#eee','#777','기타(확인 필요)'],'wd':['#fdecec','#c0392b','퇴원·미반영']}[w]; return `<span style="background:${m[0]};color:${m[1]};padding:3px 9px;border-radius:6px;font-size:11.5px;font-weight:700">${m[2]}</span>`; })()}</td>
     </tr>`;
   });
   h+=`</tbody></table>${aceMovePager(pg, pgN, flatList.length)}</div>
@@ -2844,6 +2869,27 @@ async function loadAceMoveOutcomes(cohortSemId){
     ACE_MOVE_OUTCOMES_OK=true;
   }catch(e){ ACE_MOVE_OUTCOMES={}; ACE_MOVE_OUTCOMES_OK=false; }
   ACE_MOVE_OUTCOMES_SEM=cohortSemId;
+}
+/* 1차/2차 구분 (2026-12-15 부장님 요청) — 담임이 고른 값과 무관하게 '반 기록'만으로 가른다.
+   '1' = 1차 얼리버드: 여름엔 체스반이었는데 가을학기에 이미 에이스반(진급고사 없이 가을에 올라감)
+   '2' = 2차 정식 진급: 가을엔 체스반이었고 이번(겨울) 학기엔 에이스반 — 운정1→운정2 이관도 여기
+   'x' = 기타: 가을에 B레벨 에이스반인데 여름 체스 기록이 없음(신규 입학 등, 확인 필요). 원래부터 A1·A2 같은 에이스는 대상자(후보)에 아예 안 들어온다
+   'wd'= 퇴원이거나, 가을에 체스였는데 이번 학기에 아직 에이스반이 아님(겨울 명단 미반영 · 가을학기를 보는 중)
+   한 학생은 한 칸에만 센다. 운정1→운정2 이관생은 가을학기에 운정2 에이스반 기록이 있으면 1차, 없으면 2차.
+   (2026-12-15 DB 조회: 1차 59 · 2차 288 · 겨울 기록 없음 39 — 가짜 반 기록으로 판정만 확인, 실제 화면은 아직) */
+function aceMoveWaveOf(x, semId){
+  if(x.withdrawn) return 'wd';
+  const cohort = aceMoveCohortSemId(semId);
+  if(x.movedBranch){
+    const linked = ACE_LINKED_TRANSFER[x.fallRec.branchId];
+    const fallInLinked = db.semesterRecords.find(r=>r.studentId===x.fallRec.studentId && r.branchId===linked
+      && r.semesterId===cohort && (r.kind||'regular')!=='exam' && !isChess(r.className));
+    return fallInLinked ? '1' : '2';
+  }
+  if(!isChess(x.fallRec.className)){
+    return (x.prevClassName && isChess(x.prevClassName)) ? '1' : 'x';
+  }
+  return x.moved ? '2' : 'wd';
 }
 /* 진급 여부 — 담임이 '진급여부 선택'에서 직접 고른 것만 '진급'/'진급 안함'. 행이 없으면 '선택 전'(inwon-app/app.js 와 같은 규칙) */
 function aceMoveStatusOf(x){
