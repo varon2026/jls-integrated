@@ -21,6 +21,9 @@ function pcFull(){
   var ov=false;try{ov=sessionStorage.getItem('jls_books_reg_override')==='1';}catch(e){}
   return (typeof isAdmin==='function'&&isAdmin())||ov;
 }
+/* 정가·단가 수정은 엄윤경 계정에만 연다(운영자 요청) — 본사 계정도 못 고친다. 수정하면 bk_list_prices·bk_book_prices·bk_books 에 저장되고
+   이 표를 읽는 모든 화면·모든 분원이 같은 기준으로 바뀐다. */
+function pcEditor(){var ov=false;try{ov=sessionStorage.getItem('jls_books_reg_override')==='1';}catch(e){}return ov;}
 function pcAllowed(){return !!(typeof currentBranch!=='undefined'&&currentBranch);}
 function pcBr(){ // 지금 계정이 볼 수 있는 분원 목록
   if(pcFull())return PC_BRANCHES;
@@ -266,7 +269,7 @@ function pcTermHtml(){
   var cur=pcCurSem(),n=pcTermSems().length;
   return '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><input placeholder="교재 검색" value="'+esc(PC.q)+'" oninput="pcTermSearch(this.value)" style="width:260px">'+
     '<select onchange="pcTermAll(this.value===\'all\')" style="width:auto;padding:8px 12px;border-radius:10px;border:1px solid #ddd9ee;font-size:14px;background:#fff"><option value="r4"'+(PC.termAll?'':' selected')+'>최근 4학기</option><option value="all"'+(PC.termAll?' selected':'')+'>전체 학기 ('+n+')</option></select>'+
-    '<span class="pc-muted">정가를 누르면 그 학기 정가를 고칠 수 있어요. 지난 학기는 그 학기만 바뀌고, <b>'+cur+'</b>(이번 학기)는 교재의 현재 정가가 바뀌어요. 단가는 매입 단가(보기만).</span></div>'+
+    '<span class="pc-muted">'+(pcEditor()?'정가·단가 숫자를 누르면 그 학기 값을 고칠 수 있어요.':'정가·단가는 보기만 가능해요.')+' 지난 학기는 그 학기만 바뀌고, <b>'+cur+'</b>(이번 학기)는 교재의 현재 정가가 바뀌어요. 단가(매입 단가)도 같은 방식으로 고쳐요. 수정하면 모든 분원 화면에 같은 기준으로 반영돼요.</span></div>'+
     '<div id="pc-term">'+pcTermTable(pcTermSemsShown(),cur)+'</div>';
 }
 function pcTermTable(sems,cur){
@@ -282,7 +285,7 @@ function pcTermTable(sems,cur){
         var bp=PC.bp[k]>0?PC.bp[k]:(isCur&&Number(b.purchase_price)>0?Number(b.purchase_price):0);
         var has=v>0||bp>0||PC.semSeen[k];
         if(!has)return '<td class="r pc-g2 pc-dim">·</td><td class="r pc-g3 pc-dim">·</td>';
-        return '<td class="r pc-g2"><span class="pc-ed" title="눌러서 이 학기 정가 고치기" data-b="'+esc(b.barcode)+'" data-s="'+esc(sm)+'" data-v="'+v+'" onclick="pcEdit(this)">'+(v>0?v.toLocaleString():'<span class="pc-gray">입력</span>')+'</span></td><td class="r pc-g3 pc-gray">'+(bp>0?bp.toLocaleString():'-')+'</td>';
+        return '<td class="r pc-g2"><span class="pc-ed" title="'+(pcEditor()?'눌러서 이 학기 정가 고치기':'')+'" data-k="p" data-b="'+esc(b.barcode)+'" data-s="'+esc(sm)+'" data-v="'+v+'" onclick="pcEdit(this)">'+(v>0?v.toLocaleString():'<span class="pc-gray">'+(pcEditor()?'입력':'-')+'</span>')+'</span></td><td class="r pc-g3"><span class="pc-ed pc-gray" title="'+(pcEditor()?'눌러서 이 학기 단가 고치기':'')+'" data-k="u" data-b="'+esc(b.barcode)+'" data-s="'+esc(sm)+'" data-v="'+bp+'" onclick="pcEdit(this)">'+(bp>0?bp.toLocaleString():'-')+'</span></td>';
       }).join('')+'</tr>';
   }).join('');
   return t+'</tbody></table>'+(list.length>200?'<div class="pc-muted" style="padding:10px 16px">200권까지만 보여줘요. 검색으로 좁혀보세요.</div>':'')+(list.length?'':'<div class="pc-muted" style="padding:20px">해당하는 교재가 없어요.</div>')+'</div>';
@@ -290,22 +293,37 @@ function pcTermTable(sems,cur){
 window.pcTermAll=function(v){PC.termAll=v;pcRender();};
 window.pcTermSearch=function(v){PC.q=v;var el=document.getElementById('pc-term');if(el)el.innerHTML=pcTermTable(pcTermSemsShown(),pcCurSem());};
 window.pcEdit=function(el){
-  if(!pcFull()||el.querySelector('input'))return;
+  if(!pcEditor()||el.querySelector('input'))return;
   var v=el.getAttribute('data-v')||'';
   el.innerHTML='<input class="pc-in" type="number" min="0" step="100" value="'+(v>0?v:'')+'" style="width:90px;padding:4px 6px;text-align:right">';
   var inp=el.querySelector('input');inp.focus();inp.select();
   inp.onkeydown=function(e){
-    if(e.key==='Enter'){pcSaveTerm(el.getAttribute('data-b'),el.getAttribute('data-s'),inp.value);}
+    if(e.key==='Enter'){pcSaveTerm(el.getAttribute('data-b'),el.getAttribute('data-s'),inp.value,el.getAttribute('data-k'));}
     else if(e.key==='Escape'){pcTermSearch(PC.q);}
   };
   inp.onblur=function(){setTimeout(function(){if(document.body.contains(inp))pcTermSearch(PC.q);},150);};
   el.onclick=null;
 };
-async function pcSaveTerm(bc,sem,raw){
+async function pcSaveUnit(bc,sem,val,b,cur){
+  var up=function(){return fetch(SB_URL+'/bk_book_prices?on_conflict=barcode,semester',{method:'POST',headers:Object.assign({},SB_HEADERS,{'Prefer':'resolution=merge-duplicates,return=minimal'}),body:JSON.stringify([{barcode:bc,semester:sem,purchase_price:val}])});};
+  if(sem===cur){
+    /* 이번 학기 단가 = 교재의 현재 매입단가 — 이후 입고가 이 값을 자동으로 쓴다(books-app addSales). */
+    if(!confirm(b.name+'\n이번 학기('+cur+') 매입 단가를 '+val.toLocaleString()+'원으로 바꿉니다.\n앞으로 입고할 때 이 단가가 자동으로 들어가요(이미 입고한 기록은 그대로). 계속할까요?'))return false;
+    await sbPatch('bk_books','barcode=eq.'+encodeURIComponent(bc),{purchase_price:val});
+    b.purchase_price=val;
+  }
+  var r=await up();if(!r.ok)throw new Error(r.status+': '+(await r.text()));
+  PC.bp[bc+'|'+sem]=val;return true;
+}
+async function pcSaveTerm(bc,sem,raw,kind){
   var val=Math.round(Number(raw));
   if(!(val>=0)||raw===''){toast('금액을 숫자로 넣어주세요.',false);return;}
   var b=PC.bookMap[bc],cur=pcCurSem();
   try{
+    if(kind==='u'){
+      if(!(await pcSaveUnit(bc,sem,val,b,cur))){pcTermSearch(PC.q);return;}
+      toast(sem+' 단가를 '+val.toLocaleString()+'원으로 저장했어요.');pcRender();return;
+    }
     if(sem===cur){
       if(!confirm(b.name+'\n이번 학기('+cur+') 정가를 '+val.toLocaleString()+'원으로 바꿉니다.\n교재의 현재 정가가 바뀌고, 지난 학기 정가는 그대로 유지돼요. 계속할까요?'))return;
       await sbPatch('bk_books','barcode=eq.'+encodeURIComponent(bc),{price:val});
