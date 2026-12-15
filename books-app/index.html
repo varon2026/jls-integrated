@@ -439,6 +439,7 @@ tbody tr:hover{background:rgba(139,110,232,.05)!important;}
 
     <div class="scan-row" style="position:relative">
       <div class="sinput-wrap" style="flex:1"><span class="sicon">📷</span><input class="sinput" id="sales-barcode" placeholder="바코드 스캔 또는 교재명 검색" autocomplete="off"></div>
+      <button class="btn" style="border:1.5px solid #9b7fe8;color:#7a5fd0;background:#fff;font-weight:700" onclick="estPickFile()">견적서 PDF 올리기</button>
       <button class="btn btn-cam" onclick="openCam('sales-barcode', false)">카메라</button>
     </div>
     <div id="sales-book-results" style="display:none;position:relative;z-index:40;background:#f3f5f8;border:1px solid #9aa8ba;border-radius:4px;box-shadow:none;max-height:220px;overflow-y:auto;margin:-4px 0 12px"></div>
@@ -1590,7 +1591,7 @@ async function call(action,payload){
       if(payload.branchTarget) memoStr=(memoStr?memoStr+' | ':'')+(payload.type==='분원출고'?'→':'←')+BRANCHES[payload.branchTarget]?.name;
       if(payload.handler) memoStr=(memoStr?memoStr+' | ':'')+'처리자:'+payload.handler;
       var divisionVal=st?st.division||null:null;
-      await sbPost('bk_sales_history',{barcode:bc,book_name:book.name,type:payload.type,qty:qty,unit_price:unitPrice,total:unitPrice*qty+taxAmount,tax_amount:taxAmount,sale_date:new Date().toISOString().slice(0,10),student_id:payload.studentId||null,student_name:studentName||null,semester:payload.semester||null,class_name:className||null,division:divisionVal,pay_status:payload.payStatus||'미납',memo:memoStr||null,branch:effectiveBranch(),purchase_price:isOut?null:(payload.price!=null?Number(payload.price):null),vendor:vendor||null});
+      await sbPost('bk_sales_history',{barcode:bc,book_name:book.name,type:payload.type,qty:qty,unit_price:unitPrice,total:unitPrice*qty+taxAmount,tax_amount:taxAmount,sale_date:payload.saleDate||new Date().toISOString().slice(0,10),student_id:payload.studentId||null,student_name:studentName||null,semester:payload.semester||null,class_name:className||null,division:divisionVal,pay_status:payload.payStatus||'미납',memo:memoStr||null,branch:effectiveBranch(),purchase_price:isOut?null:(payload.price!=null?Number(payload.price):null),vendor:vendor||null});
       var msgTax=taxAmount>0?' (공급가 '+(unitPrice*qty).toLocaleString()+'원 + 세액 '+taxAmount.toLocaleString()+'원 = '+(unitPrice*qty+taxAmount).toLocaleString()+'원)':'';
       return {ok:true,msg:(payload.type)+' 처리 완료: '+book.name+msgTax};
     }
@@ -6258,5 +6259,6 @@ document.addEventListener('keydown',function(e){
 });
 window.addEventListener('load',init);
 </script>
+<script src="estimate-import.js?v=1"></script>
 </body>
 </html>
