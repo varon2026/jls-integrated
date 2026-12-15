@@ -376,10 +376,11 @@ function renderBkPayBody(rows, isAdmin){
     const rate = r.rate;
     h += `<div class="bp-row${has?'':' empty'}">
       <div class="bp-nm">${esc(r.name)}${r.sem?`<span class="bp-sem">${esc(r.sem)}</span>`:''}</div>
-      <div class="bp-track"><div class="bp-fill" style="width:${has?(rate||0):0}%;background:${payColor(rate)}"></div><span class="bp-rate">${rate==null?'–':rate+'%'}</span></div>
+      <div class="bp-track"><div class="bp-fill" style="width:${has?(rate||0):0}%;background:${payColor(rate)}"></div><span class="bp-rate">${has?(rate==null?'–':rate+'%'):'출고 전'}</span></div>
       <div class="bp-right">
-        <span class="bp-unpaid${r.unpaid>0?' hot':''}">미입금 ${won(r.unpaid)}${r.unpaidStudents?` <b>(${r.unpaidStudents}명)</b>`:''}</span>
-        <span class="bp-sub">청구 ${won(r.charged)} · 입금 ${won(r.paid)}</span>
+        ${has?`<span class="bp-unpaid${r.unpaid>0?' hot':''}">미입금 ${won(r.unpaid)}${r.unpaidStudents?` <b>(${r.unpaidStudents}명)</b>`:''}</span>
+        <span class="bp-sub">청구 ${won(r.charged)} · 입금 ${won(r.paid)}</span>`
+        :`<span class="bp-sub">이번 학기 출고 전 · 청구 없음</span>`}
         ${r.pastUnpaid>0?`<span class="bp-past">지난 학기(${esc(r.pastSem)}) 미납 약 ${won(r.pastUnpaid)}</span>`:''}
       </div>
     </div>`;
