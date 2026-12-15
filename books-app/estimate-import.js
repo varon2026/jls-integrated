@@ -11,7 +11,7 @@
    글자 정보가 없어 pdf.js 로는 못 읽는다. 페이지를 그림으로 그려 열(바코드·수량·단가·금액)별로 잘라 숫자만 OCR(tesseract.js, 영어 숫자 모델)로 읽는다.
    교재명은 잘려 있어도 상품코드(ISBN 바코드)가 온전해서 바코드로 우리 교재를 찾는다. 검산: ISBN 체크숫자·DB 에 있는지·수량×단가=금액·합계. 틀리게 읽혀도 팝업에서 보이게 한다.
    열 위치는 이 양식(A4 거래명세표)의 고정 비율이다 — 양식이 바뀌면 EST_COLS 를 고쳐야 한다. 분원은 글자(한글)를 안 읽으므로 로그인한 분원으로 입고한다(확인창에 분원 이름을 띄움). */
-var EST={rows:[],branch:'',date:'',bad:'',busy:false,kind:'견적서',vendor:'프린피아',vat:true,ocr:false};
+var EST={rows:[],branch:'',date:'',bad:'',busy:false,kind:'견적서',vendor:'프린피아',vat:true,ocr:false,byCode:false};
 var EST_TESS='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
 var EST_TESSLANG='https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng/4.0.0_best_int';
 var EST_COLS={bc:[86,218],qty:[546,599],unit:[673,746],amt:[747,850]};
@@ -20,6 +20,31 @@ var EST_PDFJS='https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js
 var EST_PDFW='https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
 var EST_ROMAN={'I':'1','Ⅰ':'1','II':'2','Ⅱ':'2','III':'3','Ⅲ':'3','심화':'심화'};
 
+/* 청구서(글자 있는 PDF, 랭귀지하우스 — 2026-12-15) — 줄마다 거래일자·상품코드(ISBN 13자리 + 뒤 2자리)·품명·수량·단가·금액.
+   견적서와 달리 거래일자가 줄마다 다르고(11/30·12/3·12/14), 품명이 길면 두 줄로 꺾여 숫자 칸이 한 줄 아래로 밀린다('정가\n인상').
+   그래서 날짜+코드로 시작하는 줄에서 숫자만 읽고, 품명이 비면 바로 윗줄을 품명으로 쓴다. 교재는 상품코드 앞 13자리로 찾는다(명세서 OCR 과 같은 방식). */
+function estParseInvoice(lines){
+  var items=[],prev='';
+  lines.forEach(function(l){
+    var m=l.replace(/\s+/g,' ').trim().match(/^(\d{4}-\d{2}-\d{2}) (\d{13,15}) (?:(.+?) )?(\d+) 권 ([\d,]+) ([\d,]+) (\d+)$/);
+    if(m){
+      var nm=(m[3]||'').trim();if(!nm&&prev&&!/^\d{4}-/.test(prev)) nm=prev;
+      var it={ocr:true,barcode:m[2].slice(0,13),raw:nm||('코드 '+m[2]),qty:parseInt(m[4],10),unit:parseInt(m[5].replace(/,/g,''),10),total:parseInt(m[6].replace(/,/g,''),10),date:m[1],note:''};
+      if(it.qty*it.unit!==it.total) it.note='수량×단가≠금액 — 확인해 주세요';
+      items.push(it);
+    }
+    prev=l.replace(/\s+/g,' ').trim();
+  });
+  /* 같은 교재가 날짜만 달리 두 번 나오면(JOY 4: 11/30·12/3) 한 줄로 합친다 — 입고일은 팝업에서 하나만 고르기 때문 */
+  var out=[],by={};
+  items.forEach(function(it){
+    var k=it.barcode+'|'+it.unit;
+    if(by[k]){var o=by[k];o.qty+=it.qty;o.total+=it.total;o.dates.push(it.date);o.note=(o.note?o.note+' · ':'')+it.date.slice(5)+' '+it.qty+'권 합침';}
+    else{it.dates=[it.date];by[k]=it;out.push(it);}
+  });
+  out.forEach(function(o){if(o.dates.length>1)o.note=o.dates.map(function(d){return d.slice(5);}).join('·')+' 합침'+(o.note&&/수량×단가/.test(o.note)?' · '+o.note:'');});
+  return out;
+}
 /* 한 줄(글자 조각들)을 품목으로 읽는다. 순수 함수 — 테스트용으로 따로 뺌. */
 function estParseLine(txt){
   var m=txt.match(/^(.+?)\s+(\d+\*\d+)\s+(\d+)\s+(\d+)\s+([\d,]+)\s+([\d,]+)/);
@@ -181,8 +206,19 @@ async function estRead(file){
     var dm=all.match(/(\d{4})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일/);
     var bm=all.match(/네트웍스_\s*([^\s貴]+)/);
     var mine=(BRANCHES[currentBranch]||{}).name||'';
-    EST.ocr=false;EST.kind='견적서';EST.vendor='프린피아';EST.ocrTotal=0;
-    if(!items.length&&!all.trim()){
+    EST.ocr=false;EST.byCode=false;EST.kind='견적서';EST.vendor='프린피아';EST.ocrTotal=0;
+    var inv=(!items.length&&/청\s*구\s*서/.test(all))?estParseInvoice(lines):[];
+    if(inv.length){
+      /* 글자 있는 청구서 — 랭귀지하우스 */
+      var idm=all.match(/청구일자\s*:?\s*(\d{4}-\d{2}-\d{2})/),ibm=all.match(/정상어학원\s+(\S+)\s+귀중/),itm=all.match(/매출액\s+([\d,]+)/);
+      EST.byCode=true;EST.kind='청구서';EST.vendor='';
+      EST.date=idm?idm[1]:new Date().toLocaleDateString('sv-SE');
+      EST.ocrTotal=itm?estNum(itm[1]):0;
+      var ibn=ibm?ibm[1].replace(/(분원|관)$/,''):'';if(ibn==='수원장안') ibn='장안';
+      EST.branch=ibn;
+      EST.bad=(ibn&&mine&&ibn!==mine)?('청구서 분원은 '+ibn+'인데 지금 로그인한 분원은 '+mine+'이에요. '+ibn+' 계정으로 들어가서 올려 주세요.'):'';
+      items=inv;
+    }else if(!items.length&&!all.trim()){
       /* 글자가 없는 스캔본 → 그림으로 읽는다 */
       var oc=await estOcrRead(lib,pdf);
       if(!oc.items.length) return toast('스캔본에서 교재 줄을 못 찾았어요. 거래명세표 양식이 맞는지 확인해 주세요.',false);
@@ -200,7 +236,8 @@ async function estRead(file){
     EST.sem=undefined; /* 열 때마다 가장 최근 학기를 기본으로 */
     EST.rows=estBuildRows(items).map(function(r){
       var b=r.barcode?estBook(r.barcode):estFindByName(r.target);
-      return {raw:r.raw,note:r.note||'',qty:r.qty,price:r.unit,barcode:b?b['바코드']:'',on:true,dup:false,pdfUnit:r.unit,fromDb:false};
+      var nf=EST.byCode&&!b; /* 청구서에 있는데 우리 교재에 없으면(수능 교재 등) 체크를 꺼 두고 알려 준다 */
+      return {raw:r.raw,note:nf?'홈페이지에 없는 교재 — 교재 등록 후 입고하세요':(r.note||''),qty:r.qty,price:r.unit,barcode:b?b['바코드']:'',on:!nf,dup:false,pdfUnit:r.unit,fromDb:false};
     });
     await estSetVendor();
     await estMarkDup();
@@ -216,7 +253,7 @@ function estFindByName(n){
 function estBook(bc){return (books||[]).filter(function(b){return b['바코드']===bc;})[0]||null;}
 /* 거래처·부가세 — 명세서는 찾은 교재의 거래처로 정한다(랭귀지하우스는 부가세 없음, 입고 저장 쪽 addSales 도 같은 표를 본다) */
 async function estSetVendor(){
-  if(!EST.ocr){EST.vendor='프린피아';EST.vat=true;return;}
+  if(!EST.ocr&&!EST.byCode){EST.vendor='프린피아';EST.vat=true;return;}
   var cnt={},top='';
   EST.rows.forEach(function(r){var b=r.barcode?estBook(r.barcode):null;if(b&&b['업체']){cnt[b['업체']]=(cnt[b['업체']]||0)+1;if(!top||cnt[b['업체']]>cnt[top]) top=b['업체'];}});
   EST.vendor=top;EST.vat=false;
@@ -294,7 +331,7 @@ function estRender(){
    +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;font-size:13px;align-items:center">'
    +'<span style="background:#efeafc;color:#6b4fc4;padding:5px 12px;border-radius:99px;font-weight:700">'+(EST.ocr?(mineNm+' (로그인 분원 · 명세서 받는 곳을 확인하세요)'):(EST.branch||'분원 미확인'))+'</span>'
    +'<span style="background:#efeafc;color:#6b4fc4;padding:5px 12px;border-radius:99px;font-weight:700">'+(EST.vendor||'거래처 미확인')+' · '+(EST.vat?'부가세 10%':'부가세 없음')+'</span>'
-   +'<span style="background:#efeafc;color:#6b4fc4;padding:5px 12px;border-radius:99px;font-weight:700">'+(EST.ocr?'명세서일 ':'견적일 ')+EST.date+'</span>'
+   +'<span style="background:#efeafc;color:#6b4fc4;padding:5px 12px;border-radius:99px;font-weight:700">'+(EST.byCode?'청구일 ':EST.ocr?'명세서일 ':'견적일 ')+EST.date+'</span>'
    +'<span>입고일 <input type="date" value="'+EST.inDate+'" onchange="EST.inDate=this.value"></span>'
    +'<span>학기 <select onchange="EST.sem=this.value">'+estSemOptions()+'</select></span></div>'
    +chgBox
@@ -302,7 +339,7 @@ function estRender(){
    +'<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr style="background:#f5f4fa;color:#666">'
    +'<th style="padding:8px">입고</th><th>상태</th><th>견적서 원문</th><th style="min-width:300px">교재명 (바꿀 수 있어요)</th><th>수량</th><th>매입단가</th><th>정가</th><th>공급가</th></tr></thead><tbody>'+body+'</tbody></table></div>'
    +'<div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px;gap:12px;flex-wrap:wrap">'
-   +'<div style="font-size:14px">입고 '+cnt+'줄 · 공급가 합계 <b>'+estFmt(sup)+'원</b> · 부가세 '+estFmt(tax)+'원'+(EST.ocr&&EST.ocrTotal?' · 명세서 합계 '+estFmt(EST.ocrTotal)+'원'+(EST.ocrTotal===(sup+tax)?' (일치)':' <b style="color:#c0455a">(다름 — 수량·단가 확인)</b>'):' · 배송비 줄 제외')
+   +'<div style="font-size:14px">입고 '+cnt+'줄 · 공급가 합계 <b>'+estFmt(sup)+'원</b> · 부가세 '+estFmt(tax)+'원'+(EST.byCode&&EST.ocrTotal?' · 청구서 매출액 '+estFmt(EST.ocrTotal)+'원'+(EST.ocrTotal===EST.rows.reduce(function(a,r){return a+(r.qty||0)*(r.price||0);},0)?' (읽은 전체 줄 합과 일치)':' <b style="color:#c0455a">(읽은 줄 합과 다름 — 수량·단가 확인)</b>'):EST.ocr&&EST.ocrTotal?' · 명세서 합계 '+estFmt(EST.ocrTotal)+'원'+(EST.ocrTotal===(sup+tax)?' (일치)':' <b style="color:#c0455a">(다름 — 수량·단가 확인)</b>'):' · 배송비 줄 제외')
    +(miss?'<div style="color:#c0455a;font-size:12px">교재를 못 찾은 줄이 '+miss+'개 있어요. 골라 주거나 체크를 꺼 주세요.</div>':'')+'</div>'
    +'<div style="display:flex;gap:8px"><button class="btn" onclick="estClose()">취소</button>'
    +'<button class="btn btn-p" id="est-go" '+((EST.bad||miss||!cnt||EST.busy)?'disabled style="opacity:.5"':'')+' onclick="estImport()">'+cnt+'줄 입고하기</button></div></div></div>';
