@@ -1235,7 +1235,8 @@ function getSmsTemplate(k){return (BRANCHES[k]&&BRANCHES[k].smsTemplate)||DEFAUL
 function buildSmsMsg(branchKey,studentInfo,semLabel){
   var b=BRANCHES[branchKey]||{};
   var accountStr='['+( b.account||'계좌번호 미설정')+'] '+(b.accountHolder||'');
-  var books=studentInfo.books.join(', ');
+  /* 낱권 교재명 앞의 'ㅎ.'는 재고 계산용 표시라 학부모 문자에는 안 보이게 뗀다(운영자 요청). DB 이름은 그대로. */
+  var books=studentInfo.books.map(function(n){return String(n).replace(/^\s*ㅎ\.\s*/,'');}).join(', ');
   var total=Number(studentInfo.total).toLocaleString()+'원';
   return getSmsTemplate(branchKey)
     .replace(/{분원명}/g,b.name||'JLS')
