@@ -6417,8 +6417,10 @@ function importWithdrawals(file, branchId, semId){
       if(wdDate) rec.withdrawDate=wdDate;
       rec.transfer=isTransfer;
       rec.transferTo=toBranch||null;
-      rec.withdrawReason = isTransfer ? null : reasonCode;
-      rec.withdrawMemo = memo;
+      /* 재업로드할 때 파일의 사유·메모가 빈칸이거나 못 알아본 말이면 이미 저장된 값을 지우지 않는다.
+         예전엔 무조건 덮어써서, 사유 열이 빠진 파일을 다시 올리면 먼저 넣어 둔 사유·메모가 통째로 비워졌다. */
+      rec.withdrawReason = isTransfer ? null : (reasonCode || (wasWithdraw ? rec.withdrawReason : null) || null);
+      rec.withdrawMemo = memo || (wasWithdraw ? (rec.withdrawMemo||'') : '');
       const toName = toBranch ? (getBranch(toBranch)?.name||'') : '';
       const rLabel = wdReasonLabel(reasonCode) || '사유 미분류';
       const mvMemo = (isTransfer?`[전출→${toName}] `:`[${rLabel}] `)+(memo||'퇴원 처리');
