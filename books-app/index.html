@@ -435,7 +435,7 @@ tbody tr:hover{background:rgba(139,110,232,.05)!important;}
   <div class="card">
     <div class="retro-strip"></div>
     <div class="card-title">판매 입출고 처리</div>
-    <div style="font-size:12px;font-weight:700;color:#d44000;margin-bottom:10px">지내수·포트폴리오·스르륵 입고 시 부가세 10% 자동 적용</div>
+    <div style="font-size:12px;font-weight:700;color:#d44000;margin-bottom:10px">지내수·포트폴리오 입고 시 부가세 10% 자동 적용</div>
 
     <div class="scan-row" style="position:relative">
       <div class="sinput-wrap" style="flex:1"><span class="sicon">📷</span><input class="sinput" id="sales-barcode" placeholder="바코드 스캔 또는 교재명 검색" autocomplete="off"></div>
@@ -963,7 +963,7 @@ tbody tr:hover{background:rgba(139,110,232,.05)!important;}
 
   
 
-  <div class="card" style="display:none"><!-- 전체명단 업로드로 자동 반영되어 화면에서 숨김(2026-12-10). 코드는 남겨 둠 -->
+  <div class="card">
     <div class="retro-strip"></div>
     <div class="card-title">학기 등록</div>
     <p style="font-size:13px;color:var(--muted);margin-bottom:14px">교재 입출고·학생 배정 전 학기를 먼저 등록하세요.</p>
@@ -977,7 +977,7 @@ tbody tr:hover{background:rgba(139,110,232,.05)!important;}
     </div>
   </div>
 
-  <div class="card" style="display:none"><!-- 전체명단 업로드로 자동 반영되어 화면에서 숨김(2026-12-10). 코드는 남겨 둠 -->
+  <div class="card">
     <div class="retro-strip"></div>
     <div class="card-title">선생님 등록</div>
     <div class="fgrid">
@@ -993,7 +993,7 @@ tbody tr:hover{background:rgba(139,110,232,.05)!important;}
     </div>
   </div>
 
-  <div class="card" style="display:none"><!-- 전체명단 업로드로 자동 반영되어 화면에서 숨김(2026-12-10). 코드는 남겨 둠 -->
+  <div class="card">
     <div class="retro-strip"></div>
     <div class="card-title">학생 등록</div>
     <div style="display:flex;gap:0;margin-bottom:16px;border-bottom:2px solid #d7c384">
@@ -1562,7 +1562,15 @@ async function call(action,payload){
       var isBranchOut=payload.type==='분원출고';
       var isDispose=payload.type==='폐기';
       // 폐기는 판매가 0, 출고: 정가, 분원출고: 매입단가, 입고: 매입단가
-      var unitPrice=isDispose?0:isOut?(payload.price!=null&&payload.price!==''?Number(String(payload.price).replace(/,/g,'')):book.price||0):isBranchOut?(book.purchase_price||0):(payload.price!=null&&payload.price!==''?Number(String(payload.price).replace(/,/g,'')):(book['매입단가']||book.purchase_price||0));
+      // 입고: 단가를 직접 안 넣고 학기를 골랐으면 bk_book_prices의 해당 학기 단가를 우선 사용 (없으면 기존대로 bk_books.purchase_price)
+      var _semPrice=null;
+      if(payload.type==='입고'&&(payload.price==null||payload.price==='')&&payload.semester){
+        try{
+          var _sp=await sbGet('bk_book_prices','select=purchase_price&barcode=eq.'+encodeURIComponent(bc)+'&semester=eq.'+encodeURIComponent(payload.semester)+'&limit=1');
+          if(Array.isArray(_sp)&&_sp[0]&&Number(_sp[0].purchase_price)>0) _semPrice=Number(_sp[0].purchase_price);
+        }catch(e){}
+      }
+      var unitPrice=isDispose?0:isOut?(payload.price!=null&&payload.price!==''?Number(String(payload.price).replace(/,/g,'')):book.price||0):isBranchOut?(book.purchase_price||0):(payload.price!=null&&payload.price!==''?Number(String(payload.price).replace(/,/g,'')):(_semPrice!=null?_semPrice:(book['매입단가']||book.purchase_price||0)));
       if(isOut&&!(unitPrice>0)&&(payload.price==null||payload.price==='')) return {ok:false,msg:'이 교재는 정가가 0원이라 출고할 수 없어요. 교재 등록 > 정가 수정에서 정가를 먼저 넣거나, 단가 칸에 금액을 입력하세요.'};
       var qty=Number(payload.qty)||1;
       var vendor=String(book.vendor||'');
