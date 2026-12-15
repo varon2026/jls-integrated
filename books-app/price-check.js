@@ -80,13 +80,19 @@ async function pcFetch(){
   if(!pcFull()){ // 분원 계정은 자기 줄만 화면에 쓰지만, 학기 기준 금액은 전 분원 값으로 구해야 한다(교재·학기·금액만, 이름·분원 없음)
     try{var a2=await sbGetAll('bk_sales_history','select=barcode,semester,unit_price&type=eq.출고&unit_price=gt.0');if(Array.isArray(a2))all=a2;}catch(e){}
   }
+  /* 학기별 정가 이력(bk_list_prices, sql/bk_list_prices.sql) — 정가를 고쳐도 지난 학기 값은 안 바뀌게 DB 트리거가
+     얼려 둔다. 이게 있으면 이 값이 1순위. 표가 없거나 못 읽을 때만 위 '전 분원 최빈값' 으로 대신한다. */
+  var frozen=null;
+  try{var fz=await sbGetAll('bk_list_prices','select=barcode,semester,list_price');if(Array.isArray(fz)){frozen={};fz.forEach(function(f){frozen[f.barcode+'|'+f.semester]=Number(f.list_price||0);});}}catch(e){}
   var cnt={};
   all.forEach(function(r){if(!r.semester)return;var k=r.barcode+'|'+r.semester,o=(cnt[k]=cnt[k]||{t:0,p:{}});var u=Number(r.unit_price||0);o.t++;o.p[u]=(o.p[u]||0)+1;});
   var base={};
   Object.keys(cnt).forEach(function(k){var o=cnt[k];if(o.t<3)return;var best=0,bn=0;Object.keys(o.p).forEach(function(u){if(o.p[u]>bn){bn=o.p[u];best=Number(u);}});if(bn/o.t>=0.6)base[k]=best;});
   PC.rows=rows.map(function(r){
     var cur=Number(list[r.barcode]||0);
-    var bs=r.semester?base[r.barcode+'|'+r.semester]:0;
+    var key=r.barcode+'|'+r.semester;
+    var fp=(frozen&&r.semester)?frozen[key]:0;               // 얼려 둔 그 학기 정가
+    var bs=fp>0?fp:((!frozen&&r.semester)?base[key]:0);      // 이력 표가 없을 때만 최빈값으로 대신
     r._cur=cur;
     r._list=(cur>0&&bs>0)?bs:cur;            // 그 학기 정가(없으면 지금 정가)
     r._hist=r._list!==cur;                    // 지금 정가와 다른 학기 정가를 쓴 줄
