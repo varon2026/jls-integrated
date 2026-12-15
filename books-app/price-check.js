@@ -214,7 +214,7 @@ function pcPriceTable(first){
   var q=(first?'':PC.q).trim().toLowerCase();
   var data=pcPriceData().filter(function(o){return !q||o.name.toLowerCase().indexOf(q)>=0;});
   var h='';
-  if(first)h='<div style="margin-bottom:10px"><input placeholder="교재 검색" value="'+esc(PC.q)+'" oninput="pcSearch(this.value)" style="width:260px"></div><div id="pc-tbl">';
+  if(first)h='<div style="margin-bottom:10px;display:flex;gap:14px;align-items:center;flex-wrap:wrap"><input placeholder="교재 검색" value="'+esc(PC.q)+'" oninput="pcSearch(this.value)" style="width:260px"><span class="pc-muted">분원이 학생에게 받은 금액이에요 — <span class="pc-gray">회색</span> = 정가대로 받음 · <span class="pc-red">붉은색</span> = 정가와 다르게 받음 · 검정 = 정가가 안 적힌 교재</span></div><div id="pc-tbl">';
   var t='<div class="pc-panel" style="overflow:auto"><table class="pc-t"><tr><th>교재</th><th class="r">정가</th>'+pcBr().map(function(b){return '<th class="r">'+b[1]+'</th>';}).join('')+'</tr>';
   t+=data.slice(0,300).map(function(o){
     return '<tr><td>'+esc(o.name)+'</td><td class="r"><b>'+(o.list>0?o.list.toLocaleString():'<span class="pc-gray">없음</span>')+'</b></td>'+
@@ -222,9 +222,10 @@ function pcPriceTable(first){
         var x=o.br[b[0]];if(!x)return '<td class="r pc-gray">-</td>';
         var ps=Object.keys(x).map(Number).sort(function(a,c){return x[c].n-x[a].n;});
         return '<td class="r">'+ps.map(function(p){
-          if(o.list>0&&p===o.list)return '<div class="pc-gray">정가</div>';
-          if(x[p].ok===x[p].n&&o.list>0)return '<div class="pc-gray">'+p.toLocaleString()+' <span class="pc-muted">(당시 정가)</span></div>';
-          return '<div class="'+(o.list>0?'pc-red':'')+'">'+p.toLocaleString()+(ps.length>1?' <span class="pc-muted">('+x[p].n+'건)</span>':'')+'</div>';
+          /* 받은 금액을 숫자로 그대로 보여준다 — 예전엔 정가대로면 '정가'라고만 적어서 무슨 뜻인지 모르겠다는 지적이 있었다.
+             회색 = 그 학기 정가대로 받음, 붉은색 = 정가와 다르게 받음, 검정 = 정가가 안 적힌 교재 */
+          var okAll=x[p].ok===x[p].n&&o.list>0;
+          return '<div class="'+(okAll?'pc-gray':(o.list>0?'pc-red':''))+'">'+p.toLocaleString()+(ps.length>1?' <span class="pc-muted">('+x[p].n+'건)</span>':'')+'</div>';
         }).join('')+'</td>';
       }).join('')+'</tr>';
   }).join('');
