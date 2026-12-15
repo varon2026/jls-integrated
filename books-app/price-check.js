@@ -215,9 +215,9 @@ function pcPriceTable(first){
   var data=pcPriceData().filter(function(o){return !q||o.name.toLowerCase().indexOf(q)>=0;});
   var h='';
   if(first)h='<div style="margin-bottom:10px;display:flex;gap:14px;align-items:center;flex-wrap:wrap"><input placeholder="교재 검색" value="'+esc(PC.q)+'" oninput="pcSearch(this.value)" style="width:260px"><span class="pc-muted">분원이 학생에게 받은 금액이에요 — <span class="pc-gray">회색</span> = 정가대로 받음 · <span class="pc-red">붉은색</span> = 정가와 다르게 받음 · 검정 = 정가가 안 적힌 교재</span></div><div id="pc-tbl">';
-  var t='<div class="pc-panel" style="overflow:auto"><table class="pc-t"><tr><th>교재</th><th class="r">정가</th>'+pcBr().map(function(b){return '<th class="r">'+b[1]+'</th>';}).join('')+'</tr>';
+  var t='<div class="pc-panel pc-scroll" style="padding:0"><table class="pc-t pc-tt"><thead><tr><th class="pc-nm">교재</th><th class="r">정가</th>'+pcBr().map(function(b){return '<th class="r">'+b[1]+'</th>';}).join('')+'</tr></thead><tbody>';
   t+=data.slice(0,300).map(function(o){
-    return '<tr><td>'+esc(o.name)+'</td><td class="r"><b>'+(o.list>0?o.list.toLocaleString():'<span class="pc-gray">없음</span>')+'</b></td>'+
+    return '<tr><td class="pc-nm">'+esc(o.name)+'</td><td class="r"><b>'+(o.list>0?o.list.toLocaleString():'<span class="pc-gray">없음</span>')+'</b></td>'+
       pcBr().map(function(b){
         var x=o.br[b[0]];if(!x)return '<td class="r pc-gray">-</td>';
         var ps=Object.keys(x).map(Number).sort(function(a,c){return x[c].n-x[a].n;});
@@ -229,7 +229,7 @@ function pcPriceTable(first){
         }).join('')+'</td>';
       }).join('')+'</tr>';
   }).join('');
-  t+='</table>'+(data.length>300?'<div class="pc-muted" style="margin-top:8px">300개까지만 보여줘요. 검색으로 좁혀보세요.</div>':'')+(data.length?'':'<div class="pc-muted" style="padding:20px">해당하는 교재가 없어요.</div>')+'</div>';
+  t+='</tbody></table>'+(data.length>300?'<div class="pc-muted" style="padding:10px 16px">300개까지만 보여줘요. 검색으로 좁혀보세요.</div>':'')+(data.length?'':'<div class="pc-muted" style="padding:20px">해당하는 교재가 없어요.</div>')+'</div>';
   return first?h+t+'</div>':t;
 }
 /* ===== 학기별 정가표: 교재마다 '현재 정가·현재 단가'와 학기별 정가·단가, 학기 정가는 여기서 고친다 =====
