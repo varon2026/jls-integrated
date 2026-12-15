@@ -63,8 +63,8 @@ function pcCss(){
   '.pc-sub td{background:#faf9fd;font-size:13px;color:#5c5880}'+
   '.pc-h2{font-size:14px;font-weight:600;margin:22px 0 4px;color:#5c5880}'+
   '.pc-muted{color:#9a97b3;font-size:13px}'+
-  '.pc-scroll{max-height:calc(100vh - 210px);overflow:auto}'+
-  '.pc-tt{border-collapse:separate;border-spacing:0}.pc-tt th{position:sticky;background:#f0eefa;z-index:2;color:#5c5880;font-weight:600;font-size:13px;padding:9px 12px;border-bottom:1px solid #e3e0f0}'+
+  '.pc-scroll{max-height:calc(100vh - 210px);overflow:auto;width:fit-content;max-width:100%}'+
+  '.pc-tt{border-collapse:separate;border-spacing:0;width:auto;min-width:640px}.pc-tt th.r,.pc-tt td.r{min-width:96px;padding-left:20px}.pc-tt th.pc-nm,.pc-tt td.pc-nm{width:420px;max-width:420px}.pc-tt th{position:sticky;background:#f0eefa;z-index:2;color:#5c5880;font-weight:600;font-size:13px;padding:9px 12px;border-bottom:1px solid #e3e0f0}'+
   '.pc-tt thead tr:nth-child(1) th{top:0}.pc-tt thead tr:nth-child(2) th{top:37px;font-size:12px;font-weight:500}'+
   '.pc-tt th.pc-nm{left:0;z-index:3;min-width:300px;text-align:left}.pc-tt td.pc-nm{position:sticky;left:0;background:#fff;z-index:1;font-weight:600;border-right:1px solid #eee}'+
   '.pc-tt td{padding:10px 12px;border-bottom:1px solid #f1f0f6;font-size:14px}.pc-tt tbody tr:hover td{background:#faf9fd}.pc-tt tbody tr:hover td.pc-nm{background:#faf9fd}'+
@@ -148,11 +148,11 @@ function pcRender(){
   var host=document.getElementById('pc-host');if(!host)return;
   var sems=[...new Set(PC.rows.map(function(r){return r.semester;}).filter(Boolean))].sort(function(a,b){return b.localeCompare(a,'ko');});
   var top='<div class="pc-top"><div class="pc-seg"><div class="'+(PC.view==='check'?'on':'')+'" onclick="pcSetView(\'check\')">분원별 점검</div>'+
-    '<div class="'+(PC.view==='price'?'on':'')+'" onclick="pcSetView(\'price\')">교재 가격표</div>'+(pcFull()?'<div class="'+(PC.view==='table'?'on':'')+'" onclick="pcSetView(\'table\')">학기별 정가표</div>':'')+'</div>'+
+    '<div class="'+(PC.view==='price'?'on':'')+'" onclick="pcSetView(\'price\')">교재 가격표</div>'+'<div class="'+(PC.view==='table'?'on':'')+'" onclick="pcSetView(\'table\')">학기별 정가표</div>'+'</div>'+
     (PC.view==='table'?'':'<select onchange="pcSetSem(this.value)"><option value="">전체 학기</option>'+sems.map(function(s){return '<option value="'+esc(s)+'"'+(PC.sem===s?' selected':'')+'>'+esc(s)+'</option>';}).join('')+'</select>')+
     '<button class="pc-btn" style="background:#eceaf4;color:#5c5880" onclick="pcReload()">새로고침</button>'+
     '<span style="flex:1"></span><button class="pc-btn" onclick="pcXlsx()">엑셀 다운로드</button></div>';
-  host.innerHTML='<div class="pc-wrap">'+top+(PC.view==='check'?pcCheckHtml():PC.view==='table'&&pcFull()?pcTermHtml():'<div id="pc-body2">'+pcPriceTable(true)+'</div>')+'</div>';
+  host.innerHTML='<div class="pc-wrap">'+top+(PC.view==='check'?pcCheckHtml():PC.view==='table'?pcTermHtml():'<div id="pc-body2">'+pcPriceTable(true)+'</div>')+'</div>';
 }
 
 function pcCheckHtml(){
