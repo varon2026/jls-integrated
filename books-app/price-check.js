@@ -156,7 +156,8 @@ function pcCheckHtml(){
     h+='<div class="pc-h2">정가가 안 적힌 교재 (비교 기준 없음)</div><table class="pc-t"><tr><th>교재</th><th class="r">받은 금액</th><th class="r">건수</th></tr>'+
       Object.keys(q).map(function(k){return q[k];}).sort(function(a,b){return b.n-a.n;}).slice(0,15).map(function(o){return '<tr><td>'+esc(o.name)+'</td><td class="r">'+won(o.up)+'</td><td class="r">'+o.n+'건</td></tr>';}).join('')+'</table>';
   }
-  if(!dev.length&&!np.length)h+='<div class="pc-muted" style="margin-top:10px">'+mine.length.toLocaleString()+'건 모두 정가대로 받았어요.</div>';
+  if(!mine.length)h+='<div class="pc-muted" style="margin-top:10px">'+(PC.sem?PC.sem+'에는 ':'')+'이 분원의 출고 기록이 없어요.</div>';
+  else if(!dev.length&&!np.length)h+='<div class="pc-muted" style="margin-top:10px">'+mine.length.toLocaleString()+'건 모두 정가대로 받았어요.</div>';
   return h+'</div>';
 }
 
