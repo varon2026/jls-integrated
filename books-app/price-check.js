@@ -71,11 +71,28 @@ async function pcFetch(){
   if(!Array.isArray(books)||!Array.isArray(rows))throw new Error('불러오기 실패');
   var list={};books.forEach(function(b){list[b.barcode]=Number(b.price||0);});
   PC.books=list;
+  /* 정가는 학기마다 바뀐다 — 포트폴리오는 26년봄 9,000원, 여름부터 10,000원이었다(운영자 확인).
+     그런데 bk_books.price 에는 지금 정가 하나뿐이라, 그대로 비교하면 봄에 정가대로 받은 장안·남동탄
+     포트폴리오 250여 건이 '정가보다 싸게 받음'으로 잡혔다(처음 화면의 137건·114건 대부분이 이것).
+     정가 이력은 저장돼 있지 않아서, 그 교재·그 학기에 **전 분원이 가장 많이 받은 금액(60% 이상·3건 이상)**을
+     그 학기 정가로 본다. 모든 분원이 같이 틀린 학기는 못 잡는 한계가 있다. */
+  var all=rows;
+  if(!pcFull()){ // 분원 계정은 자기 줄만 화면에 쓰지만, 학기 기준 금액은 전 분원 값으로 구해야 한다(교재·학기·금액만, 이름·분원 없음)
+    try{var a2=await sbGetAll('bk_sales_history','select=barcode,semester,unit_price&type=eq.출고&unit_price=gt.0');if(Array.isArray(a2))all=a2;}catch(e){}
+  }
+  var cnt={};
+  all.forEach(function(r){if(!r.semester)return;var k=r.barcode+'|'+r.semester,o=(cnt[k]=cnt[k]||{t:0,p:{}});var u=Number(r.unit_price||0);o.t++;o.p[u]=(o.p[u]||0)+1;});
+  var base={};
+  Object.keys(cnt).forEach(function(k){var o=cnt[k];if(o.t<3)return;var best=0,bn=0;Object.keys(o.p).forEach(function(u){if(o.p[u]>bn){bn=o.p[u];best=Number(u);}});if(bn/o.t>=0.6)base[k]=best;});
   PC.rows=rows.map(function(r){
-    var lp=list[r.barcode];
-    r._list=Number(lp||0);r._up=Number(r.unit_price||0);r._qty=Number(r.qty||1)||1;
+    var cur=Number(list[r.barcode]||0);
+    var bs=r.semester?base[r.barcode+'|'+r.semester]:0;
+    r._cur=cur;
+    r._list=(cur>0&&bs>0)?bs:cur;            // 그 학기 정가(없으면 지금 정가)
+    r._hist=r._list!==cur;                    // 지금 정가와 다른 학기 정가를 쓴 줄
+    r._up=Number(r.unit_price||0);r._qty=Number(r.qty||1)||1;
     r._dev=r._list>0&&r._up!==r._list;      // 정가가 있는데 다른 금액으로 받음
-    r._np=!(r._list>0);                      // 정가가 없는 교재
+    r._np=!(cur>0);                          // 정가가 없는 교재
     return r;
   });
 }
@@ -135,6 +152,7 @@ function pcCheckHtml(){
   if(dev.length){
     var ds=dev.map(function(r){return r.sale_date||'';}).filter(Boolean).sort();
     if(ds.length)h+='<div class="pc-hint">'+ds[0]+' ~ '+ds[ds.length-1]+' 사이에 판매한 기록이에요. 왜 달랐는지(할인·단가 착오 등)는 기록에 없어서 아래 메모를 보고 확인해야 해요.</div>';
+    if(rows.some(function(r){return r._hist;}))h+='<div class="pc-muted" style="margin:-6px 0 12px">정가는 학기마다 바뀔 수 있어서, 그 학기에 대부분의 분원이 받은 금액을 그 학기 정가로 봤어요 (예: 포트폴리오 26년봄 9,000원).</div>';
     var g={};
     dev.forEach(function(r){var k=r.book_name+'|'+r._list+'|'+r._up;(g[k]=g[k]||{name:r.book_name,list:r._list,up:r._up,n:0,diff:0,rows:[]});var o=g[k];o.n++;o.diff+=(r._up-r._list)*r._qty;o.rows.push(r);});
     var arr=Object.keys(g).map(function(k){g[k].k=k;return g[k];}).sort(function(a,b){return b.n-a.n;});
@@ -166,7 +184,7 @@ function pcPriceData(){
   var rows=pcRows(),m={};
   rows.forEach(function(r){
     var o=(m[r.barcode]=m[r.barcode]||{name:r.book_name,list:r._list,br:{}});
-    var b=(o.br[r.branch]=o.br[r.branch]||{});b[r._up]=(b[r._up]||0)+1;
+    var b=(o.br[r.branch]=o.br[r.branch]||{});var c=(b[r._up]=b[r._up]||{n:0,ok:0});c.n++;if(!r._dev&&!r._np)c.ok++;o.list=r._cur;
   });
   return Object.keys(m).map(function(k){return m[k];}).sort(function(a,b){return a.name.localeCompare(b.name,'ko');});
 }
@@ -180,10 +198,11 @@ function pcPriceTable(first){
     return '<tr><td>'+esc(o.name)+'</td><td class="r"><b>'+(o.list>0?o.list.toLocaleString():'<span class="pc-gray">없음</span>')+'</b></td>'+
       pcBr().map(function(b){
         var x=o.br[b[0]];if(!x)return '<td class="r pc-gray">-</td>';
-        var ps=Object.keys(x).map(Number).sort(function(a,c){return x[c]-x[a];});
+        var ps=Object.keys(x).map(Number).sort(function(a,c){return x[c].n-x[a].n;});
         return '<td class="r">'+ps.map(function(p){
           if(o.list>0&&p===o.list)return '<div class="pc-gray">정가</div>';
-          return '<div class="'+(o.list>0?'pc-red':'')+'">'+p.toLocaleString()+(ps.length>1?' <span class="pc-muted">('+x[p]+'건)</span>':'')+'</div>';
+          if(x[p].ok===x[p].n&&o.list>0)return '<div class="pc-gray">'+p.toLocaleString()+' <span class="pc-muted">(당시 정가)</span></div>';
+          return '<div class="'+(o.list>0?'pc-red':'')+'">'+p.toLocaleString()+(ps.length>1?' <span class="pc-muted">('+x[p].n+'건)</span>':'')+'</div>';
         }).join('')+'</td>';
       }).join('')+'</tr>';
   }).join('');
