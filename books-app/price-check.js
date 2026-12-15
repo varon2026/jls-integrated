@@ -14,15 +14,23 @@ var PC={rows:null,books:null,sem:'',branch:'',view:'check',open:{},q:''};
 
 function esc(s){return escapeHtml(s);}
 function won(n){return Number(n||0).toLocaleString()+'원';}
-function pcAllowed(){
+/* 전 분원을 보는 계정 = 본사(admin) + 엄윤경. 그 밖의 분원 계정은 자기 분원 것만 보인다
+   (운영자 지적: 분원 로그인에서 다른 분원 금액이 다 보이면 안 됨). 서버에서 자기 분원 줄만 불러오고
+   화면(카드·가격표·엑셀)도 자기 분원 하나로 줄인다. */
+function pcFull(){
   var ov=false;try{ov=sessionStorage.getItem('jls_books_reg_override')==='1';}catch(e){}
   return (typeof isAdmin==='function'&&isAdmin())||ov;
+}
+function pcAllowed(){return !!(typeof currentBranch!=='undefined'&&currentBranch);}
+function pcBr(){ // 지금 계정이 볼 수 있는 분원 목록
+  if(pcFull())return PC_BRANCHES;
+  return PC_BRANCHES.filter(function(b){return b[0]===currentBranch;});
 }
 /* 탭은 처음엔 숨겨 두고(index.html), 로그인이 끝나 분원이 정해지면 허용된 계정에만 보여준다. */
 function pcSyncTab(){
   var t=document.getElementById('tab-pricecheck');if(!t)return false;
   if(typeof currentBranch==='undefined'||!currentBranch)return false;
-  t.style.display=pcAllowed()?'':'none';
+  t.style.display='';
   return true;
 }
 (function(){var n=0;var iv=setInterval(function(){if(pcSyncTab()||++n>120)clearInterval(iv);},500);})();
@@ -59,7 +67,7 @@ function pcCss(){
 async function pcFetch(){
   if(PC.rows&&PC.books)return;
   var books=await sbGetAll('bk_books','select=barcode,name,price&order=barcode');
-  var rows=await sbGetAll('bk_sales_history','select=barcode,book_name,unit_price,qty,sale_date,student_name,class_name,semester,memo,branch&type=eq.출고&unit_price=gt.0&order=sale_date.desc');
+  var rows=await sbGetAll('bk_sales_history','select=barcode,book_name,unit_price,qty,sale_date,student_name,class_name,semester,memo,branch&type=eq.출고&unit_price=gt.0'+(pcFull()?'':'&branch=eq.'+encodeURIComponent(currentBranch))+'&order=sale_date.desc');
   if(!Array.isArray(books)||!Array.isArray(rows))throw new Error('불러오기 실패');
   var list={};books.forEach(function(b){list[b.barcode]=Number(b.price||0);});
   PC.books=list;
@@ -74,7 +82,7 @@ async function pcFetch(){
 function pcRows(){return PC.rows.filter(function(r){return !PC.sem||r.semester===PC.sem;});}
 
 function pcBranchStat(rows){
-  var st={};PC_BRANCHES.forEach(function(b){st[b[0]]={total:0,dev:0,np:0};});
+  var st={};pcBr().forEach(function(b){st[b[0]]={total:0,dev:0,np:0};});
   rows.forEach(function(r){var s=st[r.branch];if(!s)return;s.total++;if(r._dev)s.dev++;if(r._np)s.np++;});
   return st;
 }
@@ -82,7 +90,7 @@ function pcBranchStat(rows){
 window.pcLoad=async function(){
   pcCss();
   var host=document.getElementById('pc-host');if(!host)return;
-  if(!pcAllowed()){host.innerHTML='<div class="pc-muted" style="padding:30px">이 화면은 본사 계정에서만 볼 수 있어요.</div>';return;}
+  if(!pcAllowed()){host.innerHTML='<div class="pc-muted" style="padding:30px">로그인 후에 볼 수 있어요.</div>';return;}
   host.innerHTML='<div class="pc-muted" style="padding:30px">출고 기록을 불러오는 중…</div>';
   try{await pcFetch();}catch(e){host.innerHTML='<div class="pc-muted" style="padding:30px">불러오지 못했어요. 새로고침 후 다시 눌러주세요.</div>';return;}
   pcRender();
@@ -90,7 +98,7 @@ window.pcLoad=async function(){
 window.pcReload=function(){PC.rows=null;PC.books=null;pcLoad();};
 window.pcSetSem=function(v){PC.sem=v;pcRender();};
 window.pcSetView=function(v){PC.view=v;pcRender();};
-window.pcPick=function(b){PC.branch=(PC.branch===b?'':b);PC.open={};pcRender();};
+window.pcPick=function(b){if(!pcFull())return;PC.branch=(PC.branch===b?'':b);PC.open={};pcRender();};
 window.pcToggle=function(k){PC.open[k]=!PC.open[k];pcRender();};
 window.pcSearch=function(v){PC.q=v;var el=document.getElementById('pc-tbl');if(el)el.innerHTML=pcPriceTable();};
 
@@ -106,8 +114,9 @@ function pcRender(){
 }
 
 function pcCheckHtml(){
+  if(!pcFull())PC.branch=currentBranch;
   var rows=pcRows(),st=pcBranchStat(rows);
-  var cards='<div class="pc-cards">'+PC_BRANCHES.map(function(b){
+  var cards='<div class="pc-cards" style="'+(pcBr().length===1?'grid-template-columns:minmax(0,220px)':'')+'">'+pcBr().map(function(b){
     var s=st[b[0]],bad=s.dev>0;
     return '<div class="pc-c '+(bad?'bad':'ok')+(PC.branch===b[0]?' sel':'')+'" onclick="pcPick(\''+b[0]+'\')">'+
       '<div class="n">'+b[1]+'</div><div class="v">'+(s.total?(bad?s.dev+'건':'정상'):'-')+'</div>'+
@@ -115,11 +124,11 @@ function pcCheckHtml(){
       (s.np?'<br>정가 없는 교재 '+s.np.toLocaleString()+'건':'')+'</div></div>';
   }).join('')+'</div>';
   if(!PC.branch){
-    var bad=PC_BRANCHES.filter(function(b){return st[b[0]].dev>0;}).map(function(b){return b[1];});
+    var bad=pcBr().filter(function(b){return st[b[0]].dev>0;}).map(function(b){return b[1];});
     return cards+'<div class="pc-panel"><div class="pc-muted">'+(bad.length?'정가와 다르게 받은 분원: <b>'+bad.join(', ')+'</b> — 카드를 누르면 어떤 교재인지 보여요.':'모든 분원이 정가대로 받았어요.')+
       '<br>위 숫자는 출고 기록 한 줄을 1건으로 센 거예요. 정가가 안 적힌 교재는 비교할 기준이 없어서 따로 표시했어요.</div></div>';
   }
-  var br=PC_BRANCHES.filter(function(b){return b[0]===PC.branch;})[0];
+  var br=pcBr().filter(function(b){return b[0]===PC.branch;})[0];if(!br)return cards;
   var mine=rows.filter(function(r){return r.branch===PC.branch;});
   var dev=mine.filter(function(r){return r._dev;});
   var h=cards+'<div class="pc-panel"><div class="pc-ph"><b>'+br[1]+'분원</b><span>'+(dev.length?'정가와 다르게 받은 '+dev.length.toLocaleString()+'건':'정가와 다르게 받은 건 없어요')+'</span></div>';
@@ -165,10 +174,10 @@ function pcPriceTable(first){
   var data=pcPriceData().filter(function(o){return !q||o.name.toLowerCase().indexOf(q)>=0;});
   var h='';
   if(first)h='<div style="margin-bottom:10px"><input placeholder="교재 검색" value="'+esc(PC.q)+'" oninput="pcSearch(this.value)" style="width:260px"></div><div id="pc-tbl">';
-  var t='<div class="pc-panel" style="overflow:auto"><table class="pc-t"><tr><th>교재</th><th class="r">정가</th>'+PC_BRANCHES.map(function(b){return '<th class="r">'+b[1]+'</th>';}).join('')+'</tr>';
+  var t='<div class="pc-panel" style="overflow:auto"><table class="pc-t"><tr><th>교재</th><th class="r">정가</th>'+pcBr().map(function(b){return '<th class="r">'+b[1]+'</th>';}).join('')+'</tr>';
   t+=data.slice(0,300).map(function(o){
     return '<tr><td>'+esc(o.name)+'</td><td class="r"><b>'+(o.list>0?o.list.toLocaleString():'<span class="pc-gray">없음</span>')+'</b></td>'+
-      PC_BRANCHES.map(function(b){
+      pcBr().map(function(b){
         var x=o.br[b[0]];if(!x)return '<td class="r pc-gray">-</td>';
         var ps=Object.keys(x).map(Number).sort(function(a,c){return x[c]-x[a];});
         return '<td class="r">'+ps.map(function(p){
@@ -184,9 +193,9 @@ window.pcXlsx=function(){
   if(!PC.rows)return;
   var rows=pcRows();
   var go=function(){
-    var bn={};PC_BRANCHES.forEach(function(b){bn[b[0]]=b[1];});
+    var bn={};pcBr().forEach(function(b){bn[b[0]]=b[1];});
     var st=pcBranchStat(rows);
-    var s1=[['분원','출고 건수','정가와 다르게 받음','정가 없는 교재']].concat(PC_BRANCHES.map(function(b){return [b[1],st[b[0]].total,st[b[0]].dev,st[b[0]].np];}));
+    var s1=[['분원','출고 건수','정가와 다르게 받음','정가 없는 교재']].concat(pcBr().map(function(b){return [b[1],st[b[0]].total,st[b[0]].dev,st[b[0]].np];}));
     var s2=[['분원','날짜','교재','정가','받은 금액','수량','차액(받은-정가)×수량','학생','반','학기','메모']];
     rows.filter(function(r){return r._dev&&bn[r.branch];}).forEach(function(r){s2.push([bn[r.branch],r.sale_date,r.book_name,r._list,r._up,r._qty,(r._up-r._list)*r._qty,r.student_name||'',r.class_name||'',r.semester||'',r.memo||'']);});
     var wb=XLSX.utils.book_new();

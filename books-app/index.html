@@ -330,7 +330,7 @@ tbody tr:hover{background:rgba(139,110,232,.05)!important;}
   <div class="tab" onclick="showTab('history', this)"><span class="tab-ico"><i class="ti ti-search"></i></span><span class="tab-txt">이력 조회</span></div>
   <div class="tab" id="tab-barcode" onclick="showTab('barcode', this)"><span class="tab-ico"><i class="ti ti-barcode"></i></span><span class="tab-txt">바코드 출력</span></div>
   <div class="tab" onclick="showTab('finance', this)"><span class="tab-ico"><i class="ti ti-credit-card"></i></span><span class="tab-txt">계좌 내역</span></div>
-  <div class="tab" id="tab-pricecheck" style="display:none" onclick="showTab('pricecheck', this)"><span class="tab-ico"><i class="ti ti-receipt"></i></span><span class="tab-txt">판매가 확인</span></div>
+  <div class="tab" id="tab-pricecheck" onclick="showTab('pricecheck', this)"><span class="tab-ico"><i class="ti ti-receipt"></i></span><span class="tab-txt">판매가 확인</span></div>
   <div class="tab" onclick="showTab('settings', this)"><span class="tab-ico"><i class="ti ti-settings"></i></span><span class="tab-txt">등록·설정</span></div>
 </nav>
 
@@ -6256,6 +6256,6 @@ document.addEventListener('keydown',function(e){
 window.addEventListener('load',init);
 </script>
 <script src="estimate-import.js?v=2"></script>
-<script src="price-check.js?v=1"></script>
+<script src="price-check.js?v=2"></script>
 </body>
 </html>
