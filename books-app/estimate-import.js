@@ -108,6 +108,7 @@ async function estRead(file){
     var mine=(BRANCHES[currentBranch]||{}).name||'';
     EST.bad=(bn&&mine&&bn!==mine)?('견적서 분원은 '+bn+'인데 지금 로그인한 분원은 '+mine+'이에요. '+bn+' 계정으로 들어가서 올려 주세요.'):'';
     EST.inDate=new Date().toLocaleDateString('sv-SE');
+    EST.sem=undefined; /* 열 때마다 가장 최근 학기를 기본으로 */
     EST.rows=estBuildRows(items).map(function(r){
       var b=estFindByName(r.target);
       return {raw:r.raw,note:r.note||'',qty:r.qty,price:r.unit,barcode:b?b['바코드']:'',on:true,dup:false,pdfUnit:r.unit,fromDb:false};
@@ -137,6 +138,19 @@ function estOptions(sel){
     var n=b['교재명']||'';
     return b['바코드']===sel||(b['업체']==='프린피아'&&(/책책$/.test(n)||/^포트폴리오 /.test(n)));
   }).forEach(function(b){h+='<option value="'+String(b['바코드']).replace(/"/g,'&quot;')+'"'+(b['바코드']===sel?' selected':'')+'>'+String(b['교재명']).replace(/</g,'&lt;')+'</option>';});
+  return h;
+}
+/* 입고에 학기를 붙인다 — 총무 입금현황 카드의 뱃지가 '입고된 학기'를 따라간다(2026-12-15 운영자 요청). */
+function estSemRank(n){var m=String(n||'').match(/^(\d+)(?:-\d+)?년(봄|여름|가을|겨울)$/);return m?Number(m[1])*10+({'봄':0,'여름':1,'가을':2,'겨울':3})[m[2]]:-1;}
+function estSemList(){
+  var l=(Array.isArray(semesters)?semesters:[]).map(function(x){return typeof x==='string'?x:(x&&x.name)||'';}).filter(Boolean);
+  l=l.filter(function(v,i){return l.indexOf(v)===i;}).sort(function(a,b){return estSemRank(b)-estSemRank(a);});
+  return l;
+}
+function estSemOptions(){
+  var l=estSemList(),h='<option value="">학기 없음</option>';
+  if(EST.sem===undefined) EST.sem=l[0]||'';
+  l.forEach(function(n){h+='<option'+(n===EST.sem?' selected':'')+'>'+n.replace(/</g,'&lt;')+'</option>';});
   return h;
 }
 function estFmt(n){return Number(n||0).toLocaleString();}
@@ -172,7 +186,8 @@ function estRender(){
    +'<span style="background:#efeafc;color:#6b4fc4;padding:5px 12px;border-radius:99px;font-weight:700">'+(EST.branch||'분원 미확인')+'</span>'
    +'<span style="background:#efeafc;color:#6b4fc4;padding:5px 12px;border-radius:99px;font-weight:700">프린피아 · 부가세 10%</span>'
    +'<span style="background:#efeafc;color:#6b4fc4;padding:5px 12px;border-radius:99px;font-weight:700">견적일 '+EST.date+'</span>'
-   +'<span>입고일 <input type="date" value="'+EST.inDate+'" onchange="EST.inDate=this.value"></span></div>'
+   +'<span>입고일 <input type="date" value="'+EST.inDate+'" onchange="EST.inDate=this.value"></span>'
+   +'<span>학기 <select onchange="EST.sem=this.value">'+estSemOptions()+'</select></span></div>'
    +(EST.bad?'<div style="background:#fdecef;color:#c0455a;font-weight:700;padding:10px 14px;border-radius:10px;margin-bottom:10px">'+EST.bad+'</div>':'')
    +'<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr style="background:#f5f4fa;color:#666">'
    +'<th style="padding:8px">입고</th><th>상태</th><th>견적서 원문</th><th style="min-width:300px">교재명 (바꿀 수 있어요)</th><th>수량</th><th>매입단가</th><th>정가</th><th>공급가</th></tr></thead><tbody>'+body+'</tbody></table></div>'
@@ -199,7 +214,7 @@ async function estImport(){
   for(var i=0;i<todo.length;i++){
     var r=todo[i];
     try{
-      var res=await call('addSales',{barcode:r.barcode,type:'입고',qty:r.qty,price:r.price,memo:'견적서 '+EST.date,saleDate:EST.inDate});
+      var res=await call('addSales',{barcode:r.barcode,type:'입고',qty:r.qty,price:r.price,memo:'견적서 '+EST.date,saleDate:EST.inDate,semester:EST.sem||null});
       if(res&&res.ok) ok++; else fail.push(r.raw+' — '+((res&&res.msg)||'실패'));
     }catch(e){fail.push(r.raw+' — 오류');}
   }

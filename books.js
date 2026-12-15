@@ -79,7 +79,7 @@ function bkSemRank(s){
    그 직전 학기(딱 한 학기 전)에 남은 미납은 pastUnpaid에 참고용으로 대략만 따로 담아둔다.
    학생별: 청구 c = Σ sales.total, 입금 p = Σ payments.paid_amount
    분원 집계: charged += c, paid += min(c,p), unpaid += max(0,c-p)  → 항상 charged = paid + unpaid */
-function aggBooksPayments(sales, payments, branchCodes){
+function aggBooksPayments(sales, payments, branchCodes, stockIn){
   const sidOf=(id,name)=> (id&&id!=='null'&&id!=='')?('#'+id):('@'+(name||'__no__'));
   const keyOf=(b,id,name)=> b+'||'+sidOf(id,name);
 
@@ -88,6 +88,10 @@ function aggBooksPayments(sales, payments, branchCodes){
   branchCodes.forEach(b=>{ semsByBranch[b]=new Set(); });
   sales.forEach(r=>{ if(branchCodes.indexOf(r.branch)>=0 && r.semester) semsByBranch[r.branch].add(r.semester); });
   payments.forEach(p=>{ if(branchCodes.indexOf(p.branch)>=0 && p.semester) semsByBranch[p.branch].add(p.semester); });
+  /* 입고(교재를 들여온 기록)에 붙은 학기도 '이번 학기' 후보다(2026-12-15 운영자 요청). 겨울 교재를 입고했으면
+     학생에게 아직 못 나눠줬어도(출고 전) 뱃지는 겨울로 바뀐다. 예전엔 출고만 봐서 장안이 입고까지 하고도 가을에 머물렀다.
+     청구·입금은 그대로 '출고·입금' 기준이라 겨울 숫자는 0 이고, 가을에 남은 미납은 '지난 학기 미납'으로 내려간다. */
+  (stockIn||[]).forEach(r=>{ if(branchCodes.indexOf(r.branch)>=0 && r.semester) semsByBranch[r.branch].add(r.semester); });
   const curSemOf={}, prevSemOf={};
   branchCodes.forEach(b=>{
     const sorted = Array.from(semsByBranch[b]).sort((x,y)=>bkSemRank(y)-bkSemRank(x));
@@ -155,8 +159,9 @@ function loadBooksPay(force){
   const inList = '('+codes.join(',')+')';
   const salesP = booksSb('sales_history','select=branch,semester,sale_date,student_id,student_name,total&type=eq.'+encodeURIComponent('출고')+'&branch=in.'+inList);
   const pmtsP  = booksSb('payments','select=branch,semester,student_id,student_name,paid_amount&branch=in.'+inList);
-  return Promise.all([salesP, pmtsP]).then(([sales, pmts])=>{
-    booksPay={ status:'ok', rows:aggBooksPayments(sales||[], pmts||[], codes), error:null, scopeKey:key };
+  const inP    = booksSb('sales_history','select=branch,semester&type=eq.'+encodeURIComponent('입고')+'&semester=not.is.null&branch=in.'+inList).catch(()=>[]);   // 입고 학기(실패해도 카드는 뜬다)
+  return Promise.all([salesP, pmtsP, inP]).then(([sales, pmts, stockIn])=>{
+    booksPay={ status:'ok', rows:aggBooksPayments(sales||[], pmts||[], codes, Array.isArray(stockIn)?stockIn:[]), error:null, scopeKey:key };
   }).catch(e=>{
     booksPay={ status:'error', rows:null, error:(e&&e.message)||'조회 실패', scopeKey:key };
   }).then(()=>{ if(state.view==='chongmu' && chongmuView==='hub') render(); });
