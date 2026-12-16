@@ -1494,6 +1494,17 @@ async function call(action,payload){
         var hParams='select=class_name&semester=eq.'+encodeURIComponent(payload.semester)+'&branch=eq.'+encodeURIComponent(currentBranch);
         if(payload.division) hParams+='&division=eq.'+encodeURIComponent(payload.division);
         pool=pool.concat(await sbGet('bk_students_history',hParams));
+      } else {
+        /* 2026-12-10 부터 교재관리를 열면 지난 학기 학생이 이번 학기 반으로 자동으로 넘어간다(booksAutoSyncRoster).
+           그래서 가을 반 학생이 전부 겨울로 넘어가면 그 가을 반이 현재 명단에서 통째로 사라져,
+           가을 교재를 늦게 출고하려 해도 반 목록에 안 떴다(장안 26년가을 월수금 3부 A1(1-3)_E6 — 9명 전원 겨울로 이동).
+           옛 반 이름이 남는 문제는 피하려고, 이력은 '학생마다 그 학기의 마지막 기록'만 보고
+           지금 그 학기 명단에 이미 있는 학생은 뺀다. */
+        var hRows=await sbGet('bk_students_history','select=student_id,class_name,snapshot_at&semester=eq.'+encodeURIComponent(payload.semester)+'&branch=eq.'+encodeURIComponent(currentBranch)+(payload.division?'&division=eq.'+encodeURIComponent(payload.division):''));
+        var curIds=new Set((await sbGet('bk_students','select=student_id&semester=eq.'+encodeURIComponent(payload.semester)+'&branch=eq.'+encodeURIComponent(currentBranch))).map(function(r){return r.student_id;}));
+        var last={};
+        hRows.forEach(function(r){ if(curIds.has(r.student_id)) return; if(!last[r.student_id]||new Date(r.snapshot_at)>new Date(last[r.student_id].snapshot_at)) last[r.student_id]=r; });
+        pool=pool.concat(Object.values(last));
       }
       var cls=[...new Set(pool.map(function(r){return r.class_name;}).filter(Boolean))].sort(function(a,b){return String(a).localeCompare(String(b),'ko');});
       return {ok:true,data:cls};
