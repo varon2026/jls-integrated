@@ -1704,6 +1704,15 @@ async function call(action,payload){
       /* 정가가 0인 교재를 단가 없이 출고하면 학생 전원이 0원으로 기록되고, 이미 찍힌 금액은 정가를 고쳐도 안 바뀐다 */
       if(payload.price==null&&!(unitPrice>0)) return {ok:false,msg:'이 교재는 정가가 0원이라 출고할 수 없어요. 교재 등록 > 정가 수정에서 정가를 먼저 넣거나, 출고 화면 단가 칸에 금액을 입력하세요.'};
       var sts=await sbGet('bk_students','select=*&semester=eq.'+encodeURIComponent(payload.semester)+'&class_name=eq.'+encodeURIComponent(payload.classNum)+'&branch=eq.'+encodeURIComponent(currentBranch));
+      /* 화면의 학생 목록(getStudentsBySemesterClass)은 지난 학기 기록(bk_students_history)까지 합쳐서 보여주는데,
+         여기서는 현재 명단(bk_students)만 읽어서 '지난 학기 반 학생이 겨울 반으로 옮겨간' 경우 체크한 학생이
+         하나도 안 잡혀 "선택된 학생이 없습니다"가 떴다(장안 26년가을 화목 1부 A1 — 학생이 이미 겨울 명단으로 이동).
+         그래서 같은 방식으로 그 학기·반의 최근 기록을 같이 읽는다(현재 명단이 우선). */
+      var _bh=await sbGet('bk_students_history','select=*&semester=eq.'+encodeURIComponent(payload.semester)+'&class_name=eq.'+encodeURIComponent(payload.classNum)+'&branch=eq.'+encodeURIComponent(currentBranch));
+      var _bhL={};
+      _bh.forEach(function(s){if(!_bhL[s.student_id]||new Date(s.snapshot_at)>new Date(_bhL[s.student_id].snapshot_at)) _bhL[s.student_id]=s;});
+      var _have=new Set(sts.map(function(s){return s.student_id;}));
+      Object.values(_bhL).forEach(function(s){if(!_have.has(s.student_id)) sts.push(s);});
       if(!sts.length) return {ok:false,msg:'해당 반 학생이 없습니다.'};
       // 프론트에서 체크한 학생만 출고 (studentIds 전달 시)
       if(Array.isArray(payload.studentIds)&&payload.studentIds.length){
