@@ -3173,7 +3173,7 @@ function aceMoveStatusOf(x){
   return o.decision==='promote' ? 'promote' : 'hold';
 }
 /* 1차(얼리버드: 여름 체스 → 가을 에이스, 진급고사 없이) / 2차(정식: 가을 진급고사 → 겨울 에이스) 구분 — 통합관리 app.js 의 aceMoveWaveOf 와 같은 규칙.
-   '1' 1차 · '2' 2차 · 'x' 기타(가을에 에이스 반인데 여름 체스 기록 없음) · 'wd' 퇴원 · 'p' 아직 겨울 반 없음(가을학기를 보는 중 = 2차는 겨울에 반영).
+   '1' 1차 · '2' 2차 · 'x' 신규 에이스 입학(가을에 에이스 반인데 여름 체스 기록 없음 — 처음부터 B레벨로 들어와 진급고사를 본 학생, 대상자·진급률에는 포함) · 'wd' 퇴원 · 'p' 아직 겨울 반 없음(가을학기를 보는 중 = 2차는 겨울에 반영).
    2026-12-16: 가을·겨울을 같은 숫자로 보여주지 않으려고 만들었다. 가을학기에는 2차가 0이고 1차만 센다. */
 function aceMoveWaveOf(x, semId){
   if(x.withdrawn) return 'wd';
@@ -3190,7 +3190,7 @@ function aceMoveWaveOf(x, semId){
   if(x.moved) return '2';
   return semId===cohort ? 'p' : 'wd';
 }
-const ACE_WAVE_TAG = {'1':['#fdeedd','#c06a14','1차 얼리버드'],'2':['#e6eafc','#4257c9','2차 정식 진급'],'x':['#eee','#777','기타(확인 필요)'],'wd':['#fdecec','#c0392b','퇴원·미반영'],'p':['#f1f0f6','#8a86a3','겨울 반영 전']};
+const ACE_WAVE_TAG = {'1':['#fdeedd','#c06a14','1차 얼리버드'],'2':['#e6eafc','#4257c9','2차 정식 진급'],'x':['#eee','#777','신규 에이스 입학'],'wd':['#fdecec','#c0392b','퇴원·미반영'],'p':['#f1f0f6','#8a86a3','겨울 반영 전']};
 /* 상태 배지만(클릭 동작 없음) — 선택 버튼·일괄 처리 결과창에서 같이 쓴다. */
 function aceMoveStatusBadge(x){
   const status = aceMoveStatusOf(x);
@@ -3338,9 +3338,10 @@ function renderAceMoveBody(){
       ${kpiCard('진급시험 안보고 퇴원', withdrawNoExam, {unit:'명', pop:mv.wdNoExamList})}
       ${kpiCard('진급시험 보고 퇴원', withdrawTested, {unit:'명', pop:mv.wdTestedList})}
     </div>
-    <div class="kpi-row c2" style="margin-top:10px">
+    <div class="kpi-row c2" style="margin-top:10px;grid-template-columns:repeat(3,1fr)">
       ${kpiCard('1차 얼리버드', waveN['1'], {unit:'명', badgesHtml:'<span class="ca-wait">여름 체스 → 가을 에이스(진급고사 없이)</span>'})}
       ${kpiCard('2차 정식 진급', waveN['2'], {unit:'명', badgesHtml:`<span class="ca-wait">${cohortSemId===semId?'겨울학기에 반영돼요':'가을 진급고사 → 겨울 에이스'}</span>`})}
+      ${kpiCard('신규 에이스 입학', waveN['x'], {unit:'명', badgesHtml:'<span class="ca-wait">처음부터 B레벨 · 진급고사 봄</span>'})}
     </div>`;
 
   if(ACE_MOVE_FULLLIST.length===0){

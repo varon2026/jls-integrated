@@ -1123,13 +1123,13 @@ function renderAceMoveDash(c){
   </div>`;
 
   h+=`<div class="twrap"><div class="tw-h"><div class="t">분원별 1차·2차 진급</div><div class="leg"><span style="font-size:12px;color:#6b6385">1차로 간 학생은 2차에 안 셉니다</span></div></div>
-    <table class="grid" style="table-layout:fixed"><thead><tr><th style="width:16%">분원</th><th style="width:14%">대상자</th><th style="width:15%;color:#d9822b">1차 얼리버드</th><th style="width:15%;color:#5b6fe0">2차 정식 진급</th><th style="width:12%;color:#999">기타</th><th style="width:14%">퇴원·미반영</th><th style="width:14%">진급률</th></tr></thead><tbody>`;
+    <table class="grid" style="table-layout:fixed"><thead><tr><th style="width:16%">분원</th><th style="width:14%">대상자</th><th style="width:15%;color:#d9822b">1차 얼리버드</th><th style="width:15%;color:#5b6fe0">2차 정식 진급</th><th style="width:12%;color:#999">신규 입학</th><th style="width:14%">퇴원·미반영</th><th style="width:14%">진급률</th></tr></thead><tbody>`;
   waveRows.forEach(x=>{
-    h+=`<tr><td>${esc(x.b.name)}</td><td style="text-align:center">${x.total}</td><td style="text-align:center;color:#d9822b;font-weight:700">${x.w['1']}</td><td style="text-align:center;color:#5b6fe0;font-weight:700">${x.w['2']}</td><td style="text-align:center;color:#999">${x.w['x']}</td><td style="text-align:center">${x.w['wd']}</td><td style="text-align:center">${wRate(x.w['1']+x.w['2'],x.total)}%</td></tr>`;
+    h+=`<tr><td>${esc(x.b.name)}</td><td style="text-align:center">${x.total}</td><td style="text-align:center;color:#d9822b;font-weight:700">${x.w['1']}</td><td style="text-align:center;color:#5b6fe0;font-weight:700">${x.w['2']}</td><td style="text-align:center;color:#999">${x.w['x']}</td><td style="text-align:center">${x.w['wd']}</td><td style="text-align:center">${wRate(x.w['1']+x.w['2']+x.w['x'],x.total)}%</td></tr>`;
   });
-  h+=`<tr style="font-weight:800;background:#faf8fe"><td>합계</td><td style="text-align:center">${wTot}</td><td style="text-align:center;color:#d9822b">${wsum('1')}</td><td style="text-align:center;color:#5b6fe0">${wsum('2')}</td><td style="text-align:center;color:#999">${wsum('x')}</td><td style="text-align:center">${wsum('wd')}</td><td style="text-align:center">${wRate(wsum('1')+wsum('2'),wTot)}%</td></tr>`;
+  h+=`<tr style="font-weight:800;background:#faf8fe"><td>합계</td><td style="text-align:center">${wTot}</td><td style="text-align:center;color:#d9822b">${wsum('1')}</td><td style="text-align:center;color:#5b6fe0">${wsum('2')}</td><td style="text-align:center;color:#999">${wsum('x')}</td><td style="text-align:center">${wsum('wd')}</td><td style="text-align:center">${wRate(wsum('1')+wsum('2')+wsum('x'),wTot)}%</td></tr>`;
   h+=`</tbody></table><div style="padding:10px 18px;font-size:12px;color:#8a86a3;background:#faf9fd">`
-    +`기타 = 가을에 B레벨 에이스반인데 여름 체스 기록이 없는 학생(신규 입학 등, 1차인지 확인 필요). 운정1은 에이스가 없어 운정2로 이관한 학생을 셉니다. 진급률 = (1차+2차) ÷ 대상자.`
+    +`신규 입학 = 체스를 거치지 않고 처음부터 에이스(B레벨)로 들어와 가을 진급고사를 본 학생(1차·2차 흐름 밖, 진급률에는 포함). 운정1은 에이스가 없어 운정2로 이관한 학생을 셉니다. 진급률 = (1차+2차+신규 입학) ÷ 대상자.`
     +(isFallView?`<br><b>가을학기를 보는 중이라 2차(겨울 진급)는 아직 0 입니다 — 위 학기 선택에서 겨울학기를 고르세요.</b>`:'')
     +`</div></div>`;
 
@@ -1150,7 +1150,7 @@ function renderAceMoveDash(c){
   }
   if(!state.aceMoveWave) state.aceMoveWave='all';
   h+=`<div class="pick" style="margin:14px 0"><span>구분</span><select onchange="aceMoveSetWave(this.value)">
-    ${[['all','전체'],['1','1차 얼리버드'],['2','2차 정식 진급'],['x','기타'],['wd','퇴원·미반영']].map(o=>`<option value="${o[0]}" ${state.aceMoveWave===o[0]?'selected':''}>${o[1]}</option>`).join('')}
+    ${[['all','전체'],['1','1차 얼리버드'],['2','2차 정식 진급'],['x','신규 에이스 입학'],['wd','퇴원·미반영']].map(o=>`<option value="${o[0]}" ${state.aceMoveWave===o[0]?'selected':''}>${o[1]}</option>`).join('')}
   </select></div>`;
   const showBranch = state.aceMoveBranch && state.aceMoveBranch!=='all' ? state.aceMoveBranch : null;
   const flatList=[];
@@ -1169,7 +1169,7 @@ function renderAceMoveDash(c){
       <td><span class="${isChess(r.className)?'ca-chess':'ca-ace'}" style="padding:3px 9px;border-radius:6px;font-size:11.5px;font-weight:700">${esc(r.classLabel||r.className)}</span></td>
       <td>${esc(r.grade||(st?st.grade:''))}</td>
       <td>${(()=>{ const stt=aceMoveStatusOf(item); const m={promote:['#e6f6ec','#1a8f4b','진급'],hold:['#fdf0d9','#b8790a','진급 안함'],withdraw:['#fdecec','#c0392b','퇴원'],undecided:['#f1eef8','#8b859c',loaded?'선택 전':'…']}[stt]; return `<span style="background:${m[0]};color:${m[1]};padding:3px 9px;border-radius:6px;font-size:11.5px;font-weight:700">${m[2]}</span>`; })()}</td>
-      <td>${(()=>{ const w=aceMoveWaveOf(item,semId); const m={'1':['#fdeedd','#c06a14','1차 얼리버드'],'2':['#e6eafc','#4257c9','2차 정식 진급'],'x':['#eee','#777','기타(확인 필요)'],'wd':['#fdecec','#c0392b','퇴원·미반영']}[w]; return `<span style="background:${m[0]};color:${m[1]};padding:3px 9px;border-radius:6px;font-size:11.5px;font-weight:700">${m[2]}</span>`; })()}</td>
+      <td>${(()=>{ const w=aceMoveWaveOf(item,semId); const m={'1':['#fdeedd','#c06a14','1차 얼리버드'],'2':['#e6eafc','#4257c9','2차 정식 진급'],'x':['#eee','#777','신규 에이스 입학'],'wd':['#fdecec','#c0392b','퇴원·미반영']}[w]; return `<span style="background:${m[0]};color:${m[1]};padding:3px 9px;border-radius:6px;font-size:11.5px;font-weight:700">${m[2]}</span>`; })()}</td>
     </tr>`;
   });
   h+=`</tbody></table>${aceMovePager(pg, pgN, flatList.length)}</div>
@@ -2871,6 +2871,8 @@ async function loadAceMoveOutcomes(cohortSemId){
   }catch(e){ ACE_MOVE_OUTCOMES={}; ACE_MOVE_OUTCOMES_OK=false; }
   ACE_MOVE_OUTCOMES_SEM=cohortSemId;
 }
+/* 2026-12-16 운영자 결정: 'x'(예전 이름 '기타')는 '신규 에이스 입학' — 체스를 안 거치고 처음부터 B레벨 에이스로 들어와 가을 진급고사를 본 학생.
+   1차·2차 칸에는 안 넣고 따로 세되, 진급고사를 봤고 겨울 에이스 반이라 대상자·진급률(분모·분자)에는 포함한다(안 그러면 1차+2차+이 칸+퇴원…의 합이 대상자와 안 맞음). 두 앱 같은 규칙. */
 /* 1차/2차 구분 (2026-12-15 부장님 요청) — 담임이 고른 값과 무관하게 '반 기록'만으로 가른다.
    '1' = 1차 얼리버드: 여름엔 체스반이었는데 가을학기에 이미 에이스반(진급고사 없이 가을에 올라감)
    '2' = 2차 정식 진급: 가을엔 체스반이었고 이번(겨울) 학기엔 에이스반 — 운정1→운정2 이관도 여기
