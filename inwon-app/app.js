@@ -1557,7 +1557,8 @@ function aceMoveCandidates(branchId, semId){
   // 명단을 아직 안 올렸을 뿐인 재원생까지 퇴원으로 잘못 떨어지기 때문. 가을·겨울
   // 두 학기(이 화면이 보는 범위) 안에서 status='withdraw'로 명시된 기록이 있을
   // 때만 진짜 퇴원으로 본다.
-  const relevantSemIds = [cohortSemId, nextSemId(cohortSemId)].filter(Boolean);
+  /* 가을학기를 보는 중이면 가을에 나간 퇴원만 센다. 겨울에 나간 학생까지 넣으면 가을·겨울 숫자가 똑같아진다(2026-12-16). */
+  const relevantSemIds = (semId===cohortSemId ? [cohortSemId] : [cohortSemId, nextSemId(cohortSemId)]).filter(Boolean);
   /* 한 학생이 같은 학기에 기록이 둘일 수 있다(9/10 퇴원 → 10/12 복귀 → 11/26 전출: 퇴원 기록 + 복귀·전출 기록, 운정1 변승우).
      진급 대상자는 사람 수라 한 명으로 세고, 기록은 전출(이관) 기록을 우선한다. */
   const cohortByStu = new Map();
@@ -3171,6 +3172,25 @@ function aceMoveStatusOf(x){
   if(!o) return (x.transferred && x.moved) ? 'promote' : 'undecided';   // 에이스 분원으로 이관(에이스 반 배정까지 됨) = 진급
   return o.decision==='promote' ? 'promote' : 'hold';
 }
+/* 1차(얼리버드: 여름 체스 → 가을 에이스, 진급고사 없이) / 2차(정식: 가을 진급고사 → 겨울 에이스) 구분 — 통합관리 app.js 의 aceMoveWaveOf 와 같은 규칙.
+   '1' 1차 · '2' 2차 · 'x' 기타(가을에 에이스 반인데 여름 체스 기록 없음) · 'wd' 퇴원 · 'p' 아직 겨울 반 없음(가을학기를 보는 중 = 2차는 겨울에 반영).
+   2026-12-16: 가을·겨울을 같은 숫자로 보여주지 않으려고 만들었다. 가을학기에는 2차가 0이고 1차만 센다. */
+function aceMoveWaveOf(x, semId){
+  if(x.withdrawn) return 'wd';
+  const cohort = aceMoveCohortSemId(semId);
+  if(x.movedBranch){
+    const linked = ACE_LINKED_TRANSFER[x.fallRec.branchId];
+    const fallInLinked = db.semesterRecords.find(r=>r.studentId===x.fallRec.studentId && r.branchId===linked
+      && r.semesterId===cohort && (r.kind||'regular')!=='exam' && !isChess(r.className));
+    return fallInLinked ? '1' : '2';
+  }
+  if(!isChess(x.fallRec.className)){
+    return (x.prevClassName && isChess(x.prevClassName)) ? '1' : 'x';
+  }
+  if(x.moved) return '2';
+  return semId===cohort ? 'p' : 'wd';
+}
+const ACE_WAVE_TAG = {'1':['#fdeedd','#c06a14','1차 얼리버드'],'2':['#e6eafc','#4257c9','2차 정식 진급'],'x':['#eee','#777','기타(확인 필요)'],'wd':['#fdecec','#c0392b','퇴원·미반영'],'p':['#f1f0f6','#8a86a3','겨울 반영 전']};
 /* 상태 배지만(클릭 동작 없음) — 선택 버튼·일괄 처리 결과창에서 같이 쓴다. */
 function aceMoveStatusBadge(x){
   const status = aceMoveStatusOf(x);
@@ -3261,6 +3281,7 @@ function aceMoveResultsHtml(isTeacherView, branchId, cohortSemId){
       <td>${ex&&ex.final_level?esc(ex.final_level):'<span style="color:var(--ink-3)">-</span>'}</td>
       <td>${aceMoveScoreCell(r.studentId)}</td>
       <td><a href="${aceMoveReportLink(branchId, cohortSemId, session.role, st?st.code:'')}" target="_blank" rel="noopener" style="font-size:12px;font-weight:700;color:var(--brand)">성적표 ↗</a></td>
+      <td>${(()=>{ const m=ACE_WAVE_TAG[aceMoveWaveOf(x,ACE_MOVE_FULLLIST.semId)]; return `<span style="background:${m[0]};color:${m[1]};padding:3px 9px;border-radius:6px;font-size:11.5px;font-weight:700">${m[2]}</span>`; })()}</td>
       <td>${aceMoveOutcomeCell(x)}</td>
     </tr>`;
   }).join('');
@@ -3275,7 +3296,7 @@ function aceMoveResultsHtml(isTeacherView, branchId, cohortSemId){
       <button class="btn sm" onclick="aceMoveClearSelection()">선택 해제</button>
     </div>
     <div class="table-wrap"><div class="table-scroll"><table class="grid">
-      <thead><tr><th style="width:34px"></th><th style="width:44px">번호</th><th style="width:90px">이름</th>${isTeacherView?'':'<th style="width:110px">담임</th>'}<th style="width:110px">가을학기 레벨</th><th style="width:100px">ACE 진급레벨</th><th style="width:110px">점수</th><th style="width:80px">성적표</th><th style="width:120px">진급 여부</th></tr></thead>
+      <thead><tr><th style="width:34px"></th><th style="width:44px">번호</th><th style="width:90px">이름</th>${isTeacherView?'':'<th style="width:110px">담임</th>'}<th style="width:110px">가을학기 레벨</th><th style="width:100px">ACE 진급레벨</th><th style="width:110px">점수</th><th style="width:80px">성적표</th><th style="width:110px">구분</th><th style="width:120px">진급 여부</th></tr></thead>
       <tbody>${rows}</tbody>
     </table></div>${aceMovePager(pg, pgN, list.length)}</div>`;
 }
@@ -3298,6 +3319,7 @@ function renderAceMoveBody(){
   /* 숫자 정리(2026-12-02) — 대시보드 카드(aceMoveStats)와 같은 기준으로 세고, 넷(진급/진급 안함/선택 전/퇴원)을 합치면 대상자 전체가 되게 했다.
      예전엔 '시험 보고 퇴원'한 학생이 어느 칸에도 없어서 62+4+0=66 ≠ 67 이었다. 진급률은 퇴원생도 분모에 넣는다(퇴원을 반영). 퇴원 칸에 마우스를 올리면 누군지 뜬다. */
   const mv = aceMoveStatsOf(ACE_MOVE_FULLLIST, semId);
+  const waveN={'1':0,'2':0,'x':0,'wd':0,'p':0}; ACE_MOVE_FULLLIST.forEach(x=>{ waveN[aceMoveWaveOf(x,semId)]++; });
   const total = mv.total, promoted = mv.promoted, rate = mv.rate;
   const heldAll = mv.held, heldTested = mv.heldTested, undecided = mv.waiting;
   const withdrawNoExam = mv.withdrawNoExam, withdrawTested = mv.withdrawTested;
@@ -3315,6 +3337,10 @@ function renderAceMoveBody(){
       ${kpiCard('선택 전', undecided, {unit:'명'})}
       ${kpiCard('진급시험 안보고 퇴원', withdrawNoExam, {unit:'명', pop:mv.wdNoExamList})}
       ${kpiCard('진급시험 보고 퇴원', withdrawTested, {unit:'명', pop:mv.wdTestedList})}
+    </div>
+    <div class="kpi-row c2" style="margin-top:10px">
+      ${kpiCard('1차 얼리버드', waveN['1'], {unit:'명', badgesHtml:'<span class="ca-wait">여름 체스 → 가을 에이스(진급고사 없이)</span>'})}
+      ${kpiCard('2차 정식 진급', waveN['2'], {unit:'명', badgesHtml:`<span class="ca-wait">${cohortSemId===semId?'겨울학기에 반영돼요':'가을 진급고사 → 겨울 에이스'}</span>`})}
     </div>`;
 
   if(ACE_MOVE_FULLLIST.length===0){

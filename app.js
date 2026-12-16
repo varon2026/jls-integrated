@@ -2810,7 +2810,8 @@ function aceMoveCandidates(branchId, semId){
   // 명단을 아직 안 올렸을 뿐인 재원생까지 퇴원으로 잘못 떨어지기 때문. 가을·겨울
   // 두 학기(이 화면이 보는 범위) 안에서 status='withdraw'로 명시된 기록이 있을
   // 때만 진짜 퇴원으로 본다.
-  const relevantSemIds = [cohortSemId, nextSemId(cohortSemId)].filter(Boolean);
+  /* 가을학기를 보는 중이면 가을에 나간 퇴원만 센다. 겨울에 나간 학생까지 넣으면 가을·겨울 숫자가 똑같아진다(2026-12-16). */
+  const relevantSemIds = (semId===cohortSemId ? [cohortSemId] : [cohortSemId, nextSemId(cohortSemId)]).filter(Boolean);
   /* 한 학생이 같은 학기에 기록이 둘일 수 있다(9/10 퇴원 → 10/12 복귀 → 11/26 전출: 퇴원 기록 + 복귀·전출 기록, 운정1 변승우).
      진급 대상자는 사람 수라 한 명으로 세고, 기록은 전출(이관) 기록을 우선한다. */
   const cohortByStu = new Map();
