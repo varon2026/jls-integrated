@@ -994,6 +994,8 @@ python3 -I tools/at_report_make.py 성적.xlsx --title "2026 겨울학기 AT시�
 `성적 입력 · 성적표` 목록에서 시험지가 정해진 줄(고른 시험지 또는 채점 끝난 시험지)의 시험지 칸 옆에 `시험지`·`답지`, Writing 유형이 정해진 줄은 Writing 칸 옆에도 `시험지`·`답지`가 붙는다(`app.js` `ltCapsHtml`·`ltPaperUrl`·`ltAnswerUrl`, 스타일 `.lts-cap`). 둘 다 새 탭.
 - 시험지 = `leveltest/PDF/` 파일. 새 시험지 분원(`LT_NEW_TEST_BRANCHES`)은 `_v2`, '이전 시험지'로 본 학생은 예전 파일. 표(`LT_PAPER_ACE`)는 `leveltest/common.js` `openSelectedPaper()` 와 같아야 한다.
 - 답지 = 채점 화면의 답지 팝업 그대로(`leveltest/index.html?answerFor=시험지&branch=분원`) — 채점 정답과 같은 표. 이전 시험지 학생은 분원을 안 넘겨 예전 정답이 뜬다. Writing 답지 = `Writing_AnswerKey.pdf`.
+- **답지는 새 탭이 아니라 지금 화면 위 팝업**으로 뜬다(`ltAnswerOpen`·`ltAnswerClose`). CHESS·ACE 답지는 투명 iframe 으로 `answerFor` 페이지를 덮어 띄우고, 그 페이지는 iframe 안이면 답지 상자만 남기고 `닫기`를 누르면 부모에 `lt-answer-close` 를 보낸다(`integration.js`). Writing 답지(PDF)는 흰 상자 + 닫기. Esc·바깥 클릭으로도 닫힌다. 시험지는 그대로 새 탭.
+- **새 시험지(v2)·I1 답지에는 옛 서술형 문법 답이 안 나온다**(`chess.js` `showChessAnswerSheet`) — 새 시험지엔 서술형 문법이 없는데 남동탄 L2 답지에 옛 답이 떴다.
 - 같은 날 고친 것: `integration.js` 의 `?answerFor=` 직통이 `window.CURRENT_CHESS_EXAM_KEY` 에 넣어서(실제 변수는 `let`) **CHESS 답지가 한 번도 안 열렸다**. 이름으로 바로 넣게 고침(ACE 진급시험 화면도 이 직통을 씀).
 - 가짜 데이터 + Playwright 로 링크 주소·시험지 고른 뒤 캡슐 생김·D2/E6/M1 답지 팝업만 확인. 실제 PDF 열림·실제 화면은 아직.
 

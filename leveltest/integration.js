@@ -280,7 +280,17 @@
     var appEl = document.getElementById('app');
     if (appEl) { var mo = new MutationObserver(function () { injectSaveBtn(); }); mo.observe(appEl, { childList: true, subtree: true }); }
     if (P.viewId) { renderViewMode(); return; }
-    if (P.answerFor) { showAnswerDirect(P.answerFor); return; }
+    if (P.answerFor) {
+      /* 통합관리 성적 입력의 '답지'는 이 페이지를 투명 iframe 으로 띄워 팝업만 보이게 한다(2026-12-17 운영자: 새 탭 말고 지금 화면에서).
+         그래서 iframe 안이면 팝업 말고는 다 숨기고 바탕을 투명하게, '닫기'·바깥 클릭은 부모에게 닫으라고 알린다. */
+      if (window.parent !== window) {
+        var st = document.createElement('style');
+        st.textContent = 'html,body{background:transparent!important}body>*:not(.answer-modal){display:none!important}';
+        document.head.appendChild(st);
+        window.closeAnswerModal = function () { try { window.parent.postMessage({ type: 'lt-answer-close' }, '*'); } catch (e) {} };
+      }
+      showAnswerDirect(P.answerFor); return;
+    }
     prefill();
     /* 통합관리 성적 입력 화면에서 미리 입력한 인터뷰 값(?iv=L:B,V:C,...)을 채점 화면의 인터뷰 칸에 채운다.
        그 칸(chess-speak-*·chess-read-*)은 '다음'을 눌러 채점 화면이 그려질 때 생기므로 그때까지 지켜본다. */

@@ -1259,7 +1259,8 @@ function showChessAnswerSheet() {
     groups.push(key.slice(i, i + 5));
   }
 
-  const grammarType =
+  /* 새 시험지(v2·I1)에는 서술형 문법 10문항이 없다 — 예전엔 새 시험지 분원 답지에도 옛 서술형 문법 정답이 붙어 나왔다(2026-12-17 발견). */
+  const grammarType = (examKey === "I1" || isChessV2()) ? null :
     (examKey === "D3" || examKey === "D4") ? "D" :
     (/^L[1-4]$/.test(examKey) ? "L" : null);
 

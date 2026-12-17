@@ -4432,8 +4432,24 @@ function ltAnswerUrl(exam,br){
 }
 function ltCapsHtml(exam,br,v2){
   const pu=ltPaperUrl(exam,v2), au=ltAnswerUrl(exam,br);
-  return `<span class="lts-caps">${pu?`<a class="lts-cap" href="${esc(encodeURI(pu))}" target="_blank" rel="noopener">시험지</a>`:''}<a class="lts-cap k" href="${esc(/^leveltest\/PDF/.test(au)?encodeURI(au):au)}" target="_blank" rel="noopener">답지</a></span>`;
+  return `<span class="lts-caps">${pu?`<a class="lts-cap" href="${esc(encodeURI(pu))}" target="_blank" rel="noopener">시험지</a>`:''}<a class="lts-cap k" onclick="ltAnswerOpen('${esc(/^leveltest\/PDF/.test(au)?encodeURI(au):au)}')">답지</a></span>`;
 }
+/* 답지는 새 탭 말고 지금 화면 위에 띄운다(2026-12-17 운영자). CHESS·ACE 답지는 채점 화면 답지 팝업을 투명 iframe 으로
+   (integration.js 가 팝업 말고는 숨기고, 닫기를 누르면 lt-answer-close 메시지를 보냄), Writing 채점 기준은 PDF 를 상자 안에. */
+function ltAnswerOpen(url){
+  ltAnswerClose();
+  const pdf=/\.pdf$/i.test(url), ov=document.createElement('div');
+  ov.id='ltAnsOv';
+  ov.style.cssText='position:fixed;inset:0;z-index:10000;'+(pdf?'background:rgba(20,18,40,.45);display:flex;align-items:center;justify-content:center':'');
+  ov.innerHTML=pdf
+    ?`<div style="position:relative;width:min(1000px,92vw);height:90vh;background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.25)"><button onclick="ltAnswerClose()" style="position:absolute;right:14px;top:12px;z-index:1;border:0;background:#8a73e0;color:#fff;font-weight:700;border-radius:10px;padding:8px 16px;cursor:pointer">닫기</button><iframe src="${url}" style="width:100%;height:100%;border:0"></iframe></div>`
+    :`<iframe src="${url}" allowtransparency="true" style="width:100%;height:100%;border:0;background:transparent"></iframe>`;
+  if(pdf) ov.addEventListener('click',e=>{ if(e.target===ov) ltAnswerClose(); });
+  document.body.appendChild(ov);
+}
+function ltAnswerClose(){ const o=document.getElementById('ltAnsOv'); if(o) o.remove(); }
+window.addEventListener('message',e=>{ if(e.data&&e.data.type==='lt-answer-close') ltAnswerClose(); });
+document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&document.getElementById('ltAnsOv')) ltAnswerClose(); });
 function ltChessWin(){
   return new Promise((res,rej)=>{
     if(_ltChessF&&_ltChessF.contentWindow&&_ltChessF.contentWindow.chessAnswerKeyFor) return res(_ltChessF.contentWindow);
