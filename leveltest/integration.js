@@ -260,7 +260,9 @@
     var chessTests = ['I1', 'D1', 'D2', 'D3', 'D4', 'L1', 'L2', 'L3', 'L4'];
     if (chessTests.indexOf(title) >= 0) {
       if (typeof showChessAnswerSheet === 'function') {
-        window.CURRENT_CHESS_EXAM_KEY = title;
+        /* chess.js 의 CURRENT_CHESS_EXAM_KEY 는 let 이라 window.○○ 로 넣으면 안 바뀐다 — 예전엔 이 직통 진입으로
+           CHESS 답지가 한 번도 안 열렸다(2026-12-17 성적 입력 '답지' 버튼 만들다 발견). 이름으로 바로 넣는다. */
+        CURRENT_CHESS_EXAM_KEY = title;
         showChessAnswerSheet();
       }
       return;

@@ -4356,14 +4356,20 @@ function ltScoreMain(){
       const ready=st==='wait' && pk.exam && (!isC || pk.wtype);
       btn=st==='wait'?`<button class="lts-bt ${ready?'f':'off'}" ${ready?`onclick="ltStart('${r.id}')"`:'disabled'}>채점 시작</button>`:'';
     }
+    /* 시험지·답지 캡슐(2026-12-17 운영자 요청) — 시험지가 정해진 줄에만 붙인다. 채점 끝난 줄은 저장된 시험지 기준,
+       '이전 시험지'로 본 학생은 예전 PDF·예전 정답(분원을 안 넘겨 v1 로 열림). */
+    { const ex=st==='done'?res.exam_key:ltPick(r.id).exam, v2=!old && LT_NEW_TEST_BRANCHES.indexOf(r.branch_id)>=0;
+      const wt=st==='done'?res.wt:ltPick(r.id).wtype;
+      if(ex) examCell=`<div class="lts-pc">${examCell}${ltCapsHtml(ex,v2?r.branch_id:'',v2)}</div>`;
+      if(wt && LT_WTYPE[wt] && (st==='done'?res.report_type==='chess':LT_CHESS_EXAMS.indexOf(ex)>=0)) wCell=`<div class="lts-pc">${wCell}${ltCapsHtml('Writing Type'+wt,'',true)}</div>`; }
     const hasSc=st==='done'&&res.total_score!=null&&res.total_score!=='';
     /* 점수 칸: 레벨은 굵게, 점수는 그 아래 작게. 아직 채점 전이면 줄 하나(—) */
     const sc=st==='done'&&(res.assigned_level||hasSc)?`<div class="lts-sc">${res.assigned_level?`<b>${esc(res.assigned_level)}</b>`:''}${hasSc?`<i>${esc(res.total_score)}점</i>`:''}</div>`:'<span class="lts-none">—</span>';
-    return `<tr><td class="lts-t">${when}</td><td class="lts-nm"><span class="lts-n">${esc(r.student_name||'')}</span><span class="lts-g">${esc([r.grade,r.school].filter(Boolean).join(' · '))}</span>${old?'<span class="lts-old">이전 시험지</span>':''}</td>${isAdmin?`<td class="lts-b">${esc(brName(r.branch_id))}</td>`:''}<td>${examCell}</td><td>${wCell}</td><td class="lts-s">${sc}</td><td class="lts-a">${btn}</td></tr>`;
+    return `<tr><td class="lts-t">${when}</td><td class="lts-nm"><span class="lts-n">${esc(r.student_name||'')}</span><span class="lts-g">${esc([r.grade,r.school].filter(Boolean).join(' · '))}</span>${old?'<span class="lts-old">이전 시험지</span>':''}</td>${isAdmin?`<td class="lts-b">${esc(brName(r.branch_id))}</td>`:''}<td class="lts-ec">${examCell}</td><td class="lts-ec">${wCell}</td><td class="lts-s">${sc}</td><td class="lts-a">${btn}</td></tr>`;
   }).join('');
   const label={today:'오늘',week:'이번 주',sem:'이번 학기'}[p], nc=isAdmin?7:6;
   return `<div class="lts-line">${label} 시험 <b>${list.length}명</b> · 채점 대기 <b>${nWait}명</b> · 채점 완료 <b>${nDone}명</b>${nBefore?` · 시험 전 <b>${nBefore}명</b>`:''}${nOld?` · 이전 시험지 <b>${nOld}명</b>`:''}</div>
-    <div class="lts-box"><table class="lts-tb"><thead><tr><th style="width:84px">시간</th><th style="width:250px">학생</th>${isAdmin?'<th style="width:90px">분원</th>':''}<th style="width:190px">시험지</th><th style="width:210px">Writing</th><th style="width:96px">점수</th><th style="width:190px">성적표</th></tr></thead>
+    <div class="lts-box"><table class="lts-tb"><thead><tr><th style="width:84px">시간</th><th style="width:250px">학생</th>${isAdmin?'<th style="width:90px">분원</th>':''}<th style="width:300px">시험지</th><th style="width:310px">Writing</th><th style="width:96px">점수</th><th style="width:190px">성적표</th></tr></thead>
     <tbody>${rows||`<tr><td colspan="${nc}" class="lts-empty">${label} 시험 볼 학생이 없어요</td></tr>`}</tbody></table></div>
     ${list.length>CAP?`<div class="lts-more">${CAP}명까지만 보여요. 이름으로 찾으면 줄어요.</div>`:''}`;
 }
@@ -4409,6 +4415,25 @@ function ltPaperNext(rid){
    (정답표를 여기에 따로 베끼면 시험지가 바뀔 때 어긋난다). 그 페이지를 숨은 iframe 으로 한 번만 열어 함수를 부른다.
    영역 이름·문항 범위는 chess.js 의 배점표(chessTrueScoreRows·getProfile)와 같은 값이라, 거기가 바뀌면 여기도 같이 고칠 것. */
 let _ltChessF=null;
+/* 시험지 PDF 주소 — leveltest/common.js openSelectedPaper() 의 표와 같아야 한다(새 시험지 분원은 _v2 파일). */
+const LT_PAPER_ACE={'E6':'[JLS Academic Achievement Assessment] E6.pdf','M1(일반형)':'[JLS Academic Achievement Assessment] M.pdf','M2(일반형)':'[JLS Academic Achievement Assessment] M.pdf','M1,M2(일반형)':'[JLS Academic Achievement Assessment] M.pdf','M(일반형)':'[JLS Academic Achievement Assessment] M.pdf',
+  'M1(수능형)':'ACE 신규모집 M1(고1수능) 문제지_중1.pdf','M2(수능형)':'ACE 신규모집 M2(고1수능) 문제지_중2.pdf','M3(고1형)':'ACE 신규모집 M3(고1수능) 문제지_중3.pdf','M3(고2형)':'ACE 신규모집 M3(고2수능) 문제지_중3.pdf','Voca & Translation':'[JLS Academic Achievement Assessment] Voca & Translation_0116.pdf'};
+function ltPaperUrl(exam,v2){
+  let m=String(exam||'').match(/^Writing Type(\d)$/); if(m) return 'leveltest/PDF/Writing_Type'+m[1]+'.pdf';
+  if(LT_PAPER_ACE[exam]) return 'leveltest/PDF/'+LT_PAPER_ACE[exam];
+  if(/^(I1|D[1-4]|L[1-4])$/.test(exam)){ if(exam==='I1'||v2) return 'leveltest/PDF/'+exam+'_v2.pdf'; return 'leveltest/PDF/'+exam+'.pdf'; }
+  return '';
+}
+/* 답지는 채점 화면의 답지 팝업을 그대로 쓴다(leveltest ?answerFor= 직통 — 채점 정답과 같은 표라 어긋날 일이 없다). Writing 은 채점 기준 PDF. */
+function ltAnswerUrl(exam,br){
+  if(/^Writing Type/.test(exam)) return 'leveltest/PDF/Writing_AnswerKey.pdf';
+  const t=exam==='M1,M2(일반형)'?'M1(일반형)':exam;
+  return 'leveltest/index.html?answerFor='+encodeURIComponent(t)+(br?'&branch='+encodeURIComponent(br):'');
+}
+function ltCapsHtml(exam,br,v2){
+  const pu=ltPaperUrl(exam,v2), au=ltAnswerUrl(exam,br);
+  return `<span class="lts-caps">${pu?`<a class="lts-cap" href="${esc(encodeURI(pu))}" target="_blank" rel="noopener">시험지</a>`:''}<a class="lts-cap k" href="${esc(/^leveltest\/PDF/.test(au)?encodeURI(au):au)}" target="_blank" rel="noopener">답지</a></span>`;
+}
 function ltChessWin(){
   return new Promise((res,rej)=>{
     if(_ltChessF&&_ltChessF.contentWindow&&_ltChessF.contentWindow.chessAnswerKeyFor) return res(_ltChessF.contentWindow);
