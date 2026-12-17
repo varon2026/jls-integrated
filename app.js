@@ -3127,6 +3127,9 @@ function ltMetrics(recs){
     if(st==='canceled') canceled++;
     else if(st==='noshow') noshow++;
     else if(st==='parent_only') parentOnly++;   // 학부모만 참석 — 시험 안 봤으니 응시/합격 아님
+    /* 취소·노쇼인데 등록 칸이 '미등록'으로 남은 예약이 있다(2026-12 기준 14건, 장안 우하은 등). 예전엔 취소로도 세고
+       응시·미등록으로도 세서 조회의 '미등록·미통과'에 취소 학생이 끼었다. 시험을 안 봤으니 취소·노쇼에서만 센다(isAttended 와 같은 기준). */
+    if(st==='canceled' || st==='noshow') return;
     // 시험을 본 상태(참석): 학부모만참석은 제외. attended 또는 등록/미등록/미통과/다음학기대기 판정이 있으면 참석
     if(st!=='parent_only' && (st==='attended' || en==='enrolled' || en==='not_enrolled' || en==='failed' || en==='waiting_next')) attended++;
     if(en==='enrolled' && st!=='parent_only') enrolled++;
@@ -4068,10 +4071,10 @@ const LQ_PRED={
   all:()=>true,
   up:r=>{ const st=r.status; return st!=='canceled'&&st!=='noshow'&&st!=='attended'&&st!=='parent_only'&&!LQ_DONE.includes(r.enrolled)&&String(r.reserved_date||'').slice(0,10)>ltTodayStr(); },
   att:isAttended,
-  enr:r=>r.enrolled==='enrolled'&&r.status!=='parent_only',
+  enr:r=>r.enrolled==='enrolled'&&!['parent_only','canceled','noshow'].includes(r.status),
   pend:r=>isAttended(r)&&!LQ_DONE.includes(r.enrolled),
-  waitn:r=>r.enrolled==='waiting_next'&&r.status!=='parent_only',
-  ne:r=>(r.enrolled==='not_enrolled'||r.enrolled==='failed')&&r.status!=='parent_only',
+  waitn:r=>r.enrolled==='waiting_next'&&!['parent_only','canceled','noshow'].includes(r.status),
+  ne:r=>(r.enrolled==='not_enrolled'||r.enrolled==='failed')&&!['parent_only','canceled','noshow'].includes(r.status),
   ns:r=>r.status==='noshow'||r.status==='canceled'
 };
 function lqCounts(s){ return { all:s.length, up:s.filter(LQ_PRED.up).length, pend:s.filter(LQ_PRED.pend).length }; }
@@ -4857,9 +4860,9 @@ const TIP_PRED={
   booked:()=>true, attended:isAttended,
   passed:r=>isAttended(r)&&r.enrolled!=='failed',
   enrolled:r=>r.enrolled==='enrolled'&&r.status!=='parent_only',
-  notenr:r=>r.enrolled==='not_enrolled'&&r.status!=='parent_only',
+  notenr:r=>r.enrolled==='not_enrolled'&&!['parent_only','canceled','noshow'].includes(r.status),
   failed:r=>r.enrolled==='failed'&&r.status!=='parent_only',
-  waitn:r=>r.enrolled==='waiting_next'&&r.status!=='parent_only',
+  waitn:r=>r.enrolled==='waiting_next'&&!['parent_only','canceled','noshow'].includes(r.status),
   noshow:r=>r.status==='noshow', canceled:r=>r.status==='canceled', parent:r=>r.status==='parent_only'
 };
 function ltTipScope(){
@@ -5050,7 +5053,7 @@ function renderLtStats(){
   const yl=yrs.map(y=>`<div class="${y.n?'':'cur'}">${esc(semNameFromId(y.id))}<small>${y.has?'등록률 '+laPct(y.rate):'&nbsp;'}</small></div>`).join('');
   const brf=scope.filter(r=>lqTrack(r).k==='brf'), oth=scope.filter(r=>lqTrack(r).k!=='brf');
   const tb=(l,s)=>{ const x=laEnrOf(s); return `<div class="la-tb"><div class="l">${l}</div><div class="v">${x.m.attended?laPct(x.enr):'-'}</div><div class="r">응시 ${x.m.attended} · 등록 ${x.m.enrolled}</div></div>`; };
-  const ne=scope.filter(r=>r.enrolled==='not_enrolled'&&r.status!=='parent_only');
+  const ne=scope.filter(r=>r.enrolled==='not_enrolled'&&!['parent_only','canceled','noshow'].includes(r.status));
   const rc={}; LT_NOTENR_REASONS.forEach(k=>rc[k]=0);
   ne.forEach(r=>{ const v=String(r.not_enrolled_reason||'').trim(); const k=LT_NOTENR_REASONS.includes(v)?v:(v===LT_AUTO_REASON?'기간 경과(자동)':v?'직접입력':'사유 없음'); rc[k]=(rc[k]||0)+1; });
   const rk=Object.keys(rc).filter(k=>rc[k]||LT_NOTENR_REASONS.includes(k)), rMax=Math.max(1,...rk.map(k=>rc[k]));
