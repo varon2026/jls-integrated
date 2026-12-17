@@ -7966,7 +7966,11 @@ function renderTeacherAward(){
     el('content').innerHTML = `
       <div class="page-head"><h2>시상관리</h2><div class="sub">${esc(b?b.name:'')} · ${esc(teacher)} 선생님</div></div>
       ${awardViewToggle('teacher')}
-      ${emptyState('이번 학기 담당 반이 없습니다','전체명단이 업로드되면 담당 반이 표시됩니다.')}`;
+      ${emptyState('이번 학기 담당 반이 없습니다','전체명단이 업로드되면 담당 반이 표시됩니다.')}
+      <div style="margin-top:16px">${awardVoteCard(branchId, semId, 'best_book', 'BEST BOOK', '#e2557a', (db.awardEntries||[]).filter(e=>e.branchId===branchId && e.semesterId===semId), 'all')}</div>`;
+    /* 그 학기에 반이 없는 담임(학기 중간에 새로 온 선생님 — 2026-12 강현수)도 BEST BOOK 투표는
+       할 수 있게 투표 카드만 띄운다. 예전엔 '담당 반이 없습니다'만 떠서 가을 베스트북 투표를 못 했다.
+       이런 담임은 투표해야 하는 사람(미투표 명단)에는 안 넣고, 투표하면 완료 명단에만 뜬다(awardEligibleVoters). */
     return;
   }
   if(!AWARD_SCORE_CACHE[semId]){
@@ -10704,8 +10708,11 @@ function awardDisplayName(u){ return (u&&(u.teacherName||u.username))||''; }
 function awardEligibleVoters(branchId, semId, category){
   const roles = category==='best_book' ? ['branch','teacher'] : ['branch'];
   const semTeachers = new Set(activeRecordsOf(branchId, semId).map(r=>r.teacher).filter(Boolean));
+  /* 반이 없는 담임이라도 이미 투표했으면 넣는다(완료 명단에 보이게) — 안 넣으면 그 표가 득표에는 잡히는데
+     투표한 사람 목록엔 안 떠서 헷갈린다. 투표 안 한 반 없는 담임은 여전히 빠져서 '전원 투표' 확정을 안 막는다. */
+  const votedNames = new Set((db.awardVotes||[]).filter(v=>v.branchId===branchId && v.semesterId===semId && v.category===category).map(v=>v.voterUsername));
   return (db.users||[]).filter(u=>u.branchId===branchId && roles.includes(u.role) && u.active!==false
-      && (u.role!=='teacher' || semTeachers.has(u.teacherName)))
+      && (u.role!=='teacher' || semTeachers.has(u.teacherName) || votedNames.has(u.username)))
     .map(u=>({username:u.username, name:awardDisplayName(u)}));
 }
 /* 1인 최대 표 수 — BEST BOOK은 5표·BEST SPEECH는 3표(2026-12-17 운영자 변경, 그전엔 3표·2표).

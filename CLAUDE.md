@@ -1032,6 +1032,10 @@ python3 -I tools/at_report_make.py 성적.xlsx --title "2026 겨울학기 AT시�
 - 숫자는 분원 인원마감표 맨 밑 합계와 같은 `monthlyClosing` 으로 센다. `학기말 = 마지막 달 (월초+신규+전입) − 퇴원 − 전출`. 진행 중 학기는 현재까지 기준. 고른 첫 학기는 바로 앞 학기를 비교용으로 읽는다(시트는 안 만듦).
 - 가짜 데이터(체스 3명 이관·미등록 1·타 분원 이동 1·복귀 1)로 숫자·사유·엑셀 모양만 확인. 실제 Supabase 화면으로는 아직 못 봄.
 
+### 시상관리 — 반 없는 담임의 BEST BOOK 투표 (2026-12-17)
+
+BEST BOOK 은 **분원관리자 5표·담임 5표**, BEST SPEECH 는 **분원관리자 3표**(`awardMaxVotes`). 그 학기에 반이 없는 담임(학기 중간에 온 선생님 — 서수원 James강현수, 가을엔 반 없음)은 예전엔 '담당 반이 없습니다'만 떠서 투표를 못 했다. 지금은 그 화면 아래에 **BEST BOOK 투표 카드만** 뜬다(`renderTeacherAward`). 이런 담임은 '미투표' 명단에는 안 넣고(전원 투표 확정을 막지 않게), 투표하면 '완료' 명단에 뜬다(`awardEligibleVoters` 의 `votedNames`). 실제 화면으로는 아직 못 봄.
+
 ## 8-14. 변경 이력 안전망 — 데이터가 사라졌다고 하면 여기부터 (2026-12-15)
 
 `change_audit` 표가 **semester_records · students · student_movements · counseling_histories · level_test_reservations · level_test_results** 의 수정·삭제를 DB 트리거로 자동 기록한다(바뀌기 전 값 `old_row`, 바뀐 값 `new_row`). 앱 코드와 무관하게 어떤 화면·업로드가 덮어써도 남는다. 값이 같은 저장은 기록하지 않는다. 웹 키로는 못 읽고(RLS 정책 없음) Supabase SQL Editor 에서만 본다. 조회·되돌리기 예시는 `sql/change_audit.sql`.
