@@ -4671,7 +4671,14 @@ function ltBulkHtml(){
   const subs=LT_BK_STEPS.map(s=>`<i class="${B.sub===s[0]?'on':''}" onclick="ltBkSub('${s[0]}')">${s[1]}</i>`).join('');
   const rows=B.exam?g[B.exam]:[];
   let body='', foot='';
-  if(!B.exam) body='<div class="lse-empty">오늘 입력할 학생이 없어요</div>';
+  if(!B.exam){
+    /* 학생이 없는 이유를 같이 알려 준다 — '오늘 입력할 학생이 없어요'만 떠서 고장인 줄 알았다(2026-12-17 서수원: 남은 학생이 전부 시험 전·ACE). */
+    const R=ltScoreRange(), left=ltScoreList().filter(r=>!ltResults[r.id]);
+    const fut=left.filter(r=>String(r.reserved_date||'').slice(0,10)>R.today).length;
+    const ace=left.filter(r=>String(r.reserved_date||'').slice(0,10)<=R.today).length;
+    const why=[fut?`아직 시험 전 ${fut}명`:'', ace?`ACE·기타 시험지 ${ace}명 (학생별로 채점)`:''].filter(Boolean).join(' · ');
+    body=`<div class="lse-empty">일괄 입력할 학생이 없어요<br><small style="color:#9a96ad">일괄 입력은 시험 본 날이 지났고 아직 채점 안 한 CHESS 학생만 나와요${why?'<br>남은 학생: '+why:''}</small></div>`;
+  }
   else if(B.exam==='none') body=`<div class="lbk-note">시험지를 고르면 그 시험지 탭으로 옮겨져요</div><table class="lbk-tb"><tbody>${rows.map(r=>`<tr data-rid="${r.id}">${ltBkName(r)}<td><select class="lse-sel" onchange="ltPickSet('${r.id}','exam',this.value)"><option value="">시험지 선택</option>${ltExamOpts(r.grade,r.branch_id).map(o=>`<option>${esc(o)}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table>`;
   else if(B.sub==='iv') body=ltBkIv(B.exam,rows);
   else if(B.sub==='paper') body=ltBkPaper(B.exam,rows);
