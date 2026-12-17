@@ -3560,7 +3560,7 @@ function waitNotEnrolledOpen(resId){
     <div style="font-weight:800;font-size:16px;margin-bottom:4px">미등록 처리</div>
     <div style="font-size:13px;color:#667;line-height:1.6;margin-bottom:14px">${esc(r.student_name||'')} 학생을 <b>미등록</b>으로 처리합니다. 레벨테스트 현황에서도 '다음학기 대기' → '미등록'으로 바뀝니다.</div>
     <label style="font-size:12.5px;font-weight:700;color:#556">미등록 사유</label>
-    <textarea id="waitNoReason" rows="3" placeholder="예: 타 학원 등록 / 이사 / 연락 두절 등" style="width:100%;padding:9px 11px;margin-top:5px;border:1px solid #dcdce6;border-radius:9px;resize:vertical;font:inherit"></textarea>
+    <div class="wait-reason" style="display:grid;gap:6px;margin-top:5px">${ltReasonPick('waitNoReason','')}</div>
     <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:18px">
       <button class="btn-sm" style="border:1px solid #dcdce6;background:#fff;border-radius:9px;padding:8px 14px;cursor:pointer" onclick="waitModalClose()">취소</button>
       <button class="btn-sm" style="border:1px solid #c0504d;background:#c0504d;color:#fff;border-radius:9px;padding:8px 14px;font-weight:700;cursor:pointer" onclick="waitNotEnrolledConfirm('${resId}')">미등록 처리</button>
@@ -3568,7 +3568,7 @@ function waitNotEnrolledOpen(resId){
 }
 async function waitNotEnrolledConfirm(resId){
   if(!curCanEdit()){ toast('수정 권한이 없습니다','err'); return; }
-  const reason=($('waitNoReason')&&$('waitNoReason').value.trim())||'';
+  const reason=ltReasonVal('waitNoReason');
   if(!reason){ toast('미등록 사유를 입력하세요','err'); return; }
   // 대기 학기 보존 — 어느 학기 대기였다가 안 왔는지가 전형 현황에 필요
   const r0=reservations.find(x=>x.id===resId);
@@ -5595,7 +5595,7 @@ function resEditPanel(r){
         </div></div>
         ${en==='failed'?`<div class="re-hint">성적 미달로 등록 불가 — 등록률 계산에서 제외돼요. 점수는 채점 결과가 자동 표시됩니다.</div>`:''}
         ${en==='waiting_next'?`<div class="re-row"><span class="re-l">대기 학기</span><select id="bk_wait_${r.id}" class="re-in" onchange="setWaitSemester('${r.id}',this.value)">${waitSemListFor(r).map(s=>`<option value="${s.id}" ${s.id===(r.wait_semester||resNextSemId(r))?'selected':''}>${esc(s.name)}</option>`).join('')}</select></div><div class="re-hint wait">시험은 통과, 다음 학기 등록 예정 — 해당 학기가 되면 로그인 시 상단에 연락 대상으로 떠요. (이번 학기 등록률엔 미등록으로 포함)</div>`:''}
-        ${en==='not_enrolled'?`<div class="re-row"><span class="re-l">미등록 사유</span><input id="bk_reason_${r.id}" class="re-in" value="${esc(r.not_enrolled_reason||'')}" placeholder="예: 거리·시간·비용"><button class="re-save" onclick="saveResReason('${r.id}')">저장</button></div>`:''}
+        ${en==='not_enrolled'?`<div class="re-row"><span class="re-l">미등록 사유</span>${ltReasonPick('bk_reason_'+r.id, r.not_enrolled_reason)}<button class="re-save" onclick="saveResReason('${r.id}')">저장</button></div>`:''}
         <div class="re-row"><span class="re-l">날짜 이동</span><input id="bk_date_${r.id}" class="re-in re-date" type="date" value="${esc(String(r.reserved_date||'').slice(0,10))}"><input id="bk_time_${r.id}" class="re-in re-time" type="time" value="${esc(String(r.reserved_time||'').slice(0,5))}"><button class="re-save" onclick="moveReservation('${r.id}')">이동</button></div>
         <div class="re-row"><span class="re-l">레벨테스트</span><button class="re-score" onclick="openScoreTest('${r.id}')">채점하기</button>${ltResults[r.id]?`<button class="re-score-view" onclick="openScoreView('${ltResults[r.id].id}')">성적표 보기</button>`:''}</div>
         <div class="re-row"><span class="re-l">학부모 문자</span><button class="re-sms" onclick="openSms('${r.id}')">예약 안내 문자 복사</button></div>
@@ -5903,7 +5903,25 @@ function resAutoWaitInfo(r, semId){
      +'<button style="'+b+';border:1px solid #e2dcf2;background:#fff;color:#7b7488" onclick="resKeepEnrolled(\''+r.id+'\')">아니요, 이미 등록했습니다</button>'
      +'<button style="'+b+';border:1px solid #8b6ee8;background:#8b6ee8;color:#fff;font-weight:800" onclick="waitModalClose()">확인</button></div>');
 }
-async function saveResReason(id){ const el=$('bk_reason_'+id); const v=el?el.value.trim():''; const ok=await updateReservation(id,{not_enrolled_reason:v||null}); if(ok) toast('사유 저장됨 ✓'); }
+/* 미등록 사유 — 고르는 목록 + 직접입력 (2026-12-17 운영자, 김유정비엠님 화면의 목록을 그대로 씀).
+   예전엔 아무 글이나 적는 칸이라 '사유별 몇 명'을 셀 수 없었다. 저장은 예전과 같은 not_enrolled_reason
+   글자 칸 하나 — 목록에서 고르면 그 글자가, 직접입력이면 적은 글이 들어간다. 그래서 예전에 적어 둔 사유나
+   자동 미등록(LT_AUTO_REASON)·'입학 취소' 같은 목록 밖 글은 '직접입력'으로 그대로 보인다. */
+const LT_NOTENR_REASONS=['레벨불만','학생레벨파악','기존학원유지','요일/시간대 불가','인원마감'];
+function ltReasonPick(pfx, cur){
+  cur=String(cur||'').trim();
+  const known=LT_NOTENR_REASONS.includes(cur), other=!!cur && !known;
+  const opts='<option value="">선택</option>'+LT_NOTENR_REASONS.map(x=>`<option ${x===cur?'selected':''}>${esc(x)}</option>`).join('')
+    +`<option value="__etc" ${other?'selected':''}>직접입력</option>`;
+  return `<select id="${pfx}_sel" class="re-in" onchange="const t=$('${pfx}_txt');t.style.display=this.value==='__etc'?'':'none';if(this.value==='__etc')t.focus()">${opts}</select>`
+    +`<input id="${pfx}_txt" class="re-in" style="${other?'':'display:none'}" value="${other?esc(cur):''}" placeholder="사유를 적어 주세요">`;
+}
+function ltReasonVal(pfx){
+  const s=$(pfx+'_sel'); if(!s) return '';
+  if(s.value==='__etc'){ const t=$(pfx+'_txt'); return t?t.value.trim():''; }
+  return s.value;
+}
+async function saveResReason(id){ const v=ltReasonVal('bk_reason_'+id); const ok=await updateReservation(id,{not_enrolled_reason:v||null}); if(ok) toast('사유 저장됨 ✓'); }
 async function saveResInfo(id){
   const g=k=>{ const e=$(k+id); return e?e.value.trim():''; };
   const name=g('bk_en_');

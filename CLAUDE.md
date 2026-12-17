@@ -1036,6 +1036,12 @@ python3 -I tools/at_report_make.py 성적.xlsx --title "2026 겨울학기 AT시�
 
 BEST BOOK 은 **분원관리자 5표·담임 5표**, BEST SPEECH 는 **분원관리자 3표**(`awardMaxVotes`). 그 학기에 반이 없는 담임(학기 중간에 온 선생님 — 서수원 James강현수, 가을엔 반 없음)은 예전엔 '담당 반이 없습니다'만 떠서 투표를 못 했다. 지금은 그 화면 아래에 **BEST BOOK 투표 카드만** 뜬다(`renderTeacherAward`). 이런 담임은 '미투표' 명단에는 안 넣고(전원 투표 확정을 막지 않게), 투표하면 '완료' 명단에 뜬다(`awardEligibleVoters` 의 `votedNames`). 실제 화면으로는 아직 못 봄.
 
+### 레벨테스트 — CHESS 문항 유형 · 미등록 사유 목록 (2026-12-17)
+
+김유정비엠님 엑셀(`CHESS_채점규칙_v1` · `ACE_채점규칙_v1` 등)을 우리 코드와 대조했다. **CHESS D1~L4 정답은 한 문항도 안 다르다**(같은 시험지). ACE 는 E6·M1M2 일반형·M2 수능형·M3 고2형 정답이 같고, **M1 수능형은 45문항 중 38개가 달라 다른 시험지** — 운영자 확인으로 **우리 사이트에 올린 시험지가 기준**이라 그 엑셀의 M1 수능 정답은 안 쓴다. 그쪽엔 M3 고1형이 없다(우리만 있음). 레벨컷은 그쪽이 우리가 고치기 전 값이라 안 가져왔다.
+- **CHESS 문항별 유형**: `leveltest/chess.js` 의 `CHESS_QTYPE_V2`(D1~L4 × 33문항 `[영역, 기능영역, 세부 유형]`) + `chessQType(시험, 인덱스)`. 채점·레벨에는 안 쓰고 **취약점 표시용**이다(레벨테스트 조회 탭 개편에서 쓸 예정). I1 은 원본에 없어 null. 그쪽 엑셀은 D3~L4 에 서술형 문법 G1~G10 을 '성적표에만' 넣어 두었는데, 우리 새 시험지에 실제로 있는지는 **확인 안 됨**.
+- **미등록 사유**: 글자 칸 → 목록 + 직접입력(`app.js` `LT_NOTENR_REASONS`·`ltReasonPick`·`ltReasonVal`). 목록 = 레벨불만 · 학생레벨파악 · 기존학원유지 · 요일/시간대 불가 · 인원마감. 저장은 예전과 같은 `not_enrolled_reason` 글자 칸이라 표 변경 없음. 목록 밖 글(예전 사유·`기간 경과(자동)`·`입학 취소`)은 '직접입력'으로 그대로 보인다. 쓰는 곳: 예약 상세의 미등록 사유 줄, 대기명단 `미등록` 팝업. 함수만 브라우저에서 확인(고른 값·직접입력·예전 글 표시), 실제 화면은 아직.
+
 ## 8-14. 변경 이력 안전망 — 데이터가 사라졌다고 하면 여기부터 (2026-12-15)
 
 `change_audit` 표가 **semester_records · students · student_movements · counseling_histories · level_test_reservations · level_test_results** 의 수정·삭제를 DB 트리거로 자동 기록한다(바뀌기 전 값 `old_row`, 바뀐 값 `new_row`). 앱 코드와 무관하게 어떤 화면·업로드가 덮어써도 남는다. 값이 같은 저장은 기록하지 않는다. 웹 키로는 못 읽고(RLS 정책 없음) Supabase SQL Editor 에서만 본다. 조회·되돌리기 예시는 `sql/change_audit.sql`.
