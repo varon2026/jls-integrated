@@ -4962,6 +4962,11 @@ function laScope(semId, opt){
     return true;
   });
 }
+/* 시험지 이름 — M1·M2 일반형은 같은 시험지 한 장인데(CLAUDE.md '레벨테스트 일반형 시험지 PDF'), examLabel 은 중1·중2 학생만
+   M1(일반형)/M2(일반형)으로 나눠 '6학년'처럼 학년이 다르게 적힌 학생은 'M1,M2(일반형)' 줄이 따로 생겼다. 분석에선 한 줄로 묶는다. */
+function laExam(r){ const k=examLabel(r); return (/일반형/.test(k)&&/M1|M2/.test(k))?'M1·M2(일반형)':k; }
+/* 학년 — 분원이 '6학년'처럼 초/중 없이 적은 것도 있어서(gradeKey 는 못 읽음) 숫자만 있으면 초등으로 본다 */
+function laGrade(r){ const g=gradeKey(r.grade); if(GRADE_ORDER.includes(g)) return g; const m=String(r.grade||'').match(/^\s*(\d)\s*학년/); return m?'초'+m[1]:g; }
 function laPct(v){ return Math.round(v)+'%'; }
 function laPill(cur, prev, unit){
   if(prev==null) return '';
@@ -5023,10 +5028,10 @@ function renderLtStats(){
   const months={}; att.forEach(r=>{ const ym=String(r.reserved_date||'').slice(0,7); if(ym)(months[ym]=months[ym]||[]).push(r); });
   const mk=Object.keys(months).sort(); const mMax=Math.max(1,...mk.map(k=>months[k].length));
   const mc=mk.map(k=>{ const s=months[k], e=s.filter(r=>r.enrolled==='enrolled').length; return `<div class="la-mcol"><div class="bs"><i style="height:${s.length/mMax*120}px;background:#e6e3f4"></i><i style="height:${e/mMax*120}px;background:#6b5fb5"></i></div><div class="ml">${+k.slice(5)}월<small>${s.length}명 중 ${e}명 · ${laPct(laEnrOf(s).enr)}</small></div></div>`; }).join('');
-  const ex={}; att.forEach(r=>{ const k=examLabel(r); if(k)(ex[k]=ex[k]||[]).push(r); });
+  const ex={}; att.forEach(r=>{ const k=laExam(r); if(k)(ex[k]=ex[k]||[]).push(r); });
   const exRows=Object.keys(ex).map(k=>({k,s:ex[k],t:lqType(ex[k][0])})).sort((a,b)=> (a.t===b.t?0:a.t==='chess'?-1:1) || a.k.localeCompare(b.k,'ko'));
   const exH=exRows.map(({k,s,t})=>{
-    const gs=[...new Set(s.map(r=>gradeKey(r.grade)).filter(Boolean))].sort((a,b)=>GRADE_ORDER.indexOf(a)-GRADE_ORDER.indexOf(b));
+    const gs=[...new Set(s.map(r=>laGrade(r)).filter(Boolean))].sort((a,b)=>GRADE_ORDER.indexOf(a)-GRADE_ORDER.indexOf(b));
     const sc=s.map(scoreOf).filter(v=>v!=null&&!isNaN(+v)).map(Number), av=sc.length?(sc.reduce((a,b)=>a+b,0)/sc.length).toFixed(1):'-';
     const x=laEnrOf(s), m=k.match(/^(.*?)\((.+)\)$/);
     return `<tr><td class="nm"><span class="la-dot ${t==='chess'?'c':'a'}"></span>${m?`${esc(m[1])}<span class="tg">${esc(m[2])}</span>`:esc(k)}</td><td class="mut2">${gs.length>1?gs[0]+'~'+gs[gs.length-1]:(gs[0]||'-')}</td><td>${s.length}</td><td>${av}</td><td>${x.m.enrolled}</td><td><div class="la-rate"><div class="tr"><i style="width:${Math.min(100,x.enr)}%"></i></div><b>${laPct(x.enr)}</b></div></td></tr>`;
@@ -5036,7 +5041,7 @@ function renderLtStats(){
       <div class="la-sep"></div><div class="la-ct s">월별<small>시험 본 달</small></div>${mk.length?`<div class="la-mc">${mc}</div>`:'<div class="la-none">응시한 학생이 없어요</div>'}</div>
     <div class="la-card"><div class="la-ct">시험지별<small>어느 시험지를 몇 명이 봤나</small></div>${exRows.length?`<table class="la-t"><thead><tr><th>시험지</th><th>대상</th><th>응시</th><th>평균</th><th>등록</th><th>등록률</th></tr></thead><tbody>${exH}</tbody></table><div class="la-lg"><span><span class="la-dot c"></span>CHESS</span><span><span class="la-dot a"></span>ACE</span></div>`:'<div class="la-none">채점된 시험지가 없어요</div>'}</div></div>`;
   /* 학년별 / 작년과 비교 / 설명회·사유 */
-  const gm={}; att.forEach(r=>{ const g=gradeKey(r.grade); if(g)(gm[g]=gm[g]||[]).push(r); });
+  const gm={}; att.forEach(r=>{ const g=laGrade(r); if(g)(gm[g]=gm[g]||[]).push(r); });
   const gks=Object.keys(gm).sort((a,b)=>GRADE_ORDER.indexOf(a)-GRADE_ORDER.indexOf(b)), gMax=Math.max(1,...gks.map(g=>gm[g].length));
   const gh=gks.map(g=>{ const s=gm[g], e=s.filter(r=>r.enrolled==='enrolled').length; return `<div class="la-gr"><span class="g">${g}</span><div class="tk"><i style="width:${s.length/gMax*100}%;background:#e6e3f4"></i><i style="width:${e/gMax*100}%;background:#6b5fb5"></i></div><span class="p"><small>${e}/${s.length}</small>${laPct(laEnrOf(s).enr)}</span></div>`; }).join('');
   const yrs=[2,1,0].map(n=>{ const m=String(sem).match(/sem_(\d+)_(\w+)/); const id=m?'sem_'+(+m[1]-n)+'_'+m[2]:null; const s=id?laScope(id):[]; const mm=ltMetrics(s); return {id,n,att:mm.attended,enr:mm.enrolled,rate:ltRates(mm).enr,has:s.length>0}; });
@@ -5057,7 +5062,7 @@ function renderLtStats(){
       <div class="la-sep"></div><div class="la-ct s">미등록 사유<small>${ne.length}명</small></div>${rh}</div></div>`;
   /* 학년별 배정 레벨 / 결정 안 된 학생 */
   const lvm={}, lvSeen={c:new Set(),a:new Set()};
-  att.forEach(r=>{ const g=gradeKey(r.grade), L=laLevel(r); if(!g||!L) return; lvSeen[L.k].add(L.lv); const o=(lvm[g]=lvm[g]||{}); o[L.k+'|'+L.lv]=(o[L.k+'|'+L.lv]||0)+1; });
+  att.forEach(r=>{ const g=laGrade(r), L=laLevel(r); if(!g||!L) return; lvSeen[L.k].add(L.lv); const o=(lvm[g]=lvm[g]||{}); o[L.k+'|'+L.lv]=(o[L.k+'|'+L.lv]||0)+1; });
   const ord=(arr,ref)=>[...arr].sort((a,b)=>{ const x=ref.indexOf(a), y=ref.indexOf(b); return (x<0?99:x)-(y<0?99:y) || a.localeCompare(b); });
   const cC=ord(lvSeen.c,LA_CHESS), cA=ord(lvSeen.a,LA_ACE), lg=Object.keys(lvm).sort((a,b)=>GRADE_ORDER.indexOf(a)-GRADE_ORDER.indexOf(b));
   let mx='';
