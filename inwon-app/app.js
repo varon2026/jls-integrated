@@ -10708,10 +10708,11 @@ function awardEligibleVoters(branchId, semId, category){
       && (u.role!=='teacher' || semTeachers.has(u.teacherName)))
     .map(u=>({username:u.username, name:awardDisplayName(u)}));
 }
-/* 1인 최대 표 수 — BEST BOOK은 3표(2026-09 변경), BEST SPEECH는 2표 */
+/* 1인 최대 표 수 — BEST BOOK은 5표·BEST SPEECH는 3표(2026-12-17 운영자 변경, 그전엔 3표·2표).
+   투표권자는 그대로: 스피치는 분원관리자만, 베스트북은 분원관리자+담임 전체(awardEligibleVoters). */
 function awardMaxVotes(category){
   if(category==='best_book_hq') return Infinity;   // 본사 계정은 표 수 제한 없음
-  return category==='best_book' ? 3 : 2;
+  return category==='best_book' ? 5 : 3;
 }
 /* 후보별 득표수 + 누가 투표했는지 + 그 사람이 몇 표 남았는지 */
 function awardVoteTally(branchId, semId, category){
