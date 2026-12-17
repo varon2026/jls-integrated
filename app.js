@@ -5046,7 +5046,7 @@ function renderLtStats(){
   const gh=gks.map(g=>{ const s=gm[g], e=s.filter(r=>r.enrolled==='enrolled').length; return `<div class="la-gr"><span class="g">${g}</span><div class="tk"><i style="width:${s.length/gMax*100}%;background:#e6e3f4"></i><i style="width:${e/gMax*100}%;background:#6b5fb5"></i></div><span class="p"><small>${e}/${s.length}</small>${laPct(laEnrOf(s).enr)}</span></div>`; }).join('');
   const yrs=[2,1,0].map(n=>{ const m=String(sem).match(/sem_(\d+)_(\w+)/); const id=m?'sem_'+(+m[1]-n)+'_'+m[2]:null; const s=id?laScope(id):[]; const mm=ltMetrics(s); return {id,n,att:mm.attended,enr:mm.enrolled,rate:ltRates(mm).enr,has:s.length>0}; });
   const yMax=Math.max(1,...yrs.map(y=>y.att));
-  const yh=yrs.map(y=>`<div class="la-yg">${y.has?`<div class="yb" style="height:${y.att/yMax*150}px;background:#e6e3f4"><em>${y.att}</em></div><div class="yb" style="height:${y.enr/yMax*150}px;background:${y.n?'#c2bbe6':'#6b5fb5'}"><em>${y.enr}</em></div>`:'<div class="la-nod">자료 없음</div>'}</div>`).join('');
+  const yh=yrs.map(y=>`<div class="la-yg">${y.has?`<div class="yb" style="height:${y.att/yMax*88}%;background:#e6e3f4"><em>${y.att}</em></div><div class="yb" style="height:${y.enr/yMax*88}%;background:${y.n?'#c2bbe6':'#6b5fb5'}"><em>${y.enr}</em></div>`:'<div class="la-nod">자료 없음</div>'}</div>`).join('');
   const yl=yrs.map(y=>`<div class="${y.n?'':'cur'}">${esc(semNameFromId(y.id))}<small>${y.has?'등록률 '+laPct(y.rate):'&nbsp;'}</small></div>`).join('');
   const brf=scope.filter(r=>lqTrack(r).k==='brf'), oth=scope.filter(r=>lqTrack(r).k!=='brf');
   const tb=(l,s)=>{ const x=laEnrOf(s); return `<div class="la-tb"><div class="l">${l}</div><div class="v">${x.m.attended?laPct(x.enr):'-'}</div><div class="r">응시 ${x.m.attended} · 등록 ${x.m.enrolled}</div></div>`; };
@@ -5056,7 +5056,7 @@ function renderLtStats(){
   const rk=Object.keys(rc).filter(k=>rc[k]||LT_NOTENR_REASONS.includes(k)), rMax=Math.max(1,...rk.map(k=>rc[k]));
   const rh=rk.map(k=>`<div class="la-rs"><span>${esc(k)}</span><div class="tr"><i style="width:${rc[k]/rMax*100}%"></i></div><b>${rc[k]}</b></div>`).join('');
   h+=`<div class="la-grid" style="grid-template-columns:1fr 1fr 1fr">
-    <div class="la-card"><div class="la-ct">학년별<small>응시 → 등록</small></div>${gh||'<div class="la-none">응시한 학생이 없어요</div>'}<div class="la-lg"><span><i style="background:#e6e3f4"></i>응시</span><span><i style="background:#6b5fb5"></i>등록</span></div></div>
+    <div class="la-card"><div class="la-ct">학년별<small>응시 → 등록</small></div>${gh?`<div class="la-grs">${gh}</div>`:'<div class="la-none">응시한 학생이 없어요</div>'}<div class="la-lg"><span><i style="background:#e6e3f4"></i>응시</span><span><i style="background:#6b5fb5"></i>등록</span></div></div>
     <div class="la-card"><div class="la-ct">작년과 비교<small>같은 학기</small></div><div class="la-yc">${yh}</div><div class="la-yl">${yl}</div><div class="la-lg"><span><i style="background:#e6e3f4"></i>응시</span><span><i style="background:#6b5fb5"></i>등록</span></div></div>
     <div class="la-card"><div class="la-ct">설명회 · 그 외<small>등록률</small></div><div class="la-two">${tb('설명회',brf)}${tb('그 외',oth)}</div>
       <div class="la-sep"></div><div class="la-ct s">미등록 사유<small>${ne.length}명</small></div>${rh}</div></div>`;
