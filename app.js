@@ -4014,7 +4014,9 @@ function renderLtDetail(b){
     +S('ns','#e5484d','노쇼 · 취소',tot.noshow+tot.canceled,`노쇼 ${tot.noshow} · 취소 ${tot.canceled}`)
     +`</div>`;
   h+=`<div id="lqMain"></div></div>`;
-  b.innerHTML=h+renderLtAnalysis();
+  /* 아래 옛 분석(renderLtAnalysis — 등록 현황·시험 종류별·배정 레벨·응시자 상세)은 이 조회 화면과 겹쳐서 뺐다(2026-12-17 운영자).
+     함수는 분석 탭 시안을 정할 때 참고하려고 남겨 둔다. */
+  b.innerHTML=h;
   lqRenderList();
 }
 /* ===== 조회 탭 도우미 (lq-) ===== */
@@ -4076,8 +4078,29 @@ function lqRows(){
   const q=(wonmuState.lqQ||'').trim().toLowerCase(), pred=LQ_PRED[wonmuState.lqStat||'all']||LQ_PRED.all;
   return lqScope().filter(pred)
     .filter(r=> !q || String(r.student_name||'').toLowerCase().includes(q) || String(r.student_code||'').toLowerCase().includes(q) || (phNorm(q) && phNorm(r.parent_phone).includes(phNorm(q))))
-    .sort((a,b)=> (String(b.reserved_date).slice(0,10)+String(b.reserved_time||'')).localeCompare(String(a.reserved_date).slice(0,10)+String(a.reserved_time||'')));
+    .sort(lqCmp());
 }
+/* 머리글 눌러 정렬 — 같은 머리글을 다시 누르면 순서가 뒤집힌다. 기본은 날짜 최근순.
+   값이 없는 학생(점수 없음 등)은 어느 순서든 맨 아래로 보낸다. */
+const LQ_SORT={
+  d:r=>String(r.reserved_date||'').slice(0,10)+String(r.reserved_time||''),
+  tr:r=>({brf:0,ind:1,auto:2,none:3})[lqTrack(r).k],
+  br:r=>bName(r.branch_id),
+  n:r=>String(r.student_name||''),
+  ex:r=>examLabel(r)||null,
+  sc:r=>{ const v=scoreOf(r); return v==null?null:+v; },
+  en:r=>(r.status==='canceled'||r.status==='noshow'||r.status==='parent_only')?null:({enrolled:0,pending:1,waiting_next:2,not_enrolled:3,failed:4})[r.enrolled||'pending'],
+  cs:r=>ltLogCount(r)
+};
+function lqCmp(){
+  const s=wonmuState.lqSort||{k:'d',dir:-1}, f=LQ_SORT[s.k]||LQ_SORT.d;
+  return (a,b)=>{ const x=f(a), y=f(b);
+    if(x==null||x==='') return (y==null||y==='')?0:1; if(y==null||y==='') return -1;
+    const c=(typeof x==='number'&&typeof y==='number')?x-y:String(x).localeCompare(String(y),'ko');
+    return c*s.dir || LQ_SORT.d(b).localeCompare(LQ_SORT.d(a)); };
+}
+function lqSortBy(k){ const s=wonmuState.lqSort||{k:'d',dir:-1}; wonmuState.lqSort= s.k===k?{k,dir:-s.dir}:{k,dir:(k==='d'||k==='cs')?-1:1}; wonmuState.lqPage=1; lqRenderList(true); }
+function lqTh(k,lab,cls){ const s=wonmuState.lqSort||{k:'d',dir:-1}, on=s.k===k; return `<th class="so${on?' on':''}${cls?' '+cls:''}" onclick="lqSortBy('${k}')">${lab}<span>${on?(s.dir>0?'↑':'↓'):'↕'}</span></th>`; }
 const LQ_STAT_TITLE={all:'전체',up:'시험 예정',att:'응시',enr:'등록',pend:'대기',waitn:'다음학기 대기',ne:'미등록 · 미통과',ns:'노쇼 · 취소'};
 function lqDate(r){ const d=String(r.reserved_date||'').slice(0,10), m=d.match(/\d{4}-(\d\d)-(\d\d)/); return m?`${+m[1]}월 ${+m[2]}일 <u>${ltDateDow(d)}</u>`:'<span class="mut">-</span>'; }
 function lqTrackHtml(r){
@@ -4096,15 +4119,16 @@ function lqExamHtml(r){
   return bd+(m?`${esc(m[1])}<span class="sub">${esc(m[2])}</span>`:esc(lab));
 }
 function lqScoreHtml(r){ const sc=scoreOf(r), lv=levelOf(r); if(sc==null&&!lv) return '<span class="mut">-</span>'; return `<b>${sc!=null?sc:'-'}</b>${lv?`<span class="sl">/</span>${esc(lv)}`:''}`; }
-const LQ_ENR=[['pending','대기','#8e8e93'],['enrolled','등록','#23915f'],['not_enrolled','미등록','#e08a1e'],['failed','미통과','#e08a1e'],['waiting_next','다음학기 대기','#1f8a95']];
+/* [값, 글자, 글자색, 바탕색] — 목록에서 한눈에 보이게 파스텔 뱃지로(2026-12-17 운영자: 점만 있으니 눈에 안 띔) */
+const LQ_ENR=[['pending','대기','#6e6e73','#f0f0f3'],['enrolled','등록','#1d7a4f','#e2f4ea'],['not_enrolled','미등록','#b5621a','#fcefe0'],['failed','미통과','#c0393d','#fce8e8'],['waiting_next','다음학기 대기','#16707a','#e0f2f4']];
 /* 등록 칸 — '등록완료'는 사람이 고르는 값이 아니다(명단에 올라오면 자동으로 붙음, CLAUDE.md §3).
    그래서 목록에서는 고를 수 없게 빼고, 이미 등록인 학생만 현재 값으로 보여 준다(되돌릴 수는 있게). */
 function lqEnrHtml(r, big){
   if(r.status==='canceled'||r.status==='noshow'||r.status==='parent_only') return '<span class="mut">-</span>';
   const en=r.enrolled||'pending', cur=LQ_ENR.find(x=>x[0]===en)||LQ_ENR[0];
   const opts=LQ_ENR.filter(x=>x[0]!=='enrolled'||en==='enrolled');
-  if(!curCanEdit()) return `<span class="lq-en" style="--c:${cur[2]}"><i></i>${cur[1]}</span>`;
-  return `<span class="lq-en${big?' big':''}" style="--c:${cur[2]}" onclick="event.stopPropagation()"><i></i><select onchange="setResEnrolled('${r.id}',this.value)" title="등록은 명단에 올라오면 자동으로 바뀌어요">${opts.map(o=>`<option value="${o[0]}" ${o[0]===en?'selected':''}>${o[1]}</option>`).join('')}</select></span>`;
+  if(!curCanEdit()) return `<span class="lq-en ro" style="--c:${cur[2]};--bg:${cur[3]}">${cur[1]}</span>`;
+  return `<span class="lq-en${big?' big':''}" style="--c:${cur[2]};--bg:${cur[3]}" onclick="event.stopPropagation()">${cur[1]}<select onchange="setResEnrolled('${r.id}',this.value)" title="등록은 명단에 올라오면 자동으로 바뀌어요">${opts.map(o=>`<option value="${o[0]}" ${o[0]===en?'selected':''}>${o[1]}</option>`).join('')}</select></span>`;
 }
 /* ---- 취약점: 목록에 보이는 학생 것만 그때그때 불러온다(성적 전체를 처음부터 받으면 느림) ----
    CHESS 새 시험지(v2)는 문항별 맞음/틀림 + chess.js 의 문항 유형표(chessQType),
@@ -4154,10 +4178,10 @@ function lqRenderList(noLoad){
   const pages=Math.max(1,Math.ceil(all.length/PER)); let page=wonmuState.lqPage||1; if(page>pages)page=pages; if(page<1)page=1;
   const rows=all.slice((page-1)*PER, page*PER);
   const sel=wonmuState.lqSel?reservations.find(x=>x.id===wonmuState.lqSel):null;
-  let t=`<div class="lq-card lq-list"><div class="lq-lh"><b>${LQ_STAT_TITLE[wonmuState.lqStat||'all']} ${all.length}명</b><small>최근 날짜순</small></div>`;
+  let t=`<div class="lq-card lq-list"><div class="lq-lh"><b>${LQ_STAT_TITLE[wonmuState.lqStat||'all']} ${all.length}명</b><small>${(()=>{ const s=wonmuState.lqSort||{k:'d',dir:-1}; return s.k==='d'&&s.dir<0?'최근 날짜순':'머리글을 눌러 정렬'; })()}</small></div>`;
   if(!all.length) t+=`<div class="lq-empty">해당 조건의 학생이 없어요.</div>`;
   else{
-    t+=`<div class="lq-tw"><table class="lq-t"><thead><tr><th>날짜</th><th>전형</th>${isAdmin?'<th>분원</th>':''}<th>학생</th><th>시험</th><th>점수 · 레벨</th><th class="xd">취약점</th><th>등록</th><th class="xd">상담</th><th></th></tr></thead><tbody>`;
+    t+=`<div class="lq-tw"><table class="lq-t"><thead><tr>${lqTh('d','날짜')}${lqTh('tr','전형')}${isAdmin?lqTh('br','분원'):''}${lqTh('n','학생')}${lqTh('ex','시험')}${lqTh('sc','점수 · 레벨')}<th class="xd">취약점</th>${lqTh('en','등록')}${lqTh('cs','상담','xd')}<th></th></tr></thead><tbody>`;
     rows.forEach(r=>{
       const res=ltResults[r.id], v=ltVisits(r).length, n=ltLogCount(r);
       const meta=[r.school||'', gradeTxt(r.grade)].filter(Boolean).join(' · ');
