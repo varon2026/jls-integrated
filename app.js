@@ -3803,7 +3803,7 @@ function ltHeadHtml(tab){
   const T=(k,t)=>`<button class="${tab===k?'on':''}" onclick="ltSetTab('${k}')">${t}</button>`;
   return `<div class="lr-back" onclick="wonmuGo('hub')">‹ 신규 홈</div>
   <h1 class="lr-h1">레벨테스트</h1><div class="lr-sub">${esc(br)}</div>
-  <div class="lr-top"><div class="lr-tabs">${T('status','TEST 예약')}${T('score','성적 입력 · 성적표')}${T('analysis','조회 · 분석')}</div>
+  <div class="lr-top"><div class="lr-tabs">${T('status','TEST 예약')}${T('score','성적 입력 · 성적표')}${T('analysis','조회')}${T('stats','분석')}</div>
     ${tab==='status'?`<div class="lr-up"><button class="lr-bt" onclick="ltTemplateXlsx()">일괄 업로드 양식</button><button class="lr-bt" onclick="triggerExcelUpload()">엑셀 일괄 업로드</button></div>`:''}</div>`;
 }
 /* TEST 예약 탭: 왼쪽 캘린더 · 오른쪽 새 예약 입력 · 아래 그날 예약 명단.
@@ -3972,6 +3972,7 @@ function renderLtDetail(b){
   const tabBar=ltHeadHtml(tab);
   if(tab==='score'){ b.innerHTML = tabBar + renderLtScore(); return; }
   if(tab==='status'){ b.innerHTML = tabBar + renderLtReserve(); return; }
+  if(tab==='stats'){ b.innerHTML = tabBar + renderLtStats(); return; }
   /* ---------- 조회 (2026-12-17 운영자 확정 시안 v11) ----------
      예전엔 위에 큰 퍼널 + 분원별 막대 + 칩 9개 + 표가 따로 놀아서 '한눈에 안 들어온다'는 지적.
      지금은 필터 한 줄 → 숫자 한 줄(누르면 그 학생들만) → 목록 + 오른쪽 학생 상세.
@@ -4937,6 +4938,152 @@ function gradeKey(g){ g=String(g||'').trim(); let m; if(m=g.match(/중\s*등?\s*
 const GRADE_ORDER=['초1','초2','초3','초4','초5','초6','중1','중2','중3','고1','고2','고3'];
 const CHESS_LV_ORDER=['I1','D1','D2','D3','D4','L1','L2','L3','L4'];
 let anLastRows=[];   // 엑셀 내보내기용
+
+/* ===== 분석 탭 (2026-12-17 운영자 확정 시안 v3 + 학년별 배정 레벨 표) =====
+   김유정비엠님이 원한 분석 화면(분원×CHESS/ACE 18칸 표 · 9개 상자)이 한눈에 안 들어와서 우리 식으로 다시 짰다.
+   숫자 규칙은 조회 탭과 같은 ltMetrics·ltRates(등록률 = 등록 ÷ (예약 − 미통과 − 시험 예정)).
+   '입학 희망 학기' 기준은 예약의 wish_semester 를 쓰는데, 이 칸은 2026-12-11 에 생겨서 예전 예약엔 비어 있다.
+   그래서 비어 있으면 대기 학기(wait_semester) → 개별전형 학기(admission_semester) → 시험 본 학기 순서로 대신 쓴다(laSemOf). */
+function laSet(k,v){ wonmuState[k]=v; renderWonmuBody(); }
+function laSemOf(r){
+  if(r.wish_semester) return r.wish_semester;
+  if(r.wait_semester) return r.wait_semester;
+  if(r.admission_semester && r.admission_semester!==ADM_NONE) return r.admission_semester;
+  return resSemIdOf(r);
+}
+function laScope(semId, opt){
+  opt=opt||{};
+  const isAdmin=session.role==='admin', br=isAdmin?(wonmuState.laBr||'all'):session.branchId;
+  const basis=wonmuState.laBasis||'wish', ty=opt.noType?'all':(wonmuState.laType||'all');
+  return reservations.filter(r=>{
+    if(br!=='all' && r.branch_id!==br) return false;
+    if((basis==='wish'?laSemOf(r):resSemIdOf(r))!==semId) return false;
+    if(ty!=='all' && lqType(r)!==ty) return false;
+    return true;
+  });
+}
+function laPct(v){ return Math.round(v)+'%'; }
+function laPill(cur, prev, unit){
+  if(prev==null) return '';
+  const d=Math.round(cur-prev); if(!d) return `<span class="la-pill z">같음</span>`;
+  return `<span class="la-pill ${d>0?'u':'d'}">${d>0?'+':''}${d}${unit||''}</span>`;
+}
+const LA_CHESS=['IS','DSA','DSB','DSC','DSD','LSA','LSB','LSC','LSD','MSA','MSB','MSC','MSD'];
+const LA_ACE=['B','HB','PA1','PA2','A1','A2','MA1','MA2','HA1','HA2'];
+/* 배정 레벨 묶기 — CHESS 는 DSC2·DSA1 처럼 뒤 숫자가 붙어 오는 게 섞여 있어서(실제 DB) 숫자를 떼고 레벨 단위로 센다. */
+function laLevel(r){
+  let lv=String(levelOf(r)||'').trim().toUpperCase(); if(!lv||lv==='미배정'||lv==='INTERVIEW') return null;
+  if(lqType(r)==='chess'){ lv=lv.replace(/\d+$/,''); return {k:'c',lv}; }
+  return {k:'a',lv};
+}
+function laRing(p,c,bg){ const r=30,C=2*Math.PI*r; return `<svg width="76" height="76" viewBox="0 0 76 76"><circle cx="38" cy="38" r="${r}" fill="none" stroke="${bg}" stroke-width="8"/><circle cx="38" cy="38" r="${r}" fill="none" stroke="${c}" stroke-width="8" stroke-linecap="round" stroke-dasharray="${(C*Math.min(100,p)/100).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 38 38)"/></svg>`; }
+function laEnrOf(recs){ const m=ltMetrics(recs); return {m, enr:ltRates(m).enr}; }
+function renderLtStats(){
+  const isAdmin=session.role==='admin', sem=state.semId, prevY=nwPrevYearSem(sem);
+  const br=isAdmin?(wonmuState.laBr||'all'):session.branchId;
+  const scope=laScope(sem), prev=prevY?laScope(prevY):[];
+  const M=ltMetrics(scope), R=ltRates(M), PM=prev.length?ltMetrics(prev):null, PR=PM?ltRates(PM):null;
+  const att=scope.filter(isAttended);
+  const pend=att.filter(r=>!LQ_DONE.includes(r.enrolled));
+  const seg=(k,cur,opts,fn)=>`<div class="la-seg">${opts.map(([v,l])=>`<button class="${cur===v?'on':''}" onclick="${fn}('${k}','${v}')">${l}</button>`).join('')}</div>`;
+  let h=`<div class="la">`;
+  /* 필터 — 학기는 화면 맨 위 학기 선택을 그대로 쓴다 */
+  h+=`<div class="la-bar">`;
+  if(isAdmin) h+=`<select class="la-sel" onchange="laSet('laBr',this.value)"><option value="all">전 분원</option>${branchList().map(b=>`<option value="${b.id}" ${br===b.id?'selected':''}>${esc(b.name)}</option>`).join('')}</select>`;
+  h+=`<span class="la-sem">${esc(semNameFromId(sem))}</span>`;
+  h+=seg('laType',wonmuState.laType||'all',[['all','전체'],['chess','CHESS'],['ace','ACE']],'laSet');
+  h+=`<span class="la-lbl">기준</span>`+seg('laBasis',wonmuState.laBasis||'wish',[['wish','입학 희망 학기'],['test','시험 본 날']],'laSet');
+  h+=`</div><div class="la-hint">${(wonmuState.laBasis||'wish')==='wish'?"예약 때 고른 '들어올 학기'로 묶어요(예전 예약은 대기 학기 · 시험 본 학기로 대신)":'시험 본 날이 이 학기 안인 예약'} · 비교는 작년 같은 학기 · 학기는 맨 위에서 바꿔요</div>`;
+  if(!scope.length){ return h+`<div class="la-card la-empty">이 조건의 예약이 없어요.</div></div>`; }
+  /* 큰 숫자 */
+  const K=(l,v,c,sub)=>`<div class="k"><div class="l">${l}</div><div class="v"${c?` style="color:${c}"`:''}>${v}<small>명</small></div><div class="r">${sub}</div></div>`;
+  h+=`<div class="la-card la-kpi">`
+    +K('예약',M.booked,'',PM?`작년 ${PM.booked}${laPill(M.booked,PM.booked)}`:'작년 자료 없음')
+    +K('응시',M.attended,'',`응시율 ${laPct(R.att)}${PR?laPill(R.att,PR.att,'%p'):''}`)
+    +K('등록',M.enrolled,'#6b5fb5',`등록률 ${laPct(R.enr)}${PR?laPill(R.enr,PR.enr,'%p'):''}`)
+    +K('미등록 · 미통과',M.notEnr+M.failed,'#e08a1e',`미등록 ${M.notEnr} · 미통과 ${M.failed}`)
+    +K('아직 결정 전',pend.length+M.waitNext,'#86868b',`대기 ${pend.length} · 다음학기 대기 ${M.waitNext}`)
+    +`</div>`;
+  /* 분원 비교 — 본사가 전 분원을 볼 때만 */
+  if(isAdmin && br==='all'){
+    let rows='';
+    branchList().forEach(b=>{
+      const s=scope.filter(r=>r.branch_id===b.id); if(!s.length) return;
+      const m=ltMetrics(s), e=ltRates(m).enr;
+      const c=laEnrOf(s.filter(r=>lqType(r)==='chess')), a=laEnrOf(s.filter(r=>lqType(r)==='ace'));
+      const p=prev.filter(r=>r.branch_id===b.id), pe=p.length?ltRates(ltMetrics(p)).enr:null;
+      rows+=`<tr><td class="nm">${esc(b.name.replace(/분원$/,''))}</td><td>${m.booked}</td><td>${m.attended}</td><td>${m.enrolled}</td><td><div class="la-rate"><div class="tr"><i style="width:${Math.min(100,e)}%"></i></div><b>${laPct(e)}</b></div></td><td>${c.m.attended?laPct(c.enr):'<span class="mut">-</span>'}</td><td>${a.m.attended?laPct(a.enr):'<span class="mut">-</span>'}</td><td>${pe==null?'<span class="mut">작년 자료 없음</span>':laPill(e,pe,'%p')}</td></tr>`;
+    });
+    h+=`<div class="la-card"><div class="la-ct">분원 비교<small>등록률 = 등록 ÷ (예약 − 미통과 − 시험 예정)</small></div><table class="la-t"><thead><tr><th>분원</th><th>예약</th><th>응시</th><th>등록</th><th>등록률</th><th>CHESS</th><th>ACE</th><th>작년 대비</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  }
+  /* CHESS·ACE + 월별 / 시험지별 */
+  const tyOf=t=>{ const s=laScope(sem,{noType:true}).filter(r=>lqType(r)===t), p=prevY?laScope(prevY,{noType:true}).filter(r=>lqType(r)===t):[]; const x=laEnrOf(s); return {x, p:p.length?laEnrOf(p).enr:null}; };
+  const tc=tyOf('chess'), ta=tyOf('ace');
+  const ring=(lab,o,c,bg)=>`<div class="la-ring">${laRing(o.x.enr,c,bg)}<div><div class="l">${lab}</div><div class="v">${o.x.m.attended?laPct(o.x.enr):'-'}</div><div class="r">응시 ${o.x.m.attended} · 등록 ${o.x.m.enrolled}${o.x.m.attended&&o.p!=null?laPill(o.x.enr,o.p,'%p'):''}</div></div></div>`;
+  const months={}; att.forEach(r=>{ const ym=String(r.reserved_date||'').slice(0,7); if(ym)(months[ym]=months[ym]||[]).push(r); });
+  const mk=Object.keys(months).sort(); const mMax=Math.max(1,...mk.map(k=>months[k].length));
+  const mc=mk.map(k=>{ const s=months[k], e=s.filter(r=>r.enrolled==='enrolled').length; return `<div class="la-mcol"><div class="bs"><i style="height:${s.length/mMax*120}px;background:#e6e3f4"></i><i style="height:${e/mMax*120}px;background:#6b5fb5"></i></div><div class="ml">${+k.slice(5)}월<small>${s.length}명 중 ${e}명 · ${laPct(laEnrOf(s).enr)}</small></div></div>`; }).join('');
+  const ex={}; att.forEach(r=>{ const k=examLabel(r); if(k)(ex[k]=ex[k]||[]).push(r); });
+  const exRows=Object.keys(ex).map(k=>({k,s:ex[k],t:lqType(ex[k][0])})).sort((a,b)=> (a.t===b.t?0:a.t==='chess'?-1:1) || a.k.localeCompare(b.k,'ko'));
+  const exH=exRows.map(({k,s,t})=>{
+    const gs=[...new Set(s.map(r=>gradeKey(r.grade)).filter(Boolean))].sort((a,b)=>GRADE_ORDER.indexOf(a)-GRADE_ORDER.indexOf(b));
+    const sc=s.map(scoreOf).filter(v=>v!=null&&!isNaN(+v)).map(Number), av=sc.length?(sc.reduce((a,b)=>a+b,0)/sc.length).toFixed(1):'-';
+    const x=laEnrOf(s), m=k.match(/^(.*?)\((.+)\)$/);
+    return `<tr><td class="nm"><span class="la-dot ${t==='chess'?'c':'a'}"></span>${m?`${esc(m[1])}<span class="tg">${esc(m[2])}</span>`:esc(k)}</td><td class="mut2">${gs.length>1?gs[0]+'~'+gs[gs.length-1]:(gs[0]||'-')}</td><td>${s.length}</td><td>${av}</td><td>${x.m.enrolled}</td><td><div class="la-rate"><div class="tr"><i style="width:${Math.min(100,x.enr)}%"></i></div><b>${laPct(x.enr)}</b></div></td></tr>`;
+  }).join('');
+  h+=`<div class="la-grid" style="grid-template-columns:1fr 1.55fr">
+    <div class="la-card"><div class="la-ct">CHESS · ACE<small>등록률</small></div><div class="la-rings">${ring('CHESS',tc,'#5b8def','#eaf0fb')}${ring('ACE',ta,'#34b27b','#e7f4ec')}</div>
+      <div class="la-sep"></div><div class="la-ct s">월별<small>시험 본 달</small></div>${mk.length?`<div class="la-mc">${mc}</div>`:'<div class="la-none">응시한 학생이 없어요</div>'}</div>
+    <div class="la-card"><div class="la-ct">시험지별<small>어느 시험지를 몇 명이 봤나</small></div>${exRows.length?`<table class="la-t"><thead><tr><th>시험지</th><th>대상</th><th>응시</th><th>평균</th><th>등록</th><th>등록률</th></tr></thead><tbody>${exH}</tbody></table><div class="la-lg"><span><span class="la-dot c"></span>CHESS</span><span><span class="la-dot a"></span>ACE</span></div>`:'<div class="la-none">채점된 시험지가 없어요</div>'}</div></div>`;
+  /* 학년별 / 작년과 비교 / 설명회·사유 */
+  const gm={}; att.forEach(r=>{ const g=gradeKey(r.grade); if(g)(gm[g]=gm[g]||[]).push(r); });
+  const gks=Object.keys(gm).sort((a,b)=>GRADE_ORDER.indexOf(a)-GRADE_ORDER.indexOf(b)), gMax=Math.max(1,...gks.map(g=>gm[g].length));
+  const gh=gks.map(g=>{ const s=gm[g], e=s.filter(r=>r.enrolled==='enrolled').length; return `<div class="la-gr"><span class="g">${g}</span><div class="tk"><i style="width:${s.length/gMax*100}%;background:#e6e3f4"></i><i style="width:${e/gMax*100}%;background:#6b5fb5"></i></div><span class="p"><small>${e}/${s.length}</small>${laPct(laEnrOf(s).enr)}</span></div>`; }).join('');
+  const yrs=[2,1,0].map(n=>{ const m=String(sem).match(/sem_(\d+)_(\w+)/); const id=m?'sem_'+(+m[1]-n)+'_'+m[2]:null; const s=id?laScope(id):[]; const mm=ltMetrics(s); return {id,n,att:mm.attended,enr:mm.enrolled,rate:ltRates(mm).enr,has:s.length>0}; });
+  const yMax=Math.max(1,...yrs.map(y=>y.att));
+  const yh=yrs.map(y=>`<div class="la-yg">${y.has?`<div class="yb" style="height:${y.att/yMax*150}px;background:#e6e3f4"><em>${y.att}</em></div><div class="yb" style="height:${y.enr/yMax*150}px;background:${y.n?'#c2bbe6':'#6b5fb5'}"><em>${y.enr}</em></div>`:'<div class="la-nod">자료 없음</div>'}</div>`).join('');
+  const yl=yrs.map(y=>`<div class="${y.n?'':'cur'}">${esc(semNameFromId(y.id))}<small>${y.has?'등록률 '+laPct(y.rate):'&nbsp;'}</small></div>`).join('');
+  const brf=scope.filter(r=>lqTrack(r).k==='brf'), oth=scope.filter(r=>lqTrack(r).k!=='brf');
+  const tb=(l,s)=>{ const x=laEnrOf(s); return `<div class="la-tb"><div class="l">${l}</div><div class="v">${x.m.attended?laPct(x.enr):'-'}</div><div class="r">응시 ${x.m.attended} · 등록 ${x.m.enrolled}</div></div>`; };
+  const ne=scope.filter(r=>r.enrolled==='not_enrolled'&&r.status!=='parent_only');
+  const rc={}; LT_NOTENR_REASONS.forEach(k=>rc[k]=0);
+  ne.forEach(r=>{ const v=String(r.not_enrolled_reason||'').trim(); const k=LT_NOTENR_REASONS.includes(v)?v:(v===LT_AUTO_REASON?'기간 경과(자동)':v?'직접입력':'사유 없음'); rc[k]=(rc[k]||0)+1; });
+  const rk=Object.keys(rc).filter(k=>rc[k]||LT_NOTENR_REASONS.includes(k)), rMax=Math.max(1,...rk.map(k=>rc[k]));
+  const rh=rk.map(k=>`<div class="la-rs"><span>${esc(k)}</span><div class="tr"><i style="width:${rc[k]/rMax*100}%"></i></div><b>${rc[k]}</b></div>`).join('');
+  h+=`<div class="la-grid" style="grid-template-columns:1fr 1fr 1fr">
+    <div class="la-card"><div class="la-ct">학년별<small>응시 → 등록</small></div>${gh||'<div class="la-none">응시한 학생이 없어요</div>'}<div class="la-lg"><span><i style="background:#e6e3f4"></i>응시</span><span><i style="background:#6b5fb5"></i>등록</span></div></div>
+    <div class="la-card"><div class="la-ct">작년과 비교<small>같은 학기</small></div><div class="la-yc">${yh}</div><div class="la-yl">${yl}</div><div class="la-lg"><span><i style="background:#e6e3f4"></i>응시</span><span><i style="background:#6b5fb5"></i>등록</span></div></div>
+    <div class="la-card"><div class="la-ct">설명회 · 그 외<small>등록률</small></div><div class="la-two">${tb('설명회',brf)}${tb('그 외',oth)}</div>
+      <div class="la-sep"></div><div class="la-ct s">미등록 사유<small>${ne.length}명</small></div>${rh}</div></div>`;
+  /* 학년별 배정 레벨 / 결정 안 된 학생 */
+  const lvm={}, lvSeen={c:new Set(),a:new Set()};
+  att.forEach(r=>{ const g=gradeKey(r.grade), L=laLevel(r); if(!g||!L) return; lvSeen[L.k].add(L.lv); const o=(lvm[g]=lvm[g]||{}); o[L.k+'|'+L.lv]=(o[L.k+'|'+L.lv]||0)+1; });
+  const ord=(arr,ref)=>[...arr].sort((a,b)=>{ const x=ref.indexOf(a), y=ref.indexOf(b); return (x<0?99:x)-(y<0?99:y) || a.localeCompare(b); });
+  const cC=ord(lvSeen.c,LA_CHESS), cA=ord(lvSeen.a,LA_ACE), lg=Object.keys(lvm).sort((a,b)=>GRADE_ORDER.indexOf(a)-GRADE_ORDER.indexOf(b));
+  let mx='';
+  if(lg.length){
+    const cell=(v,tot,k,top)=>{ if(!v) return '<div class="e"></div>'; const p=Math.round(v/tot*100), al=(0.14+0.62*p/100).toFixed(2), rgb=k==='a'?'52,178,123':'91,141,239';
+      return `<div class="${top?'top':''}" style="background:rgba(${rgb},${al});color:${k==='a'?'#14532d':'#1e3a8a'}" title="${v}명 · ${p}%"><b>${v}<small>명</small></b><em>${p}%</em></div>`; };
+    const gap=cC.length&&cA.length;
+    const cols=`56px${cC.length?` repeat(${cC.length},minmax(44px,1fr))`:''}${gap?' 8px':''}${cA.length?` repeat(${cA.length},minmax(44px,1fr))`:''}`;
+    mx=`<div class="la-mx" style="grid-template-columns:${cols}"><div class="gh"></div>${cC.length?`<div class="gh" style="grid-column:span ${cC.length};color:#5b8def">CHESS</div>`:''}${gap?'<div class="gh"></div>':''}${cA.length?`<div class="gh" style="grid-column:span ${cA.length};color:#34b27b">ACE</div>`:''}`;
+    mx+='<div class="h"></div>'+cC.map(l=>`<div class="h">${esc(l)}</div>`).join('')+(gap?'<div class="h"></div>':'')+cA.map(l=>`<div class="h">${esc(l)}</div>`).join('');
+    lg.forEach(g=>{ const o=lvm[g], tot=Object.values(o).reduce((a,b)=>a+b,0), mxv=Math.max(...Object.values(o)), tops=Object.keys(o).filter(k=>o[k]===mxv), tk=tops.length===1?tops[0]:null;
+      mx+=`<div class="rl">${g}<small>${tot}명</small></div>`+cC.map(l=>cell(o['c|'+l],tot,'c',tk==='c|'+l)).join('')+(gap?'<div class="h"></div>':'')+cA.map(l=>cell(o['a|'+l],tot,'a',tk==='a|'+l)).join(''); });
+    mx+=`</div><div class="la-key"><span><span class="sw"><i style="background:rgba(91,141,239,.2)"></i><i style="background:rgba(91,141,239,.45)"></i><i style="background:rgba(91,141,239,.76)"></i></span>그 학년 안에서 비율이 클수록 진하게</span><span><span class="tp"></span>그 학년에서 가장 많이 간 레벨</span></div>`;
+  }
+  const today=new Date(ltTodayStr()+'T00:00:00');
+  const wl=pend.map(r=>({r,d:Math.round((today-new Date(String(r.reserved_date).slice(0,10)+'T00:00:00'))/86400000)})).filter(x=>!isNaN(x.d)&&x.d>=0).sort((a,b)=>b.d-a.d);
+  const showBr=isAdmin&&br==='all';
+  const wh=wl.slice(0,10).map(({r,d})=>{ const t=lqType(r), lab=examLabel(r);
+    return `<tr><td class="nm"><a onclick="laOpen('${r.id}')">${esc(r.student_name||'')}</a></td>${showBr?`<td>${esc(bName(r.branch_id).replace(/분원$/,''))}</td>`:''}<td>${t?`<span class="la-dot ${t==='chess'?'c':'a'}"></span>`:''}${esc(lab||'-')}</td><td class="mut2">${lqDate(r)}</td><td class="dd ${d>30?'over':''}">${d}일</td><td class="ac"><a onclick="openCounselFor('${r.id}')">상담 기록</a></td></tr>`; }).join('');
+  /* 배정 레벨 표는 레벨 칸이 13개까지 늘어서(체스 7 + 에이스 6) 반쪽 카드에선 잘렸다 — 한 줄을 통째로 쓴다 */
+  h+=`<div class="la-card"><div class="la-ct">학년별 배정 레벨<small>이 학년 학생이 어느 레벨로 갔나</small></div>${mx||'<div class="la-none">배정된 학생이 없어요</div>'}</div>
+    <div class="la-card"><div class="la-ct">결정 안 된 학생<small>시험 본 뒤 오래된 순${wl.length>10?` · ${wl.length}명 중 10명`:''}</small></div>${wl.length?`<table class="la-t wt"><thead><tr><th>이름</th>${showBr?'<th>분원</th>':''}<th>시험</th><th>시험 본 날</th><th>지난 날</th><th></th></tr></thead><tbody>${wh}</tbody></table><div class="la-note">30일이 넘으면 주황 · 이름을 누르면 조회 탭에서 열려요 · 60일이 지나면 자동으로 미등록</div>`:'<div class="la-none">모두 결정됐어요</div>'}</div>`;
+  return h+`</div>`;
+}
+/* 결정 안 된 학생 이름 → 조회 탭에서 그 학생 상세를 연다(기간은 '전체'로 넓혀 둔다 — 지난 달 시험이면 안 보여서) */
+function laOpen(id){ const r=reservations.find(x=>x.id===id); wonmuState.lqPer='all'; wonmuState.lqStat='all'; wonmuState.lqQ=r?r.student_name:''; wonmuState.lqSel=id; wonmuState.lqPage=1; ltSetTab('analysis'); }
 
 function renderLtAnalysis(){
   const isAdmin=session.role==='admin';
