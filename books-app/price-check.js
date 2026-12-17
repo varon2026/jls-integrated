@@ -338,21 +338,84 @@ async function pcSaveTerm(bc,sem,raw,kind){
     pcRecalc();toast(sem+' 정가를 '+val.toLocaleString()+'원으로 저장했어요.');pcRender();
   }catch(e){toast('저장하지 못했어요: '+e.message,false);pcTermSearch(PC.q);}
 }
+/* 엑셀 다운로드 — 지금 보고 있는 탭의 표를 그대로 받는다(2026-12-17).
+   예전엔 어느 탭에서 눌러도 '분원별 요약 + 정가와 다른 내역' 두 장만 나와서, 교재 가격표·학기별 정가표를 보다 누른
+   본부장님이 "이상하게 받아진다"고 했다. 색·폭·숫자 모양을 넣으려고 SheetJS 대신 ExcelJS 를 쓴다. */
+var PC_XL={head:'FFEEEBF7',line:'FFE3E0EE',gray:'FF8E8E93',red:'FFC0393D',ink:'FF1D1D1F'};
+function pcXlBorder(c){c.border={top:{style:'thin',color:{argb:PC_XL.line}},left:{style:'thin',color:{argb:PC_XL.line}},bottom:{style:'thin',color:{argb:PC_XL.line}},right:{style:'thin',color:{argb:PC_XL.line}}};}
+function pcXlHead(c){c.fill={type:'pattern',pattern:'solid',fgColor:{argb:PC_XL.head}};c.font={bold:true,color:{argb:PC_XL.ink}};c.alignment={horizontal:'center',vertical:'middle',wrapText:true};pcXlBorder(c);}
+function pcXlTitle(ws,text,span){ws.pageSetup={orientation:'landscape',paperSize:9,fitToPage:true,fitToWidth:1,fitToHeight:0,margins:{left:0.3,right:0.3,top:0.4,bottom:0.4,header:0.2,footer:0.2}};ws.mergeCells(1,1,1,Math.max(1,span));var c=ws.getCell(1,1);c.value=text;c.font={bold:true,size:14};c.alignment={vertical:'middle'};ws.getRow(1).height=26;}
+function pcXlNum(c,v,color){c.value=(v>0||v===0)?v:null;c.numFmt='#,##0';c.alignment={horizontal:'right',vertical:'middle'};if(color)c.font={color:{argb:color}};pcXlBorder(c);}
+function pcXlTxt(c,v,opt){c.value=v==null?'':v;c.alignment=Object.assign({vertical:'middle',wrapText:true},opt||{});pcXlBorder(c);}
+function pcXlPrice(wb){
+  var data=pcPriceData(),q=(PC.q||'').trim().toLowerCase();
+  if(q)data=data.filter(function(o){return o.name.toLowerCase().indexOf(q)>=0;});
+  var br=pcBr(),ws=wb.addWorksheet('교재 가격표',{views:[{state:'frozen',xSplit:1,ySplit:2}]});
+  pcXlTitle(ws,'교재 가격표 · '+(PC.sem||'전체 학기')+'  (회색 = 정가대로 받음 · 붉은색 = 정가와 다르게 받음 · 검정 = 정가 없는 교재)',2+br.length);
+  var hr=ws.getRow(2);['교재','정가'].concat(br.map(function(b){return b[1];})).forEach(function(t,i){pcXlHead(hr.getCell(i+1));hr.getCell(i+1).value=t;});hr.height=22;
+  data.forEach(function(o,ri){
+    var row=ws.getRow(3+ri);pcXlTxt(row.getCell(1),o.name);pcXlNum(row.getCell(2),o.list>0?o.list:null);row.getCell(2).font={bold:true};
+    br.forEach(function(b,bi){
+      var c=row.getCell(3+bi),x=o.br[b[0]];
+      if(!x){pcXlTxt(c,'-',{horizontal:'center'});c.font={color:{argb:'FFC7C7CC'}};return;}
+      var ps=Object.keys(x).map(Number).sort(function(a,z){return x[z].n-x[a].n;});
+      var bad=ps.some(function(p){return !(x[p].ok===x[p].n);}),col=o.list>0?(bad?PC_XL.red:PC_XL.gray):PC_XL.ink;
+      if(ps.length===1)pcXlNum(c,ps[0],col);
+      else{pcXlTxt(c,ps.map(function(p){return p.toLocaleString()+' ('+x[p].n+'건)';}).join('\n'),{horizontal:'right'});c.font={color:{argb:col}};}
+    });
+  });
+  ws.getColumn(1).width=52;ws.getColumn(2).width=11;br.forEach(function(b,i){ws.getColumn(3+i).width=15;});
+  return '교재가격표_'+(PC.sem||'전체학기');
+}
+function pcXlTerm(wb){
+  var sems=pcTermSemsShown(),cur=pcCurSem(),list=pcTermBooks();
+  var ws=wb.addWorksheet('학기별 정가표',{views:[{state:'frozen',xSplit:1,ySplit:3}]});
+  pcXlTitle(ws,'학기별 정가표  (정가 = 학생에게 받는 값 · 단가 = 매입 단가)',1+sems.length*2);
+  ws.mergeCells(2,1,3,1);pcXlHead(ws.getCell(2,1));ws.getCell(2,1).value='교재';
+  sems.forEach(function(t,i){var c0=2+i*2;ws.mergeCells(2,c0,2,c0+1);var c=ws.getCell(2,c0);pcXlHead(c);pcXlHead(ws.getCell(2,c0+1));c.value=t+(t===cur?' (이번)':'');
+    pcXlHead(ws.getCell(3,c0));ws.getCell(3,c0).value='정가';pcXlHead(ws.getCell(3,c0+1));ws.getCell(3,c0+1).value='단가';});
+  list.forEach(function(b,ri){
+    var row=ws.getRow(4+ri);pcXlTxt(row.getCell(1),b.name);
+    sems.forEach(function(sm,i){
+      var k=b.barcode+'|'+sm,lp=PC.frozen&&PC.frozen[k],isCur=sm===cur;
+      var v=lp>0?lp:(isCur&&Number(b.price)>0?Number(b.price):null);
+      var bp=PC.bp&&PC.bp[k]>0?PC.bp[k]:(isCur&&Number(b.purchase_price)>0?Number(b.purchase_price):null);
+      pcXlNum(row.getCell(2+i*2),v);pcXlNum(row.getCell(3+i*2),bp,PC_XL.gray);
+    });
+  });
+  ws.getColumn(1).width=52;sems.forEach(function(t,i){ws.getColumn(2+i*2).width=11;ws.getColumn(3+i*2).width=11;});
+  return '학기별정가표'+(PC.termAll?'_전체학기':'_최근4학기');
+}
+function pcXlCheck(wb){
+  var rows=pcRows(),bn={};pcBr().forEach(function(b){bn[b[0]]=b[1];});
+  var st=pcBranchStat(rows),w1=wb.addWorksheet('분원별 요약',{views:[{state:'frozen',ySplit:2}]});
+  pcXlTitle(w1,'분원별 점검 · '+(PC.sem||'전체 학기'),4);
+  ['분원','출고 건수','정가와 다르게 받음','정가 없는 교재'].forEach(function(t,i){var c=w1.getCell(2,i+1);pcXlHead(c);c.value=t;});
+  pcBr().forEach(function(b,ri){var r=w1.getRow(3+ri),s=st[b[0]];pcXlTxt(r.getCell(1),b[1]);pcXlNum(r.getCell(2),s.total);pcXlNum(r.getCell(3),s.dev,s.dev?PC_XL.red:null);pcXlNum(r.getCell(4),s.np);});
+  [12,12,18,16].forEach(function(wd,i){w1.getColumn(i+1).width=wd;});
+  var w2=wb.addWorksheet('정가와 다른 내역',{views:[{state:'frozen',ySplit:2}]}),H=['분원','날짜','교재','정가','받은 금액','수량','차액(받은-정가)×수량','학생','반','학기','메모'];
+  pcXlTitle(w2,'정가와 다르게 받은 출고 기록 · '+(PC.sem||'전체 학기'),H.length);
+  H.forEach(function(t,i){var c=w2.getCell(2,i+1);pcXlHead(c);c.value=t;});
+  rows.filter(function(r){return r._dev&&bn[r.branch];}).forEach(function(r,ri){
+    var x=w2.getRow(3+ri);pcXlTxt(x.getCell(1),bn[r.branch]);pcXlTxt(x.getCell(2),r.sale_date||'');pcXlTxt(x.getCell(3),r.book_name);
+    pcXlNum(x.getCell(4),r._list);pcXlNum(x.getCell(5),r._up,PC_XL.red);pcXlNum(x.getCell(6),r._qty);pcXlNum(x.getCell(7),(r._up-r._list)*r._qty);
+    pcXlTxt(x.getCell(8),r.student_name||'');pcXlTxt(x.getCell(9),r.class_name||'');pcXlTxt(x.getCell(10),r.semester||'');pcXlTxt(x.getCell(11),r.memo||'');
+  });
+  [10,12,46,10,11,7,18,10,22,12,30].forEach(function(wd,i){w2.getColumn(i+1).width=wd;});
+  return '판매가점검_'+(PC.sem||'전체학기');
+}
 window.pcXlsx=function(){
   if(!PC.rows)return;
-  var rows=pcRows();
-  var go=function(){
-    var bn={};pcBr().forEach(function(b){bn[b[0]]=b[1];});
-    var st=pcBranchStat(rows);
-    var s1=[['분원','출고 건수','정가와 다르게 받음','정가 없는 교재']].concat(pcBr().map(function(b){return [b[1],st[b[0]].total,st[b[0]].dev,st[b[0]].np];}));
-    var s2=[['분원','날짜','교재','정가','받은 금액','수량','차액(받은-정가)×수량','학생','반','학기','메모']];
-    rows.filter(function(r){return r._dev&&bn[r.branch];}).forEach(function(r){s2.push([bn[r.branch],r.sale_date,r.book_name,r._list,r._up,r._qty,(r._up-r._list)*r._qty,r.student_name||'',r.class_name||'',r.semester||'',r.memo||'']);});
-    var wb=XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(s1),'분원별 요약');
-    XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(s2),'정가와 다른 내역');
-    XLSX.writeFile(wb,'판매가확인_'+(PC.sem||'전체학기')+'.xlsx');
+  var go=async function(){
+    try{
+      var wb=new ExcelJS.Workbook();
+      var name=PC.view==='price'?pcXlPrice(wb):PC.view==='table'?pcXlTerm(wb):pcXlCheck(wb);
+      var buf=await wb.xlsx.writeBuffer();
+      var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+      a.download=name+'.xlsx';document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},1000);
+    }catch(e){toast('엑셀을 만들지 못했어요: '+e.message,false);}
   };
-  if(window.XLSX){go();}
-  else{var s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';s.onload=go;s.onerror=function(){toast('엑셀 도구를 못 불러왔어요',false);};document.head.appendChild(s);}
+  if(window.ExcelJS){go();}
+  else{var s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js';s.onload=go;s.onerror=function(){toast('엑셀 도구를 못 불러왔어요',false);};document.head.appendChild(s);}
 };
 })();
