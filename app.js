@@ -5019,7 +5019,7 @@ function renderLtStats(){
       const p=prev.filter(r=>r.branch_id===b.id), pe=p.length?ltRates(ltMetrics(p)).enr:null;
       rows+=`<tr><td class="nm">${esc(b.name.replace(/분원$/,''))}</td><td>${m.booked}</td><td>${m.attended}</td><td>${m.enrolled}</td><td><div class="la-rate"><div class="tr"><i style="width:${Math.min(100,e)}%"></i></div><b>${laPct(e)}</b></div></td><td>${c.m.attended?laPct(c.enr):'<span class="mut">-</span>'}</td><td>${a.m.attended?laPct(a.enr):'<span class="mut">-</span>'}</td><td>${pe==null?'<span class="mut">작년 자료 없음</span>':laPill(e,pe,'%p')}</td></tr>`;
     });
-    h+=`<div class="la-card"><div class="la-ct">분원 비교<small>등록률 = 등록 ÷ (예약 − 미통과 − 시험 예정)</small></div><table class="la-t"><thead><tr><th>분원</th><th>예약</th><th>응시</th><th>등록</th><th>등록률</th><th>CHESS</th><th>ACE</th><th>작년 대비</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    h+=`<div class="la-card"><div class="la-ct">분원 비교<small>등록률 = 등록 ÷ (예약 − 미통과 − 시험 예정)</small></div><table class="la-t bc"><colgroup><col style="width:12%"><col style="width:9%"><col style="width:9%"><col style="width:9%"><col style="width:23%"><col style="width:11%"><col style="width:11%"><col></colgroup><thead><tr><th>분원</th><th>예약</th><th>응시</th><th>등록</th><th>등록률</th><th>CHESS</th><th>ACE</th><th>작년 대비</th></tr></thead><tbody>${rows}</tbody></table></div>`;
   }
   /* CHESS·ACE + 월별 / 시험지별 */
   const tyOf=t=>{ const s=laScope(sem,{noType:true}).filter(r=>lqType(r)===t), p=prevY?laScope(prevY,{noType:true}).filter(r=>lqType(r)===t):[]; const x=laEnrOf(s); return {x, p:p.length?laEnrOf(p).enr:null}; };
@@ -5038,7 +5038,7 @@ function renderLtStats(){
   }).join('');
   h+=`<div class="la-grid" style="grid-template-columns:1fr 1.55fr">
     <div class="la-card"><div class="la-ct">CHESS · ACE<small>등록률</small></div><div class="la-rings">${ring('CHESS',tc,'#5b8def','#eaf0fb')}${ring('ACE',ta,'#34b27b','#e7f4ec')}</div>
-      <div class="la-sep"></div><div class="la-ct s">월별<small>시험 본 달</small></div>${mk.length?`<div class="la-mc">${mc}</div>`:'<div class="la-none">응시한 학생이 없어요</div>'}</div>
+      <div class="la-sep"></div><div class="la-ct s">월별<small>시험 본 달</small></div>${mk.length?`<div class="la-mc">${mc}</div><div class="la-lg"><span><i style="background:#e6e3f4"></i>응시</span><span><i style="background:#6b5fb5"></i>등록</span></div>`:'<div class="la-none">응시한 학생이 없어요</div>'}</div>
     <div class="la-card"><div class="la-ct">시험지별<small>어느 시험지를 몇 명이 봤나</small></div>${exRows.length?`<table class="la-t"><thead><tr><th>시험지</th><th>대상</th><th>응시</th><th>평균</th><th>등록</th><th>등록률</th></tr></thead><tbody>${exH}</tbody></table><div class="la-lg"><span><span class="la-dot c"></span>CHESS</span><span><span class="la-dot a"></span>ACE</span></div>`:'<div class="la-none">채점된 시험지가 없어요</div>'}</div></div>`;
   /* 학년별 / 작년과 비교 / 설명회·사유 */
   const gm={}; att.forEach(r=>{ const g=laGrade(r); if(g)(gm[g]=gm[g]||[]).push(r); });
@@ -5084,7 +5084,7 @@ function renderLtStats(){
     return `<tr><td class="nm"><a onclick="laOpen('${r.id}')">${esc(r.student_name||'')}</a></td>${showBr?`<td>${esc(bName(r.branch_id).replace(/분원$/,''))}</td>`:''}<td>${t?`<span class="la-dot ${t==='chess'?'c':'a'}"></span>`:''}${esc(lab||'-')}</td><td class="mut2">${lqDate(r)}</td><td class="dd ${d>30?'over':''}">${d}일</td><td class="ac"><a onclick="openCounselFor('${r.id}')">상담 기록</a></td></tr>`; }).join('');
   /* 배정 레벨 표는 레벨 칸이 13개까지 늘어서(체스 7 + 에이스 6) 반쪽 카드에선 잘렸다 — 한 줄을 통째로 쓴다 */
   h+=`<div class="la-card"><div class="la-ct">학년별 배정 레벨<small>이 학년 학생이 어느 레벨로 갔나</small></div>${mx||'<div class="la-none">배정된 학생이 없어요</div>'}</div>
-    <div class="la-card"><div class="la-ct">결정 안 된 학생<small>시험 본 뒤 오래된 순${wl.length>10?` · ${wl.length}명 중 10명`:''}</small></div>${wl.length?`<table class="la-t wt"><thead><tr><th>이름</th>${showBr?'<th>분원</th>':''}<th>시험</th><th>시험 본 날</th><th>지난 날</th><th></th></tr></thead><tbody>${wh}</tbody></table><div class="la-note">30일이 넘으면 주황 · 이름을 누르면 조회 탭에서 열려요 · 60일이 지나면 자동으로 미등록</div>`:'<div class="la-none">모두 결정됐어요</div>'}</div>`;
+    <div class="la-card"><div class="la-ct">결정 안 된 학생<small>시험 본 뒤 오래된 순${wl.length>10?` · ${wl.length}명 중 10명`:''}</small></div>${wl.length?`<table class="la-t wt"><colgroup>${showBr?'<col style="width:16%"><col style="width:14%"><col style="width:16%"><col style="width:22%"><col style="width:14%">':'<col style="width:20%"><col style="width:20%"><col style="width:24%"><col style="width:16%">'}<col></colgroup><thead><tr><th>이름</th>${showBr?'<th>분원</th>':''}<th>시험</th><th>시험 본 날</th><th>지난 날</th><th></th></tr></thead><tbody>${wh}</tbody></table><div class="la-note">30일이 넘으면 주황 · 이름을 누르면 조회 탭에서 열려요 · 60일이 지나면 자동으로 미등록</div>`:'<div class="la-none">모두 결정됐어요</div>'}</div>`;
   return h+`</div>`;
 }
 /* 결정 안 된 학생 이름 → 조회 탭에서 그 학생 상세를 연다(기간은 '전체'로 넓혀 둔다 — 지난 달 시험이면 안 보여서) */
