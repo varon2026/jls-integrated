@@ -3998,7 +3998,7 @@ function renderLtDetail(b){
   h+=`<input class="lq-q" id="lqQ" placeholder="이름, 연락처, 회원코드" value="${esc(wonmuState.lqQ||'')}" oninput="lqSetQ(this.value)">`;
   h+=`</div>`;
   /* 본사 감사용 삭제 기록 · 남동탄 점수 일괄 업로드는 예전 자리에서 그대로 옮겨 왔다 */
-  const showBulk=(isAdmin&&wonmuState.lqBr==='br_namdt')||(!isAdmin&&session.branchId==='br_namdt');
+  const showBulk=false;   // 2026-12-17 전 분원 서수원 방식으로 통일 — 남동탄 점수 일괄 업로드(간이 입력용)도 끔
   if(isAdmin||showBulk){
     h+=`<div class="lq-tools">`;
     if(showBulk) h+=`<button onclick="ltBulkOpen()">점수 일괄 업로드</button>`;
