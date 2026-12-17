@@ -5000,8 +5000,11 @@ function renderLtStats(){
   if(isAdmin) h+=`<select class="la-sel" onchange="laSet('laBr',this.value)"><option value="all">전 분원</option>${branchList().map(b=>`<option value="${b.id}" ${br===b.id?'selected':''}>${esc(b.name)}</option>`).join('')}</select>`;
   h+=`<span class="la-sem">${esc(semNameFromId(sem))}</span>`;
   h+=seg('laType',wonmuState.laType||'all',[['all','전체'],['chess','CHESS'],['ace','ACE']],'laSet');
-  h+=`<span class="la-lbl">기준</span>`+seg('laBasis',wonmuState.laBasis||'wish',[['wish','입학 희망 학기'],['test','시험 본 날']],'laSet');
-  h+=`</div><div class="la-hint">${(wonmuState.laBasis||'wish')==='wish'?"예약 때 고른 '들어올 학기'로 묶어요(예전 예약은 대기 학기 · 시험 본 학기로 대신)":'시험 본 날이 이 학기 안인 예약'} · 비교는 작년 같은 학기 · 학기는 맨 위에서 바꿔요</div>`;
+  /* '기준 · 입학 희망 학기 / 시험 본 날' 이 무슨 뜻인지 모르겠다는 운영자 지적(2026-12-17) — 학기 이름을 넣어 말로 풀었다.
+     뜻은 그대로: 들어올 학생 = 입학 희망 학기(비면 대기 학기 → 시험 본 학기), 시험 본 학생 = 시험 날짜가 이 학기 안. */
+  const ssn=({spring:'봄',summer:'여름',fall:'가을',winter:'겨울'})[String(sem).split('_').pop()]||'이 학기';
+  h+=`<span class="la-lbl">누구를 셀까</span>`+seg('laBasis',wonmuState.laBasis||'wish',[['wish',ssn+'에 들어올 학생'],['test',ssn+'에 시험 본 학생']],'laSet');
+  h+=`</div>`;
   if(!scope.length){ return h+`<div class="la-card la-empty">이 조건의 예약이 없어요.</div></div>`; }
   /* 큰 숫자 */
   const K=(l,v,c,sub)=>`<div class="k"><div class="l">${l}</div><div class="v"${c?` style="color:${c}"`:''}>${v}<small>명</small></div><div class="r">${sub}</div></div>`;
