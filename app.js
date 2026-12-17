@@ -5027,7 +5027,7 @@ function renderLtStats(){
   const ring=(lab,o,c,bg)=>`<div class="la-ring">${laRing(o.x.enr,c,bg)}<div><div class="l">${lab}</div><div class="v">${o.x.m.attended?laPct(o.x.enr):'-'}</div><div class="r">응시 ${o.x.m.attended} · 등록 ${o.x.m.enrolled}${o.x.m.attended&&o.p!=null?laPill(o.x.enr,o.p,'%p'):''}</div></div></div>`;
   const months={}; att.forEach(r=>{ const ym=String(r.reserved_date||'').slice(0,7); if(ym)(months[ym]=months[ym]||[]).push(r); });
   const mk=Object.keys(months).sort(); const mMax=Math.max(1,...mk.map(k=>months[k].length));
-  const mc=mk.map(k=>{ const s=months[k], e=s.filter(r=>r.enrolled==='enrolled').length; return `<div class="la-mcol"><div class="bs"><i style="height:${s.length/mMax*120}px;background:#e6e3f4"></i><i style="height:${e/mMax*120}px;background:#6b5fb5"></i></div><div class="ml">${+k.slice(5)}월<small>${s.length}명 중 ${e}명 · ${laPct(laEnrOf(s).enr)}</small></div></div>`; }).join('');
+  const mc=mk.map(k=>{ const s=months[k], e=s.filter(r=>r.enrolled==='enrolled').length; return `<div class="la-mcol"><div class="bs"><i style="height:${s.length/mMax*92}%;background:#e6e3f4"></i><i style="height:${e/mMax*92}%;background:#6b5fb5"></i></div><div class="ml">${+k.slice(5)}월<small>${s.length}명 중 ${e}명 · ${laPct(laEnrOf(s).enr)}</small></div></div>`; }).join('');
   const ex={}; att.forEach(r=>{ const k=laExam(r); if(k)(ex[k]=ex[k]||[]).push(r); });
   const exRows=Object.keys(ex).map(k=>({k,s:ex[k],t:lqType(ex[k][0])})).sort((a,b)=> (a.t===b.t?0:a.t==='chess'?-1:1) || a.k.localeCompare(b.k,'ko'));
   const exH=exRows.map(({k,s,t})=>{

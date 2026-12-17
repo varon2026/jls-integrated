@@ -1398,3 +1398,7 @@ select.lts-dd{line-height:normal;cursor:pointer}
 .wscope .la-yc{flex:1;min-height:200px;height:auto}
 .wscope .la-yg{height:100%}
 .wscope .la-mc{flex:1;align-items:flex-end}
+/* 월별 막대도 같은 이유로 카드 남은 높이를 채운다 */
+.wscope .la-mc{display:flex;align-items:stretch;min-height:180px}
+.wscope .la-mcol{justify-content:flex-end}
+.wscope .la-mcol .bs{flex:1;height:auto;min-height:110px}
