@@ -1390,3 +1390,11 @@ select.lts-dd{line-height:normal;cursor:pointer}
 .wscope .la-t td u{text-decoration:none;color:#aeaeb2;margin-left:2px}
 .wscope .la-note{font-size:12px;color:#aeaeb2;margin-top:12px}
 @media (max-width:1100px){.wscope .la-grid{grid-template-columns:1fr!important}.wscope .la-kpi{flex-wrap:wrap}.wscope .la-kpi .k{flex:1 1 30%;margin-bottom:12px}}
+/* 한 줄 카드들은 제일 긴 카드(미등록 사유)만큼 늘어나는데, 그래프가 위에 붙어 아래가 텅 비었다(운영자 지적) —
+   카드를 세로 flex 로 두고 그래프·목록이 남은 높이를 채우게 한다 */
+.wscope .la-grid>.la-card{display:flex;flex-direction:column}
+.wscope .la-grs{flex:1;display:flex;flex-direction:column;justify-content:space-around;padding:4px 0}
+.wscope .la-grs .la-gr{margin-top:0}
+.wscope .la-yc{flex:1;min-height:200px;height:auto}
+.wscope .la-yg{height:100%}
+.wscope .la-mc{flex:1;align-items:flex-end}
