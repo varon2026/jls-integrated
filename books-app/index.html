@@ -3891,7 +3891,24 @@ async function loadHistory(){
       var data=await sbGet('bk_sales_history',salesQ);
       var divFilter=document.getElementById('filter-division')?document.getElementById('filter-division').value:'';
       if(divFilter){
-        data=data.filter(function(r){return (r.division||'')=== divFilter;});
+        /* 입고·반품·분원입출고 줄에는 학생이 없어서 구분(CHESS/ACE) 칸이 비어 있다.
+           예전엔 빈 칸이면 무조건 걸러서 학년을 CHESS/ACE 로 고르면 입고가 '해당 이력 없음'이었다
+           (장안 26년가을 입고 31건이 있는데 안 보임). 그래서 그 교재가 출고될 때 붙은 구분으로 판단하고,
+           한 번도 출고된 적 없어 모르는 교재는 빼지 않고 보여준다. */
+        var _needDiv=data.some(function(r){return !r.division;});
+        var _bcDiv={};
+        if(_needDiv){
+          var _dq='select=barcode,division&type=eq.출고&division=not.is.null';
+          if(targetBranch) _dq+='&branch=eq.'+encodeURIComponent(targetBranch);
+          var _cnt={};
+          (await sbGetAll('bk_sales_history',_dq)).forEach(function(x){var k=x.barcode;_cnt[k]=_cnt[k]||{};_cnt[k][x.division]=(_cnt[k][x.division]||0)+1;});
+          Object.keys(_cnt).forEach(function(k){var best=null,n=-1;Object.keys(_cnt[k]).forEach(function(d){if(_cnt[k][d]>n){n=_cnt[k][d];best=d;}});_bcDiv[k]=best;});
+        }
+        data=data.filter(function(r){
+          if(r.division) return r.division===divFilter;
+          var d=_bcDiv[r.barcode];
+          return !d||d===divFilter;
+        });
       }
       if(studentKw.trim()){
         var kwLower=studentKw.trim().toLowerCase();
