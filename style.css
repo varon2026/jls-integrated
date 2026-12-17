@@ -1409,3 +1409,12 @@ select.lts-dd{line-height:normal;cursor:pointer}
 .wscope .la-t.wt td.dd,.wscope .la-t.wt th:nth-last-child(2){text-align:left}
 /* 조회 필터 줄: 본사는 분원 고르기가 하나 더 있어서 검색칸이 밑줄로 떨어졌다 — 남는 폭만큼 줄어들게 */
 .wscope .lq-q{flex:1 1 160px;min-width:160px;max-width:280px;width:auto;box-sizing:border-box}
+/* 성적 입력 목록의 시험지·답지 캡슐(2026-12-17) — 시험지 칸 옆에 붙는다. 테두리 없이 옅은 바탕만(애플 느낌, 운영자) */
+.wscope .lts-pc{display:flex;align-items:center;gap:10px}
+.wscope .lts-pc>.lts-dd{flex:0 0 160px;width:160px}
+.wscope .lts-caps{display:flex;gap:5px;flex:none}
+.wscope .lts-cap{display:inline-flex;align-items:center;height:28px;padding:0 12px;border-radius:14px;background:#f2f1f6;font-size:12.5px;font-weight:500;color:#3a3a3c;text-decoration:none;white-space:nowrap}
+.wscope .lts-cap:hover{background:#e8e6ef}
+.wscope .lts-cap.k{background:#efebfc;color:#7a62d6}
+.wscope .lts-cap.k:hover{background:#e4defa}
+.wscope .lts-ec .lts-dd,.wscope .lts-pc>.lts-dd{flex:0 0 180px;width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

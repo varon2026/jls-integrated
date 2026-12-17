@@ -988,6 +988,14 @@ python3 -I tools/at_report_make.py 성적.xlsx --title "2026 겨울학기 AT시�
 - **`이전 시험지`** = 새 시험지 분원(`LT_NEW_TEST_BRANCHES`, `chess.js` `NEW_TEST_BRANCH_IDS` 와 같아야 함)인데 결과의 `dataVersion` 이 `v2` 가 아닌 CHESS 결과(`ltIsOldPaper`). 서수원은 12/10 에 바꿔서 그 전 결과가 전부 걸리고, 아직 옛 시험지인 장안은 안 걸립니다. 이 학생은 `다시 채점` 이 비활성(성적표만 열림).
 - 가짜 데이터로 목록 모양·판정만 확인했고 실제 화면·채점 화면 미리 채움은 아직 못 봤습니다.
 
+### 성적 입력 목록의 시험지·답지 캡슐 (2026-12-17)
+
+`성적 입력 · 성적표` 목록에서 시험지가 정해진 줄(고른 시험지 또는 채점 끝난 시험지)의 시험지 칸 옆에 `시험지`·`답지`, Writing 유형이 정해진 줄은 Writing 칸 옆에도 `시험지`·`답지`가 붙는다(`app.js` `ltCapsHtml`·`ltPaperUrl`·`ltAnswerUrl`, 스타일 `.lts-cap`). 둘 다 새 탭.
+- 시험지 = `leveltest/PDF/` 파일. 새 시험지 분원(`LT_NEW_TEST_BRANCHES`)은 `_v2`, '이전 시험지'로 본 학생은 예전 파일. 표(`LT_PAPER_ACE`)는 `leveltest/common.js` `openSelectedPaper()` 와 같아야 한다.
+- 답지 = 채점 화면의 답지 팝업 그대로(`leveltest/index.html?answerFor=시험지&branch=분원`) — 채점 정답과 같은 표. 이전 시험지 학생은 분원을 안 넘겨 예전 정답이 뜬다. Writing 답지 = `Writing_AnswerKey.pdf`.
+- 같은 날 고친 것: `integration.js` 의 `?answerFor=` 직통이 `window.CURRENT_CHESS_EXAM_KEY` 에 넣어서(실제 변수는 `let`) **CHESS 답지가 한 번도 안 열렸다**. 이름으로 바로 넣게 고침(ACE 진급시험 화면도 이 직통을 씀).
+- 가짜 데이터 + Playwright 로 링크 주소·시험지 고른 뒤 캡슐 생김·D2/E6/M1 답지 팝업만 확인. 실제 PDF 열림·실제 화면은 아직.
+
 ### 성적 입력 — 시험지 미리 고르기 · 인터뷰 입력 (2026-12-14)
 
 `성적 입력 · 성적표` 목록(`app.js` `ltScoreMain`)에서 **시험지·Writing 유형을 미리 고르면 `lt_interview_drafts` 표에 바로 저장**돼서, 창을 나갔다 다시 들어와도(채점 시작 안 했어도) 그대로입니다(`ltPick`·`ltDraft`·`ltDraftSave`). `sql/lt_interview_drafts.sql` 은 2026-12-14 에 실행 완료. 표가 없으면 선택이 저장되지 않고 입력 화면 위에 빨간 안내가 뜹니다.
