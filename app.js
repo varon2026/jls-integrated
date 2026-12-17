@@ -3972,174 +3972,250 @@ function renderLtDetail(b){
   const tabBar=ltHeadHtml(tab);
   if(tab==='score'){ b.innerHTML = tabBar + renderLtScore(); return; }
   if(tab==='status'){ b.innerHTML = tabBar + renderLtReserve(); return; }
-  let periods=semesterYM(state.semId);
-  if(!periods.length){ const t=new Date(); periods=[{y:t.getFullYear(),m:t.getMonth()+1,ym:`${t.getFullYear()}-${_pad(t.getMonth()+1)}`}]; }
-  if(wonmuState.ltPeriod==null) wonmuState.ltPeriod=-1;
-  let sel=wonmuState.ltPeriod; if(sel>=periods.length) sel=-1;
-  const ymSet=periods.map(p=>p.ym);
-  // sel -2 = 전체 기간(학기 밖까지). 몇 년 전에 왔던 학생을 찾으려면 학기 울타리를 넘어야 한다.
-  const inScope=r=>{ if(sel===-2) return true; const ym=String(r.reserved_date||'').slice(0,7); return sel<0?ymSet.includes(ym):ym===ymSet[sel]; };
+  /* ---------- 조회 (2026-12-17 운영자 확정 시안 v11) ----------
+     예전엔 위에 큰 퍼널 + 분원별 막대 + 칩 9개 + 표가 따로 놀아서 '한눈에 안 들어온다'는 지적.
+     지금은 필터 한 줄 → 숫자 한 줄(누르면 그 학생들만) → 목록 + 오른쪽 학생 상세.
+     숫자 규칙은 예전 그대로 ltMetrics·ltRates(시험 예정·미통과 빼는 등록률)를 쓴다. 아래 분석(renderLtAnalysis)은 그대로. */
+  const scope=lqScope();
+  const isAdmin=session.role==='admin';
   const brs=branchList();
-  const scopedAll=reservations.filter(r=> (session.role==='admin'||r.branch_id===session.branchId) && inScope(r));
-  const tot=ltMetrics(scopedAll);
-  const R=ltRates(tot);
-  const brData=brs.map(x=>({b:x, m:ltMetrics(reservations.filter(r=>r.branch_id===x.id && inScope(r)))}));
-  const maxBooked=Math.max(1,...brData.map(d=>d.m.booked));
-  const periodLabel=sel===-2?'전체 기간':sel<0?'학기 전체':`${periods[sel].m}월`;
-
-  let h=tabBar+`
-  <div class="lt-top"><div><p>분원을 누르면 그 분원 캘린더(예약·출결)로 들어가요</p></div>
-    <div class="lt-ctrls">
-      ${session.role==='admin'?`<button class="lt-logbtn ${wonmuState.delLogOpen?'on':''}" onclick="toggleDelLog()"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>삭제 기록${delLogs.length?` ${delLogs.length}`:''}</button>`:''}
-      <div class="pick"><span>기간</span><select onchange="ltSetPeriod(this.value)"><option value="-1" ${sel===-1?'selected':''}>학기 전체</option><option value="-2" ${sel===-2?'selected':''}>전체 기간</option>${periods.map((p,i)=>`<option value="${i}" ${i===sel?'selected':''}>${p.m}월</option>`).join('')}</select></div>
-    </div></div>`;
-
-  // 삭제 기록 패널 (본사 전용) — 노쇼 지우기 조작 감사
-  if(session.role==='admin' && wonmuState.delLogOpen){
-    h+=`<div class="lt-card dellog"><div class="lt-ch"><div class="t">예약 삭제 기록 <span class="hint">누가·언제·왜 지웠는지 · 최근순</span></div></div>`;
-    if(!delLogs.length){ h+=`<div class="empty-msg">삭제된 예약이 없어요.</div>`; }
-    else{
-      h+=`<div class="apptbl-wrap"><table class="apptbl"><thead><tr><th>삭제일시</th><th>삭제자</th><th>학생</th><th>분원</th><th>예약일</th><th>삭제 시 상태</th><th>사유</th></tr></thead><tbody>`;
-      delLogs.forEach(l=>{
-        const dt=String(l.deleted_at||'').replace('T',' ').slice(0,16);
-        const stTxt=[l.status_at_delete==='noshow'?'노쇼':l.status_at_delete==='canceled'?'취소':l.status_at_delete==='attended'?'참석':'예약',
-          l.enrolled_at_delete==='enrolled'?'등록':l.enrolled_at_delete==='not_enrolled'?'미등록':l.enrolled_at_delete==='failed'?'미통과':l.enrolled_at_delete==='waiting_next'?'다음학기대기':''].filter(Boolean).join(' · ');
-        const isNoshow=l.status_at_delete==='noshow'||l.status_at_delete==='canceled';
-        h+=`<tr><td class="dt">${esc(dt)}</td><td>${esc(l.deleted_by||'')}</td>
-          <td class="stu">${esc(l.student_name||'')}${l.student_code?`<span class="code">${esc(l.student_code)}</span>`:''}</td>
-          <td class="subc">${esc(bName(l.branch_id))}</td>
-          <td class="subc">${esc(String(l.reserved_date||'').slice(5).replace('-','/'))}</td>
-          <td>${isNoshow?`<span class="st noshow">${esc(stTxt)}</span>`:`<span class="mut">${esc(stTxt||'·')}</span>`}</td>
-          <td class="cmt">${l.reason?esc(l.reason):'<span class="mut">·</span>'}</td></tr>`;
-      });
-      h+=`</tbody></table></div>`;
-    }
+  const tot=ltMetrics(scope), R=ltRates(tot), C=lqCounts(scope);
+  const per=wonmuState.lqPer||'sem', st=wonmuState.lqStat||'all';
+  const seg=(cur,fn,list)=>`<div class="lq-seg">${list.map(([k,t])=>`<button class="${cur===k?'on':''}" onclick="${fn}('${k}')">${t}</button>`).join('')}</div>`;
+  let h=tabBar+`<div class="lq">`;
+  h+=`<div class="lq-bar">`;
+  if(isAdmin) h+=`<select class="lq-sel" onchange="lqSet('lqBr',this.value)"><option value="all">전 분원</option>${brs.map(x=>`<option value="${x.id}" ${x.id===wonmuState.lqBr?'selected':''}>${esc(x.name)}</option>`).join('')}</select>`;
+  h+=seg(per,'lqSetPer',[['month','이번 달'],['sem','이번 학기'],['prev','지난 학기'],['all','전체'],['range','기간 지정']]);
+  if(per==='range') h+=`<div class="lq-rng"><input type="date" value="${esc(wonmuState.lqFrom||'')}" onchange="lqSet('lqFrom',this.value)"><span>–</span><input type="date" value="${esc(wonmuState.lqTo||'')}" onchange="lqSet('lqTo',this.value)"></div>`;
+  h+=seg(wonmuState.lqType||'all','lqSetType',[['all','전체'],['chess','CHESS'],['ace','ACE']]);
+  h+=seg(wonmuState.lqTrack||'all','lqSetTrack',[['all','전체'],['brf','설명회'],['ind','개별전형'],['none','일반']]);
+  const grades=[...new Set(scope.map(r=>gradeTxt(r.grade)).filter(Boolean))].sort(gradeSort);
+  h+=`<select class="lq-sel" onchange="lqSet('lqGrade',this.value)"><option value="all">전체 학년</option>${grades.map(g=>`<option ${g===wonmuState.lqGrade?'selected':''}>${esc(g)}</option>`).join('')}</select>`;
+  h+=`<input class="lq-q" id="lqQ" placeholder="이름, 연락처, 회원코드" value="${esc(wonmuState.lqQ||'')}" oninput="lqSetQ(this.value)">`;
+  h+=`</div>`;
+  /* 본사 감사용 삭제 기록 · 남동탄 점수 일괄 업로드는 예전 자리에서 그대로 옮겨 왔다 */
+  const showBulk=(isAdmin&&wonmuState.lqBr==='br_namdt')||(!isAdmin&&session.branchId==='br_namdt');
+  if(isAdmin||showBulk){
+    h+=`<div class="lq-tools">`;
+    if(showBulk) h+=`<button onclick="ltBulkOpen()">점수 일괄 업로드</button>`;
+    if(isAdmin) h+=`<button class="${wonmuState.delLogOpen?'on':''}" onclick="toggleDelLog()">예약 삭제 기록${delLogs.length?' '+delLogs.length:''}</button>`;
     h+=`</div>`;
   }
-
-  // 요약 퍼널 (위: 예약→참석→등록 가운데정렬 / 아래: 상태별 통계 한 줄)
-  h+=`<div class="summary">
-    <div class="sfunnel">
-      <div class="sstep tipable" onmouseover="ltTip(event,'booked')" onmouseout="ltTipHide()"><span class="l" style="color:var(--r2)">예약</span><span class="v">${tot.booked}<span class="u">명</span></span><span class="r">&nbsp;</span></div>
-      <span class="sarrow">›</span>
-      <div class="sstep tipable" onmouseover="ltTip(event,'attended')" onmouseout="ltTipHide()"><span class="l" style="color:var(--wpos)">참석</span><span class="v">${tot.attended}<span class="u">명</span></span><span class="r">${tot.booked?'참석률 '+R.att.toFixed(0)+'%':'&nbsp;'}</span></div>
-      <span class="sarrow">›</span>
-      <div class="sstep tipable" onmouseover="ltTip(event,'enrolled')" onmouseout="ltTipHide()"><span class="l" style="color:var(--wblue)">등록</span><span class="v">${tot.enrolled}<span class="u">명</span></span><span class="r">${tot.booked?'등록률 '+R.enr.toFixed(0)+'%'+(tot.upcoming?' · 시험 예정 '+tot.upcoming+'명 제외':''):'&nbsp;'}</span></div>
-      <span class="sdiv">｜</span>
-      <div class="sstep tipable" onmouseover="ltTip(event,'waitn')" onmouseout="ltTipHide()"><span class="l" style="color:#1f8a95">다음학기 대기</span><span class="v" style="color:#1f8a95">${tot.waitNext}<span class="u">명</span></span><span class="r">&nbsp;</span></div>
-    </div>
-    <div class="sstats">
-      <div class="smini tipable" onmouseover="ltTip(event,'noshow')" onmouseout="ltTipHide()"><span class="l">노쇼</span><span class="v neg">${tot.noshow}</span></div>
-      <div class="smini tipable" onmouseover="ltTip(event,'canceled')" onmouseout="ltTipHide()"><span class="l">취소</span><span class="v mut">${tot.canceled}</span></div>
-      <div class="smini tipable" onmouseover="ltTip(event,'notenr')" onmouseout="ltTipHide()"><span class="l">미등록</span><span class="v warn">${tot.notEnr}</span></div>
-      <div class="smini tipable" onmouseover="ltTip(event,'failed')" onmouseout="ltTipHide()"><span class="l">미통과</span><span class="v fail">${tot.failed}</span></div>
-      <div class="smini"><span class="l">미통과율</span><span class="v fail">${tot.attended?R.fail.toFixed(0)+'%':'·'}</span></div>
-    </div></div>`;
-
-  // 분원별 현황 (클릭 → 그 분원 캘린더)
-  h+=`<div class="lt-card"><div class="lt-ch"><div class="t">분원별 현황 <span class="hint">${periodLabel} · 분원을 누르면 캘린더로</span></div><div class="legend"><div class="ls"><div class="li"><span class="sw r0"></span>예약</div><div class="li"><span class="sw r1"></span>참석</div><div class="li"><span class="sw r2"></span>등록</div></div></div></div><div class="bars">`;
-  brData.forEach(d=>{
-    const m=d.m; const w=(n)=> maxBooked>0?Math.max(n>0?4:0,n/maxBooked*100):0;
-    const br=ltRates(m);
-    h+=`<div class="brow" onclick="openBranchCalendar('${d.b.id}')">
-      <div class="fr-nm">${esc(d.b.name)}</div>
-      <div class="track">
-        <div class="seg s0" style="width:${w(m.booked)}%">${m.booked?`<span class="cnt">${m.booked}</span>`:''}</div>
-        <div class="seg s1" style="width:${w(m.attended)}%">${m.attended?`<span class="cnt">${m.attended}</span>`:''}</div>
-        <div class="seg s2" style="width:${w(m.enrolled)}%">${m.enrolled?`<span class="cnt">${m.enrolled}</span>`:''}</div>
-      </div>
-      <div class="fr-pct2">참석 <b>${m.booked?br.att.toFixed(0):0}%</b> · 등록 <b>${m.booked?br.enr.toFixed(0):0}%</b>${m.failed?` · <span class="fail">미통과 ${m.failed}</span>`:''}</div>
-      <div class="chev">›</div></div>`;
-  });
-  h+=`</div></div>`;
-
-  // 응시자 상세 목록 (분원 선택 + 상태 필터 + 10명씩 페이지)
-  const lb=wonmuState.ltListBranch||'all';
-  const base=scopedAll.filter(r=> lb==='all'?true:r.branch_id===lb);
-  const f=wonmuState.ltFilter||'all';
-  const cnt={ all:base.length,
-    attended:base.filter(isAttended).length,
-    enrolled:base.filter(r=>r.enrolled==='enrolled').length,
-    notenr:base.filter(r=>r.enrolled==='not_enrolled').length,
-    failed:base.filter(r=>r.enrolled==='failed').length,
-    waitn:base.filter(r=>r.enrolled==='waiting_next').length,
-    noshow:base.filter(r=>r.status==='noshow').length,
-    booked:base.filter(r=>(r.status||'booked')==='booked').length,
-    revisit:base.filter(r=>ltVisits(r).length>1).length };
-  const chip=(k,label)=>`<span class="chip ${f===k?'on':''}" onclick="ltSetFilter('${k}')">${label} <span class="c">${cnt[k]}</span></span>`;
-
-  h+=`<div class="lt-card"><div class="lt-ch"><div class="t">응시자 상세 <span class="hint">${periodLabel} · ${cnt.all}명</span></div><div class="lt-ch-r">`;
-  /* 남동탄은 성적표 없이 점수만 입력하는 간이 모드라 엑셀 일괄 업로드 버튼을 둔다(lt-bulk.js, leveltest/simple-score.js) */
-  if((session.role==='admin'&&lb==='br_namdt')||session.branchId==='br_namdt'&&session.role!=='admin') h+=`<button class="lt-bulk-btn" onclick="ltBulkOpen()" style="border:none;border-radius:10px;padding:8px 14px;background:#f1ecff;color:#6a4fc7;font-weight:700;cursor:pointer">점수 일괄 업로드</button>`;
-  h+=`<div class="lt-search"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input id="ltSearchInput" placeholder="이름 · 회원코드 · 연락처 검색" value="${esc(wonmuState.ltSearch||'')}" oninput="ltSetSearch(this.value)"><button class="lt-search-x" onclick="var i=document.getElementById('ltSearchInput'); if(i)i.value=''; ltSetSearch('')">✕</button></div>`;
-  const gradeOptsH=[...new Set(base.map(r=>gradeTxt(r.grade)).filter(Boolean))].sort(gradeSort);
-  const lg=wonmuState.ltGrade||'all';
-  h+=`<div class="pick"><span>학년</span><select onchange="ltSetGrade(this.value)"><option value="all" ${lg==='all'?'selected':''}>전체 학년</option>${gradeOptsH.map(g=>`<option value="${esc(g)}" ${g===lg?'selected':''}>${esc(g)}</option>`).join('')}</select></div>`;
-  if(session.role==='admin'){
-    h+=`<div class="pick"><span>분원</span><select onchange="ltSetListBranch(this.value)"><option value="all" ${lb==='all'?'selected':''}>전체 분원</option>${brs.map(b2=>`<option value="${b2.id}" ${b2.id===lb?'selected':''}>${esc(b2.name)}</option>`).join('')}</select></div>`;
-  }
-  h+=`</div></div>`;
-  h+=`<div class="chips">${chip('all','전체')}${chip('attended','참석')}${chip('enrolled','등록완료')}${chip('notenr','미등록')}${chip('failed','미통과')}${chip('waitn','다음학기 대기')}${chip('noshow','노쇼')}${chip('booked','예약대기')}${chip('revisit','재방문')}</div>`;
-  h+=`<div id="apptblHost"></div>`;
-  h+=`</div>`;
+  if(isAdmin && wonmuState.delLogOpen) h+=lqDelLogHtml();
+  const S=(k,c,l,v,r)=>`<div class="lq-s ${st===k?'on':''}" style="--c:${c}" onclick="lqSetStat('${k}')"><div class="l">${c?'<i></i>':''}${l}</div><div class="v">${v}</div><div class="r">${r||'&nbsp;'}</div></div>`;
+  h+=`<div class="lq-stats">`
+    +S('all','','전체',C.all,'예약 전체')
+    +S('up','#8e8e93','시험 예정',C.up,'아직 안 봄')
+    +S('att','#6b5fb5','응시',tot.attended,tot.booked?'참석률 '+R.att.toFixed(0)+'%':'')
+    +S('enr','#23915f','등록',tot.enrolled,tot.booked?'등록률 '+R.enr.toFixed(0)+'%':'')
+    +S('pend','#8e8e93','대기',C.pend,'결정 전')
+    +S('waitn','#1f8a95','다음학기 대기',tot.waitNext,'')
+    +S('ne','#e08a1e','미등록 · 미통과',tot.notEnr+tot.failed,`미등록 ${tot.notEnr} · 미통과 ${tot.failed}`)
+    +S('ns','#e5484d','노쇼 · 취소',tot.noshow+tot.canceled,`노쇼 ${tot.noshow} · 취소 ${tot.canceled}`)
+    +`</div>`;
+  h+=`<div id="lqMain"></div></div>`;
   b.innerHTML=h+renderLtAnalysis();
-  renderApptbl();   // 표 부분만 별도 렌더 (검색 입력이 안 지워져서 한글 조합 안 깨짐)
+  lqRenderList();
 }
-/* 응시자 상세 표만 계산·렌더 (검색·페이지 변경 시 이 부분만 다시 그림) */
-function ltFilteredRows(){
-  let periods=semesterYM(state.semId);
-  if(!periods.length){ const t=new Date(); periods=[{y:t.getFullYear(),m:t.getMonth()+1,ym:`${t.getFullYear()}-${_pad(t.getMonth()+1)}`}]; }
-  let sel=wonmuState.ltPeriod; if(sel==null)sel=-1; if(sel>=periods.length)sel=-1;
-  const ymSet=periods.map(p=>p.ym);
-  const inScope=r=>{ if(sel===-2) return true; const ym=String(r.reserved_date||'').slice(0,7); return sel<0?ymSet.includes(ym):ym===ymSet[sel]; };
-  const scopedAll=reservations.filter(r=> (session.role==='admin'||r.branch_id===session.branchId) && inScope(r));
-  const lb=wonmuState.ltListBranch||'all';
-  const base=scopedAll.filter(r=> lb==='all'?true:r.branch_id===lb);
-  const f=wonmuState.ltFilter||'all';
-  const pred={ all:()=>true, attended:isAttended, enrolled:r=>r.enrolled==='enrolled', notenr:r=>r.enrolled==='not_enrolled', failed:r=>r.enrolled==='failed', waitn:r=>r.enrolled==='waiting_next', noshow:r=>r.status==='noshow', booked:r=>(r.status||'booked')==='booked',
-                revisit:r=>ltVisits(r).length>1 }[f]||(()=>true);
-  const q=(wonmuState.ltSearch||'').trim().toLowerCase();
-  const lg=wonmuState.ltGrade||'all';
-  return base.filter(pred)
-    .filter(r=> lg==='all' || gradeTxt(r.grade)===lg)
-    .filter(r=> !q || String(r.student_name||'').toLowerCase().includes(q)
-             || String(r.student_code||'').toLowerCase().includes(q)
-             || (phNorm(q) && phNorm(r.parent_phone).includes(phNorm(q))))
-    .sort((a,b)=> (String(a.reserved_date)+String(a.reserved_time||'')).localeCompare(String(b.reserved_date)+String(b.reserved_time||'')));
+/* ===== 조회 탭 도우미 (lq-) ===== */
+function lqSet(k,v){ wonmuState[k]=v; wonmuState.lqPage=1; renderWonmuBody(); }
+function lqSetPer(v){ lqSet('lqPer',v); }
+function lqSetType(v){ lqSet('lqType',v); }
+function lqSetTrack(v){ lqSet('lqTrack',v); }
+function lqSetStat(v){ wonmuState.lqStat=(wonmuState.lqStat===v&&v!=='all')?'all':v; wonmuState.lqPage=1; renderWonmuBody(); }
+/* 검색은 목록만 다시 그린다 — 입력칸까지 다시 그리면 한글 조합이 깨진다 */
+function lqSetQ(v){ wonmuState.lqQ=v; wonmuState.lqPage=1; lqRenderList(); }
+function lqPage(p){ wonmuState.lqPage=p; lqRenderList(); }
+function lqPick(id){ wonmuState.lqSel=(wonmuState.lqSel===id)?null:id; lqRenderList(); }
+function lqRange(){
+  const z=n=>String(n).padStart(2,'0'), t=new Date();
+  const semR=id=>{ const ym=semesterYM(id); return ym.length?[ym[0].ym+'-01', ym[ym.length-1].ym+'-31']:null; };
+  const p=wonmuState.lqPer||'sem';
+  if(p==='month'){ const ym=t.getFullYear()+'-'+z(t.getMonth()+1); return [ym+'-01',ym+'-31']; }
+  if(p==='sem') return semR(state.semId)||['',''];
+  if(p==='prev') return semR(prevSemId(state.semId))||['',''];
+  if(p==='range') return [wonmuState.lqFrom||'', wonmuState.lqTo||''];
+  return ['',''];
 }
-function renderApptbl(){
-  const host=$('apptblHost'); if(!host) return;
-  const allRows=ltFilteredRows();
-  const PER=10;
-  const totalPages=Math.max(1,Math.ceil(allRows.length/PER));
-  let page=wonmuState.ltPage||1; if(page>totalPages) page=totalPages; if(page<1) page=1;
-  const rows=allRows.slice((page-1)*PER, page*PER);
-  let h='';
-  if(!allRows.length){ h=`<div class="empty-msg">해당 조건의 응시자가 없어요.</div>`; }
+/* 전형 구분 — 설명회 날(edBriefOn) / 학생별로 켠 개별전형(admission_semester) / 다음학기 대기로 자동 / 일반 */
+function lqTrack(r){
+  const sm=admSem(r);
+  if(r.admission_semester!==ADM_NONE && edBriefOn(r.branch_id, r.reserved_date, sm)){ const e=edGet(r.branch_id, r.reserved_date); return {k:'brf', no:(e&&e.briefing_no)||1}; }
+  if(r.admission_semester===sm) return {k:'ind'};
+  if(r.admission_semester!==ADM_NONE && r.wait_semester===sm) return {k:'auto'};
+  return {k:'none'};
+}
+function lqType(r){ return examTypeOf(r) || (/ace/i.test(r.exam_type||'')?'ace':/chess/i.test(r.exam_type||'')?'chess':null); }
+/* 필터 줄(분원·기간·시험·전형·학년)까지 적용한 범위 — 위 숫자들의 기준. 검색·숫자 칸 선택은 목록에만 건다. */
+function lqScope(){
+  const isAdmin=session.role==='admin', br=isAdmin?(wonmuState.lqBr||'all'):session.branchId;
+  const [from,to]=lqRange(), ty=wonmuState.lqType||'all', tr=wonmuState.lqTrack||'all', g=wonmuState.lqGrade||'all';
+  return reservations.filter(r=>{
+    if(br!=='all' && r.branch_id!==br) return false;
+    const d=String(r.reserved_date||'').slice(0,10);
+    if(from && d<from) return false; if(to && d>to) return false;
+    if(ty!=='all' && lqType(r)!==ty) return false;
+    if(tr!=='all'){ const k=lqTrack(r).k; if(tr==='ind' ? !(k==='ind'||k==='auto') : k!==tr) return false; }
+    if(g!=='all' && gradeTxt(r.grade)!==g) return false;
+    return true;
+  });
+}
+const LQ_DONE=['enrolled','not_enrolled','failed','waiting_next'];
+const LQ_PRED={
+  all:()=>true,
+  up:r=>{ const st=r.status; return st!=='canceled'&&st!=='noshow'&&st!=='attended'&&st!=='parent_only'&&!LQ_DONE.includes(r.enrolled)&&String(r.reserved_date||'').slice(0,10)>ltTodayStr(); },
+  att:isAttended,
+  enr:r=>r.enrolled==='enrolled'&&r.status!=='parent_only',
+  pend:r=>isAttended(r)&&!LQ_DONE.includes(r.enrolled),
+  waitn:r=>r.enrolled==='waiting_next'&&r.status!=='parent_only',
+  ne:r=>(r.enrolled==='not_enrolled'||r.enrolled==='failed')&&r.status!=='parent_only',
+  ns:r=>r.status==='noshow'||r.status==='canceled'
+};
+function lqCounts(s){ return { all:s.length, up:s.filter(LQ_PRED.up).length, pend:s.filter(LQ_PRED.pend).length }; }
+function lqRows(){
+  const q=(wonmuState.lqQ||'').trim().toLowerCase(), pred=LQ_PRED[wonmuState.lqStat||'all']||LQ_PRED.all;
+  return lqScope().filter(pred)
+    .filter(r=> !q || String(r.student_name||'').toLowerCase().includes(q) || String(r.student_code||'').toLowerCase().includes(q) || (phNorm(q) && phNorm(r.parent_phone).includes(phNorm(q))))
+    .sort((a,b)=> (String(b.reserved_date).slice(0,10)+String(b.reserved_time||'')).localeCompare(String(a.reserved_date).slice(0,10)+String(a.reserved_time||'')));
+}
+const LQ_STAT_TITLE={all:'전체',up:'시험 예정',att:'응시',enr:'등록',pend:'대기',waitn:'다음학기 대기',ne:'미등록 · 미통과',ns:'노쇼 · 취소'};
+function lqDate(r){ const d=String(r.reserved_date||'').slice(0,10), m=d.match(/\d{4}-(\d\d)-(\d\d)/); return m?`${+m[1]}월 ${+m[2]}일 <u>${ltDateDow(d)}</u>`:'<span class="mut">-</span>'; }
+function lqTrackHtml(r){
+  const t=lqTrack(r);
+  if(t.k==='brf') return `<span class="jt brf" title="설명회 진행일 — 그날 예약은 전부 설명회전형">설명회<small>${t.no}차</small></span>`;
+  if(t.k==='auto') return `<span class="jt auto" title="다음학기 대기라 자동으로 전형에 들어갑니다">전형 자동</span>`;
+  const on=t.k==='ind';
+  if(!curCanEdit()) return on?`<span class="jt ind">개별전형</span>`:'<span class="mut">-</span>';
+  return `<span class="jt ${on?'ind':'off'}" title="${on?'눌러서 개별전형 표시 끄기':'다음 학기 입학을 목표로 본 시험이면 누르세요'}" onclick="event.stopPropagation();toggleAdmRes('${r.id}')">${on?'개별전형':'+ 개별전형'}</span>`;
+}
+function lqExamHtml(r){
+  const ty=lqType(r), lab=examLabel(r);
+  const bd=ty==='chess'?'<i class="bd c">CHESS</i>':ty==='ace'?'<i class="bd a">ACE</i>':'';
+  if(!lab) return bd||'<span class="mut">-</span>';
+  const m=lab.match(/^(.*?)\((.+)\)$/);
+  return bd+(m?`${esc(m[1])}<span class="sub">${esc(m[2])}</span>`:esc(lab));
+}
+function lqScoreHtml(r){ const sc=scoreOf(r), lv=levelOf(r); if(sc==null&&!lv) return '<span class="mut">-</span>'; return `<b>${sc!=null?sc:'-'}</b>${lv?`<span class="sl">/</span>${esc(lv)}`:''}`; }
+const LQ_ENR=[['pending','대기','#8e8e93'],['enrolled','등록','#23915f'],['not_enrolled','미등록','#e08a1e'],['failed','미통과','#e08a1e'],['waiting_next','다음학기 대기','#1f8a95']];
+/* 등록 칸 — '등록완료'는 사람이 고르는 값이 아니다(명단에 올라오면 자동으로 붙음, CLAUDE.md §3).
+   그래서 목록에서는 고를 수 없게 빼고, 이미 등록인 학생만 현재 값으로 보여 준다(되돌릴 수는 있게). */
+function lqEnrHtml(r, big){
+  if(r.status==='canceled'||r.status==='noshow'||r.status==='parent_only') return '<span class="mut">-</span>';
+  const en=r.enrolled||'pending', cur=LQ_ENR.find(x=>x[0]===en)||LQ_ENR[0];
+  const opts=LQ_ENR.filter(x=>x[0]!=='enrolled'||en==='enrolled');
+  if(!curCanEdit()) return `<span class="lq-en" style="--c:${cur[2]}"><i></i>${cur[1]}</span>`;
+  return `<span class="lq-en${big?' big':''}" style="--c:${cur[2]}" onclick="event.stopPropagation()"><i></i><select onchange="setResEnrolled('${r.id}',this.value)" title="등록은 명단에 올라오면 자동으로 바뀌어요">${opts.map(o=>`<option value="${o[0]}" ${o[0]===en?'selected':''}>${o[1]}</option>`).join('')}</select></span>`;
+}
+/* ---- 취약점: 목록에 보이는 학생 것만 그때그때 불러온다(성적 전체를 처음부터 받으면 느림) ----
+   CHESS 새 시험지(v2)는 문항별 맞음/틀림 + chess.js 의 문항 유형표(chessQType),
+   ACE 는 성적표가 이미 저장해 둔 유형별 점수(evaluation.types)를 쓴다. 옛 CHESS 시험지는 유형표가 없어서 비운다. */
+const _lqWeak={}; let _lqQType=null, _lqQTypeLoading=false;
+function lqWeakOf(r){
+  const res=ltResults[r.id]; if(!res) return null;
+  const raw=_lqWeak[res.id]; if(raw===undefined) return undefined;
+  if(!raw) return [];
+  let rows=[];
+  if(res.report_type==='chess'){
+    if(res.dv!=='v2' || !_lqQType || !Array.isArray(raw.ob)) return [];
+    const m={};
+    raw.ob.forEach((o,i)=>{ const t=_lqQType(res.exam_key, (o&&o.no?o.no-1:i)); if(!t) return; const k=t.area+'|'+t.type; (m[k]=m[k]||{area:t.area,label:t.type,ok:0,n:0}); m[k].n++; if(o&&o.correct) m[k].ok++; });
+    rows=Object.values(m);
+  } else if(Array.isArray(raw.ev)){
+    rows=raw.ev.filter(t=>t&&+t.possible>0).map(t=>({label:t.label,ok:+t.earned,n:+t.possible}));
+  }
+  return rows.filter(x=>x.ok<x.n).sort((a,b)=> (a.ok/a.n)-(b.ok/b.n) || (b.n-b.ok)-(a.n-a.ok));
+}
+async function lqWeakLoad(rows){
+  const need=rows.map(r=>ltResults[r.id]).filter(x=>x && _lqWeak[x.id]===undefined).map(x=>x.id);
+  const wantQ=!_lqQType && rows.some(r=>{ const x=ltResults[r.id]; return x&&x.report_type==='chess'&&x.dv==='v2'; });
+  if(!need.length && !wantQ) return;
+  need.forEach(id=>_lqWeak[id]=null);   // 두 번 부르지 않게 먼저 자리만 잡아 둔다
+  try{
+    if(need.length){
+      initSupabase();
+      const {data,error}=await sb.from('level_test_results').select('id,ev:result_json->evaluation->types,ob:result_json->objective->results').in('id',need);
+      if(error) throw error;
+      (data||[]).forEach(d=>{ _lqWeak[d.id]={ev:d.ev,ob:d.ob}; });
+    }
+    if(wantQ && !_lqQTypeLoading){ _lqQTypeLoading=true; try{ const w=await ltChessWin(); if(w.chessQType) _lqQType=w.chessQType; }catch(e){ console.warn('문항 유형표 불러오기 실패',e); } _lqQTypeLoading=false; }
+  }catch(e){ console.warn('취약점 불러오기 실패', e); }
+  lqRenderList(true);
+}
+function lqWeakCell(r){
+  const w=lqWeakOf(r);
+  if(w===null) return '<span class="mut">-</span>';
+  if(w===undefined) return '<span class="mut">…</span>';
+  if(!w.length) return ltResults[r.id]&&ltResults[r.id].report_type==='chess'&&ltResults[r.id].dv!=='v2'?'<span class="mut" title="예전 시험지는 문항 유형 자료가 없어요">-</span>':'<span class="mut">-</span>';
+  const x=w[0]; return `<span class="lq-wk" title="${esc(w.slice(0,3).map(y=>y.label+' '+y.ok+'/'+y.n).join(' · '))}">${x.area?`<em>${esc(x.area)}</em> `:''}${esc(x.label)}</span>`;
+}
+function lqRenderList(noLoad){
+  const host=$('lqMain'); if(!host) return;
+  const all=lqRows(), PER=10, isAdmin=session.role==='admin';
+  const pages=Math.max(1,Math.ceil(all.length/PER)); let page=wonmuState.lqPage||1; if(page>pages)page=pages; if(page<1)page=1;
+  const rows=all.slice((page-1)*PER, page*PER);
+  const sel=wonmuState.lqSel?reservations.find(x=>x.id===wonmuState.lqSel):null;
+  let t=`<div class="lq-card lq-list"><div class="lq-lh"><b>${LQ_STAT_TITLE[wonmuState.lqStat||'all']} ${all.length}명</b><small>최근 날짜순</small></div>`;
+  if(!all.length) t+=`<div class="lq-empty">해당 조건의 학생이 없어요.</div>`;
   else{
-    h+=`<div class="apptbl-wrap"><table class="apptbl"><thead><tr><th>날짜 · 시간</th><th>분원</th><th>학생</th><th>학교 · 학년</th><th>상태</th><th>등록</th><th>성적</th><th>테스터 코멘트</th><th class="csc">상담</th></tr></thead><tbody>`;
+    t+=`<div class="lq-tw"><table class="lq-t"><thead><tr><th>날짜</th><th>전형</th>${isAdmin?'<th>분원</th>':''}<th>학생</th><th>시험</th><th>점수 · 레벨</th><th class="xd">취약점</th><th>등록</th><th class="xd">상담</th><th></th></tr></thead><tbody>`;
     rows.forEach(r=>{
-      const dstr=String(r.reserved_date||'').slice(5).replace('-','/').replace(/^0/,'');
-      const meta=[esc(r.school||''), gradeTxt(r.grade)].filter(Boolean).join(' · ')||'<span class="mut">·</span>';
-      h+=`<tr><td class="dt">${dstr} <span>${esc(String(r.reserved_time||'').slice(0,5))}</span></td>
-        <td class="subc">${esc(bName(r.branch_id))}</td>
-        <td class="stu stu-link" onclick="openResInCalendar('${r.id}')" title="캘린더에서 열기"><span class="stu-nm">${esc(r.student_name||'')}</span>${r.student_code?`<span class="code">${esc(r.student_code)}</span>`:''}${ltVisitTag(r)}</td>
-        <td class="subc">${meta}</td>
-        <td>${statusBadge(r)}</td><td class="enr-cell">${enrollEditCell(r)}</td>
-        <td class="score">${scoreLinkCell(r)}</td>
-        <td class="cmt">${cmtCell(r)}</td>
-        <td class="csc">${ltCsCell(r)}</td></tr>`;
+      const res=ltResults[r.id], v=ltVisits(r).length, n=ltLogCount(r);
+      const meta=[r.school||'', gradeTxt(r.grade)].filter(Boolean).join(' · ');
+      t+=`<tr class="${sel&&sel.id===r.id?'cur':''}" onclick="lqPick('${r.id}')">
+        <td class="d">${lqDate(r)}</td><td>${lqTrackHtml(r)}</td>${isAdmin?`<td class="br">${esc(bName(r.branch_id).replace(/분원$/,''))}</td>`:''}
+        <td class="n"><b>${esc(r.student_name||'')}</b>${v>1?`<small>재응시</small>`:''}<span>${esc(meta)||'&nbsp;'}</span></td>
+        <td class="ex">${lqExamHtml(r)}</td><td class="sc">${lqScoreHtml(r)}</td><td class="xd">${lqWeakCell(r)}</td>
+        <td>${lqEnrHtml(r)}</td>
+        <td class="xd"><span class="lq-cs ${n?'':'z'}" onclick="event.stopPropagation();openCounselFor('${r.id}')">${n?'상담 '+n:'+ 기록'}</span></td>
+        <td class="rp">${res?`<a onclick="event.stopPropagation();openScoreView('${res.id}')">성적표</a>`:''}</td></tr>`;
     });
-    h+=`</tbody></table></div>`;
-    if(totalPages>1){
-      h+=`<div class="pager"><span class="pg-info">${(page-1)*PER+1}–${Math.min(page*PER,allRows.length)} / ${allRows.length}명</span>
-        <div class="pg-btns"><button class="pg-nav" ${page<=1?'disabled':''} onclick="ltSetPage(${page-1})">‹</button>`;
-      pageList(page,totalPages).forEach(p=>{ h+= (p==='…') ? `<span class="dots">…</span>` : `<button class="pg ${p===page?'on':''}" onclick="ltSetPage(${p})">${p}</button>`; });
-      h+=`<button class="pg-nav" ${page>=totalPages?'disabled':''} onclick="ltSetPage(${page+1})">›</button></div></div>`;
+    t+=`</tbody></table></div>`;
+    if(pages>1){
+      t+=`<div class="lq-pg"><button ${page<=1?'disabled':''} onclick="lqPage(${page-1})">‹</button>`;
+      pageList(page,pages).forEach(p=>{ t+= p==='…'?'<span>…</span>':`<button class="${p===page?'on':''}" onclick="lqPage(${p})">${p}</button>`; });
+      t+=`<button ${page>=pages?'disabled':''} onclick="lqPage(${page+1})">›</button></div>`;
     }
   }
-  host.innerHTML=h;
+  t+=`</div>`;
+  host.className=sel?'lq-main has':'lq-main';
+  host.innerHTML=t+(sel?lqDrawer(sel):'');
+  if(!noLoad) lqWeakLoad(sel?rows.concat([sel]):rows);
 }
+function lqDrawer(r){
+  const visits=ltVisits(r), en=r.enrolled||'pending';
+  const meta=[bName(r.branch_id), [r.school||'', gradeTxt(r.grade)].filter(Boolean).join(' '), r.parent_phone||''].filter(Boolean).join(' · ');
+  let d=`<div class="lq-card lq-dr"><div class="hd"><div><h2>${esc(r.student_name||'')}</h2><div class="meta">${esc(meta)}</div></div><button class="x" onclick="lqPick('${r.id}')">✕</button></div>`;
+  d+=`<div class="sec"><h3>응시 ${visits.length}회</h3>${visits.map(v=>{ const res=ltResults[v.id], sc=scoreOf(v), lab=examLabel(v);
+      const st=v.status==='noshow'?'노쇼':v.status==='canceled'?'취소':v.status==='parent_only'?'학부모만 참석':'';
+      return `<div class="row${v.id===r.id?' me':''}"><span>${lqDate(v)}${lab?' · '+esc(lab):''}${sc!=null?' · '+sc+'점':''}${st?` <span class="mut">${st}</span>`:''}</span>${res?`<a onclick="openScoreView('${res.id}')">성적표 ›</a>`:''}</div>`; }).join('')}</div>`;
+  d+=`<div class="sec"><h3>등록</h3>
+    <div class="row"><span class="k">등록 여부</span>${lqEnrHtml(r,true)}</div>
+    <div class="row"><span class="k">입학 희망</span><span>${r.wish_semester?esc(semNameFromId(r.wish_semester)):'<span class="mut">-</span>'}</span></div>
+    ${(en==='waiting_next'||en==='enrolled'||(en==='not_enrolled'&&r.wait_semester))?`<div class="row"><span class="k">학기</span><span class="sem-c" id="semc_${r.id}">${semChip(r)}</span></div>`:''}
+    ${en==='not_enrolled'?`<div class="row col"><span class="k">미등록 사유</span><div class="rs">${ltReasonPick('lq_reason_'+r.id, r.not_enrolled_reason)}${curCanEdit()?`<button onclick="lqSaveReason('${r.id}')">저장</button>`:''}</div></div>`:''}</div>`;
+  const w=lqWeakOf(r);
+  if(w&&w.length) d+=`<div class="sec"><h3>취약점</h3><div class="wk">${w.slice(0,4).map((x,i)=>`<div class="${i?'':'b'}">${x.area?`<em>${esc(x.area)}</em> `:''}${esc(x.label)} <span>${x.ok}/${x.n}</span></div>`).join('')}</div></div>`;
+  if(r.tester_comment) d+=`<div class="sec"><h3>테스터 코멘트</h3><p class="note">${esc(r.tester_comment)}</p></div>`;
+  const logs=visits.flatMap(v=>ltLogsOf(v.id)).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
+  d+=`<div class="sec"><h3>상담</h3>${logs.map(l=>`<div class="cs"><div class="t2"><b>${esc(l.kind||'상담')}</b><small>${esc(String(l.at||'').slice(0,10))}${l.staff?' · '+esc(l.staff):''}</small></div><p>${esc(l.memo||'')}</p></div>`).join('')||'<div class="mut" style="padding:6px 0">기록이 없어요</div>'}
+    <a class="add" onclick="openCounselFor('${r.id}')">상담 기록 추가</a>
+    <a class="add" onclick="openResInCalendar('${r.id}')">예약 캘린더에서 열기</a></div>`;
+  return d+`</div>`;
+}
+async function lqSaveReason(id){ const v=ltReasonVal('lq_reason_'+id); const ok=await updateReservation(id,{not_enrolled_reason:v||null}); if(ok){ toast('사유 저장됨 ✓'); lqRenderList(true); } }
+function lqDelLogHtml(){
+  let h=`<div class="lq-card lq-del"><div class="lq-lh"><b>예약 삭제 기록</b><small>누가·언제·왜 지웠는지 · 최근순</small></div>`;
+  if(!delLogs.length) return h+`<div class="lq-empty">삭제된 예약이 없어요.</div></div>`;
+  h+=`<div class="lq-tw"><table class="lq-t"><thead><tr><th>삭제일시</th><th>삭제자</th><th>학생</th><th>분원</th><th>예약일</th><th>삭제 시 상태</th><th>사유</th></tr></thead><tbody>`;
+  delLogs.forEach(l=>{
+    const stTxt=[l.status_at_delete==='noshow'?'노쇼':l.status_at_delete==='canceled'?'취소':l.status_at_delete==='attended'?'참석':'예약',
+      l.enrolled_at_delete==='enrolled'?'등록':l.enrolled_at_delete==='not_enrolled'?'미등록':l.enrolled_at_delete==='failed'?'미통과':l.enrolled_at_delete==='waiting_next'?'다음학기대기':''].filter(Boolean).join(' · ');
+    h+=`<tr><td>${esc(String(l.deleted_at||'').replace('T',' ').slice(0,16))}</td><td>${esc(l.deleted_by||'')}</td><td><b>${esc(l.student_name||'')}</b></td><td>${esc(bName(l.branch_id))}</td><td>${esc(String(l.reserved_date||'').slice(5).replace('-','/'))}</td><td>${esc(stTxt)}</td><td>${l.reason?esc(l.reason):'<span class="mut">-</span>'}</td></tr>`;
+  });
+  return h+`</tbody></table></div></div>`;
+}
+/* 예전 '응시자 상세' 표 함수 이름 — 다른 곳(ltSetSearch·ltSetPage 등)이 아직 부르니 새 목록으로 넘긴다 */
+function renderApptbl(){ lqRenderList(); }
 
 /* ============================================================================
    레벨테스트 분석 탭 — 지금 데이터로만 (비교군·백분위 없음). 미통과 = 불합격.

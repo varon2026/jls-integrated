@@ -1170,3 +1170,113 @@ select.lts-dd{line-height:normal;cursor:pointer}
 .wscope .lbk-i{width:27px;height:28px;border-radius:7px;border:1px solid #e7e5f0;text-align:center;font-size:11.5px;font-family:inherit;padding:0;outline:0;color:#4a4560;background:#fff}.wscope .lbk-i:focus{border-color:#6b5fb5;box-shadow:0 0 0 2px #e4e0f6}.wscope .lbk-i.ok{background:#e9f6ee;border-color:#bfe3cc;color:#2c7a4b}.wscope .lbk-i.no{background:#fdecee;border-color:#f3c4ca;color:#b4414f}.wscope .lbk-i.sj{border-color:#f0d58a}
 .wscope .lbk-lg,.wscope .lbk-note{font-size:12px;color:#9a97a8;margin:10px 2px 0}
 .wscope .lse-warn{background:#fdf1f1;color:#b4373c;border-radius:12px;padding:10px 14px;font-size:13px;margin-bottom:12px}
+
+/* ===== 레벨테스트 › 조회 (2026-12-17, 시안 v11) — 애플 톤: 연회색 바탕·흰 카드·색은 글자에만 ===== */
+.wscope .lq{color:#1d1d1f;letter-spacing:-.1px;margin-bottom:28px}
+.wscope .lq-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+.wscope .lq-seg{display:inline-flex;background:#e8e8ed;border-radius:10px;padding:3px}
+.wscope .lq-seg button{border:0;background:none;font:inherit;font-size:13px;font-weight:500;color:#515154;padding:6px 14px;border-radius:8px;cursor:pointer;white-space:nowrap}
+.wscope .lq-seg button.on{background:#fff;color:#1d1d1f;font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.1)}
+.wscope .lq-sel{border:0;background:#fff;box-shadow:0 0 0 1px #e3e3e8;border-radius:10px;height:34px;padding:0 12px;font:inherit;font-size:13px;font-weight:500;color:#1d1d1f;cursor:pointer}
+.wscope .lq-rng{display:inline-flex;align-items:center;gap:6px;background:#fff;border-radius:10px;padding:0 10px;height:34px;box-shadow:0 0 0 1.5px #6b5fb5}
+.wscope .lq-rng input{border:0;font:inherit;font-size:13px;color:#1d1d1f;background:none;outline:none}
+.wscope .lq-rng span{color:#86868b}
+.wscope .lq-q{margin-left:auto;border:0;background:#fff;border-radius:10px;height:34px;width:240px;padding:0 14px;font:inherit;font-size:13px;outline:none}
+.wscope .lq-q:focus{box-shadow:0 0 0 2px #6b5fb5 inset}
+.wscope .lq-tools{display:flex;justify-content:flex-end;gap:14px;margin:-6px 0 12px}
+.wscope .lq-tools button{border:0;background:none;font:inherit;font-size:13px;font-weight:500;color:#6b5fb5;cursor:pointer;padding:0}
+.wscope .lq-tools button.on{color:#1d1d1f;font-weight:600}
+.wscope .lq-card{background:#fff;border-radius:18px;min-width:0}
+.wscope .lq-del{margin-bottom:16px}
+.wscope .lq-stats{display:flex;background:#fff;border-radius:18px;padding:20px 8px;margin-bottom:16px;overflow-x:auto}
+.wscope .lq-s{flex:1;min-width:110px;padding:0 20px;border-left:1px solid #ececf0;cursor:pointer;position:relative}
+.wscope .lq-s:first-child{border-left:0}
+.wscope .lq-s .l{font-size:12.5px;color:#86868b;white-space:nowrap}
+.wscope .lq-s .l i{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--c);margin-right:7px;vertical-align:1px}
+.wscope .lq-s .v{font-size:28px;font-weight:600;letter-spacing:-.8px;margin-top:4px;color:var(--c,#1d1d1f)}
+.wscope .lq-s[style="--c:"] .v{color:#1d1d1f}
+.wscope .lq-s .r{font-size:12px;color:#aeaeb2;margin-top:2px;white-space:nowrap}
+.wscope .lq-s:hover .l{color:#1d1d1f}
+.wscope .lq-s.on .l{color:#1d1d1f;font-weight:600}
+.wscope .lq-s.on:after{content:'';position:absolute;left:20px;right:20px;bottom:-20px;height:3px;border-radius:3px;background:var(--c,#1d1d1f)}
+.wscope .lq-s[style="--c:"].on:after{background:#1d1d1f}
+.wscope .lq-main{display:block}
+.wscope .lq-main.has{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:16px;align-items:start}
+.wscope .lq-list{display:flex;flex-direction:column}
+.wscope .lq-lh{display:flex;align-items:baseline;gap:8px;padding:20px 24px 8px}
+.wscope .lq-lh b{font-size:17px;font-weight:600}
+.wscope .lq-lh small{font-size:13px;color:#86868b}
+.wscope .lq-empty{padding:40px 24px;text-align:center;color:#86868b}
+.wscope .lq-tw{overflow-x:auto}
+.wscope .lq-t{width:100%;border-collapse:collapse;font-size:13.5px}
+.wscope .lq-t th{font-size:12px;color:#86868b;font-weight:500;text-align:left;padding:10px 10px;border-bottom:1px solid #ececf0;white-space:nowrap;background:none}
+.wscope .lq-t td{padding:12px 10px;border-bottom:1px solid #f2f2f5;vertical-align:middle;white-space:nowrap}
+.wscope .lq-t th:first-child,.wscope .lq-t td:first-child{padding-left:24px}
+.wscope .lq-t th:last-child,.wscope .lq-t td:last-child{padding-right:24px}
+.wscope .lq-t tbody tr{cursor:pointer}
+.wscope .lq-t tbody tr:hover td{background:#fafafc}
+.wscope .lq-t tbody tr.cur td{background:#f7f6fb}
+.wscope .lq-t tr:last-child td{border-bottom:0}
+.wscope .lq-t .d u{text-decoration:none;color:#86868b;font-size:12.5px;margin-left:2px}
+.wscope .lq-t td.br{font-weight:500;color:#1d1d1f}
+.wscope .lq-t .n b{font-weight:600}
+.wscope .lq-t .n small{color:#aeaeb2;font-size:12px;margin-left:6px}
+.wscope .lq-t .n span{display:block;font-size:12px;color:#86868b;margin-top:2px}
+.wscope .lq-t .ex .sub{color:#aeaeb2;font-size:12px;margin-left:4px}
+.wscope .lq-t .sc b{font-weight:600}
+.wscope .lq-t .sc .sl{color:#c7c7cc;margin:0 6px}
+.wscope .lq .bd{font-style:normal;display:inline-block;font-size:10.5px;font-weight:600;letter-spacing:.3px;padding:2px 6px;border-radius:5px;margin-right:8px;vertical-align:1px}
+.wscope .lq .bd.c{background:#eaf1fd;color:#3d6fd6}.wscope .lq .bd.a{background:#e5f5ed;color:#23915f}
+.wscope .lq .jt{font-size:13.5px;white-space:nowrap}
+.wscope .lq .jt.brf{color:#6b5fb5;font-weight:700}
+.wscope .lq .jt.brf small{color:#86868b;font-weight:500;font-size:12px;margin-left:5px}
+.wscope .lq .jt.ind{color:#1d1d1f;font-weight:500;cursor:pointer}
+.wscope .lq .jt.off{color:#c7c7cc;font-size:12.5px;cursor:pointer}
+.wscope .lq .jt.off:hover{color:#6b5fb5}
+.wscope .lq .jt.auto{color:#86868b;font-size:12.5px}
+.wscope .lq-wk{color:#86868b;max-width:170px;overflow:hidden;text-overflow:ellipsis;display:inline-block;vertical-align:middle}
+.wscope .lq-wk em{font-style:normal;color:#aeaeb2}
+.wscope .lq-en{display:inline-flex;align-items:center;font-weight:500}
+.wscope .lq-en i{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--c);margin-right:7px;flex:none}
+.wscope .lq-en select{border:0;background:none;font:inherit;font-weight:500;color:#1d1d1f;padding:4px 2px;border-radius:7px;cursor:pointer;outline:none}
+.wscope .lq-en select:hover{background:#f0edf9}
+.wscope .lq-cs{color:#6b5fb5;font-size:13px;font-weight:500;cursor:pointer}
+.wscope .lq-cs.z{color:#c7c7cc}
+.wscope .lq-cs.z:hover{color:#6b5fb5}
+.wscope .lq-t .rp a{color:#6b5fb5;font-size:13px;font-weight:500;cursor:pointer}
+.wscope .lq .mut{color:#c7c7cc}
+.wscope .lq-pg{display:flex;justify-content:center;align-items:center;gap:4px;padding:14px 0 18px;margin-top:auto}
+.wscope .lq-pg button{border:0;background:none;font:inherit;font-size:13px;color:#86868b;min-width:30px;height:30px;border-radius:8px;cursor:pointer}
+.wscope .lq-pg button.on{color:#1d1d1f;font-weight:600;background:#f2f2f5}
+.wscope .lq-pg button:disabled{opacity:.35;cursor:default}
+.wscope .lq-pg span{color:#c7c7cc}
+.wscope .lq-dr{padding:24px 26px 26px;position:sticky;top:16px}
+.wscope .lq-dr .hd{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.wscope .lq-dr h2{font-size:22px;font-weight:700;letter-spacing:-.6px}
+.wscope .lq-dr .meta{color:#86868b;margin-top:4px;font-size:13px}
+.wscope .lq-dr .x{border:0;width:28px;height:28px;border-radius:50%;background:#f2f2f5;color:#86868b;font-size:12px;cursor:pointer;flex:none}
+.wscope .lq-dr .sec{margin-top:22px}
+.wscope .lq-dr h3{font-size:12.5px;font-weight:500;color:#86868b;margin-bottom:4px}
+.wscope .lq-dr .row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #f2f2f5;font-size:13.5px}
+.wscope .lq-dr .row:last-child{border-bottom:0}
+.wscope .lq-dr .row.me{font-weight:600}
+.wscope .lq-dr .row u{text-decoration:none;color:#86868b;font-weight:400}
+.wscope .lq-dr .row a{color:#6b5fb5;font-size:13px;cursor:pointer;white-space:nowrap}
+.wscope .lq-dr .row .k{color:#86868b}
+.wscope .lq-dr .row.col{flex-direction:column;align-items:stretch}
+.wscope .lq-dr .rs{display:flex;gap:6px;flex-wrap:wrap}
+.wscope .lq-dr .rs select,.wscope .lq-dr .rs input{flex:1;min-width:120px;border:0;background:#f4f4f7;border-radius:9px;height:34px;padding:0 10px;font:inherit;font-size:13px}
+.wscope .lq-dr .rs button{border:0;background:#efecf8;color:#6b5fb5;font:inherit;font-weight:600;font-size:13px;border-radius:9px;padding:0 14px;height:34px;cursor:pointer}
+.wscope .lq-dr .wk div{padding:3px 0;font-size:13.5px;color:#3a3a3c}
+.wscope .lq-dr .wk div.b{font-weight:600;color:#1d1d1f}
+.wscope .lq-dr .wk em{font-style:normal;color:#aeaeb2;font-weight:400}
+.wscope .lq-dr .wk span{color:#86868b;font-weight:400;margin-left:4px}
+.wscope .lq-dr .note{color:#3a3a3c;line-height:1.6;font-size:13.5px;white-space:pre-wrap}
+.wscope .lq-dr .cs{padding:10px 0;border-bottom:1px solid #f2f2f5}
+.wscope .lq-dr .cs .t2{display:flex;justify-content:space-between;gap:8px}
+.wscope .lq-dr .cs .t2 small{color:#aeaeb2;font-size:12px}
+.wscope .lq-dr .cs p{color:#515154;font-size:13px;line-height:1.55;margin-top:3px;white-space:pre-wrap}
+.wscope .lq-dr .add{display:block;color:#6b5fb5;font-weight:500;font-size:13.5px;padding:12px 0 0;cursor:pointer}
+@media (max-width:1100px){ .wscope .lq-main.has{grid-template-columns:1fr} .wscope .lq-dr{position:static} .wscope .lq-q{margin-left:0;width:100%} }
+/* 오른쪽 학생 상세가 열리면 표 폭이 모자라서, 상세에 이미 나오는 취약점·상담 칸은 표에서 잠시 숨긴다 */
+.wscope .lq-main.has .xd{display:none}
