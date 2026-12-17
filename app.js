@@ -3803,7 +3803,7 @@ function ltHeadHtml(tab){
   const T=(k,t)=>`<button class="${tab===k?'on':''}" onclick="ltSetTab('${k}')">${t}</button>`;
   return `<div class="lr-back" onclick="wonmuGo('hub')">‹ 신규 홈</div>
   <h1 class="lr-h1">레벨테스트</h1><div class="lr-sub">${esc(br)}</div>
-  <div class="lr-top"><div class="lr-tabs">${T('status','TEST 예약')}${T('score','성적 입력 · 성적표')}${T('analysis','조회')}${T('stats','분석')}</div>
+  <div class="lr-top"><div class="lr-tabs">${T('status','TEST 예약')}${T('score','성적 입력 · 성적표')}${T('analysis','조회 · 분석')}</div>
     ${tab==='status'?`<div class="lr-up"><button class="lr-bt" onclick="ltTemplateXlsx()">일괄 업로드 양식</button><button class="lr-bt" onclick="triggerExcelUpload()">엑셀 일괄 업로드</button></div>`:''}</div>`;
 }
 /* TEST 예약 탭: 왼쪽 캘린더 · 오른쪽 새 예약 입력 · 아래 그날 예약 명단.
@@ -3972,9 +3972,6 @@ function renderLtDetail(b){
   const tabBar=ltHeadHtml(tab);
   if(tab==='score'){ b.innerHTML = tabBar + renderLtScore(); return; }
   if(tab==='status'){ b.innerHTML = tabBar + renderLtReserve(); return; }
-  /* 분석 — 조회와 탭을 나눴다(2026-12-17 운영자: 조회만 있고 분석이 없어졌다). 새 분석 시안을 정하기 전까지 예전 분석을 그대로 쓰고,
-     조회 목록과 겹치는 '응시자 상세' 표만 뺀다. */
-  if(tab==='stats'){ b.innerHTML = tabBar + renderLtAnalysis(true); return; }
   /* ---------- 조회 (2026-12-17 운영자 확정 시안 v11) ----------
      예전엔 위에 큰 퍼널 + 분원별 막대 + 칩 9개 + 표가 따로 놀아서 '한눈에 안 들어온다'는 지적.
      지금은 필터 한 줄 → 숫자 한 줄(누르면 그 학생들만) → 목록 + 오른쪽 학생 상세.
@@ -4868,7 +4865,7 @@ function ltTipScope(){
   let periods=semesterYM(state.semId);
   if(!periods.length){ const t=new Date(); periods=[{y:t.getFullYear(),m:t.getMonth()+1,ym:`${t.getFullYear()}-${_pad(t.getMonth()+1)}`}]; }
   const isAdmin=session.role==='admin';
-  if(wonmuState.ltTab==='stats'){
+  if(wonmuState.ltTab==='analysis'){
     let sel=wonmuState.anPeriod; if(sel==null)sel=-1; if(sel>=periods.length)sel=-1;
     const ymSet=periods.map(p=>p.ym); const anBranch=isAdmin?(wonmuState.anBranch||'all'):session.branchId; const anType=wonmuState.anType||'all';
     let s=reservations.filter(r=> (isAdmin?(anBranch==='all'||r.branch_id===anBranch):r.branch_id===session.branchId) && (sel<0?ymSet.includes(String(r.reserved_date||'').slice(0,7)):String(r.reserved_date||'').slice(0,7)===ymSet[sel]));
@@ -4941,7 +4938,7 @@ const GRADE_ORDER=['초1','초2','초3','초4','초5','초6','중1','중2','중3
 const CHESS_LV_ORDER=['I1','D1','D2','D3','D4','L1','L2','L3','L4'];
 let anLastRows=[];   // 엑셀 내보내기용
 
-function renderLtAnalysis(noList){
+function renderLtAnalysis(){
   const isAdmin=session.role==='admin';
   const brs=branchList();
   const anBranch=isAdmin?(wonmuState.anBranch||'all'):session.branchId;
@@ -5038,7 +5035,6 @@ function renderLtAnalysis(noList){
   h+=`</div>`;
   h+=`</div>`;   // an-grid-exam 닫기
 
-  if(noList) return h;
   // ---- 응시자 상세 (시험지별 등수 — D1·D2… 각 시험지 안에서 순위) ----
   const scoredByExam={};
   att.forEach(r=>{ const k=examLabel(r); const s=scoreOf(r); if(k&&s!=null){ (scoredByExam[k]=scoredByExam[k]||[]).push({id:r.id,s}); } });
