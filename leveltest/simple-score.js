@@ -17,7 +17,9 @@
    ⚠️ 영역 이름·만점은 chess.js getProfile() 의 test01Rows 와 같아야 한다(v2 = 새 시험지 기준).
       그쪽을 고치면 아래 SIMPLE_CHESS_AREAS 도 같이 고칠 것.
    ============================================================================ */
-const SIMPLE_SCORE_BRANCH_IDS = ["br_namdt"];
+/* 2026-12-17 운영자: 전 분원 서수원과 같은 방식(답안 채점·정식 성적표)으로 통일 — 남동탄 간이 입력도 끔.
+   이미 간이 입력으로 저장된 결과(result_json.simple)는 여전히 간단 카드로 보인다(integration.js). 다시 켜려면 분원 id 를 넣으면 된다. */
+const SIMPLE_SCORE_BRANCH_IDS = [];
 function isSimpleScoreBranch() {
   return !!(window.__LT_ENTRY && SIMPLE_SCORE_BRANCH_IDS.indexOf(window.__LT_ENTRY.branch) >= 0);
 }
