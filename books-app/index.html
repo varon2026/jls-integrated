@@ -2202,11 +2202,45 @@ function bindClassSearch(prefix){
 function syncClassSearchFromSelect(prefix){
   var select=document.getElementById(prefix+'-class');
   var input=document.getElementById(prefix+'-class-search');
-  if(select&&input) input.value=select.value||'';
+  if(select&&input) input.value=select.value?bkClassLabel(select.value):'';
+}
+/* 반 이름을 화면에 '월수금 2부 · DSC1(1)' 꼴로 보여준다(저장·조회 값은 원래 이름 그대로).
+   26년여름까지 출고 기록은 IMS 원래 이름([DSC1(1)]SM2/MWF/H)이고 가을부터는 '월수금 2부 · DSC1' 꼴이라,
+   명단 쪽을 그 꼴로 바꿨더니 반별 일괄출고와 납입내역의 반 목록이 서로 달라졌다(장안 26년여름, 2026-12-18).
+   그래서 데이터는 원래 이름으로 두고 보여줄 때만 바꾼다. (1)·(2) 는 다른 반이라 떼지 않는다. */
+function bkClassLabel(raw){
+  var s=String(raw||'').trim();
+  if(!s||s.charAt(0)!=='['||/내신/.test(s)) return s;
+  var close=s.indexOf(']'),level,rest;
+  if(close>0){level=s.slice(1,close);rest=s.slice(close+1);}
+  else{var sl=s.indexOf('/');if(sl<0) return s;level=s.slice(1,sl);rest=s.slice(sl+1);}
+  level=level.trim();
+  var parts=rest.split('/').map(function(p){return p.trim().replace(/^\(\d+\)/,'').trim();}).filter(Boolean);
+  var bu='',day='',grade='';
+  parts.forEach(function(p){
+    var m;
+    if(!bu&&(m=p.replace(/\(\d+\)$/,'').match(/^[A-Za-z]{2}(\d)$/))) bu=m[1]+'부';
+    else if(!day&&/^(MWF|월수금)$/i.test(p)) day='월수금';
+    else if(!day&&/^(TTH|TT|TUTH|화목)$/i.test(p)) day='화목';
+    else if(!grade&&/^(E[1-6]|M[1-3]|초[1-6]|중[1-3])(\(\d+\))?$/i.test(p)) grade=p.toUpperCase();
+  });
+  if(!bu&&!day) return s;
+  return [day,bu].filter(Boolean).join(' ')+' · '+level+(grade?'_'+grade:'');
+}
+/* 드롭다운 글자만 바꾼다. 라벨이 겹치면(강의실만 다른 반) 원래 이름을 뒤에 붙여 구분한다. */
+function bkPrettyClassOptions(prefix){
+  var select=document.getElementById(prefix+'-class');
+  if(!select) return;
+  var opts=Array.from(select.options).filter(function(o){return o.value;});
+  var cnt={};
+  opts.forEach(function(o){var l=bkClassLabel(o.value);cnt[l]=(cnt[l]||0)+1;});
+  opts.forEach(function(o){var l=bkClassLabel(o.value);o.textContent=cnt[l]>1?l+' ('+o.value+')':l;});
+  opts.sort(function(a,b){return a.textContent.localeCompare(b.textContent,'ko');}).forEach(function(o){select.appendChild(o);});
 }
 function setClassOptions(prefix){
   var select=document.getElementById(prefix+'-class');
   if(!select) return;
+  bkPrettyClassOptions(prefix);
   select.dataset.allOptions=JSON.stringify(Array.from(select.options).map(function(o){return {value:o.value,text:o.textContent};}));
 }
 function filterClassOptions(prefix,keyword){
@@ -3037,7 +3071,7 @@ async function updateBulkPreview(){
       return '<tr>'
         +'<td style="text-align:center"><input type="checkbox" class="bulk-chk" value="'+escapeHtml(a['학생ID'])+'" '+(wd?'':'checked')+' onchange="updateBulkCount()"></td>'
         +'<td><b>'+escapeHtml(a['이름'])+'</b>'+(wd?' <span class="badge b-red">퇴원</span>':'')+'</td>'
-        +'<td>'+(a['학년']||'-')+'</td><td>'+escapeHtml(a['반'])+'</td></tr>';
+        +'<td>'+(a['학년']||'-')+'</td><td>'+escapeHtml(bkClassLabel(a['반']))+'</td></tr>';
     }).join('')+'</tbody></table></div>':'';
   updateBulkCount();
 }
@@ -3050,7 +3084,7 @@ function updateBulkCount(){
   var checked=[].filter.call(boxes,function(b){return b.checked;}).length;
   var cls=document.getElementById('bulk-class').value;
   var el=document.getElementById('bulk-preview');
-  if(el){ el.innerHTML=bulkAssigns.length?('<span style="color:var(--accent2);font-weight:700">'+cls+' 선택 '+checked+'명</span> / 전체 '+bulkAssigns.length+'명'):'학기와 반을 선택하면 인원이 표시됩니다.'; }
+  if(el){ el.innerHTML=bulkAssigns.length?('<span style="color:var(--accent2);font-weight:700">'+escapeHtml(bkClassLabel(cls))+' 선택 '+checked+'명</span> / 전체 '+bulkAssigns.length+'명'):'학기와 반을 선택하면 인원이 표시됩니다.'; }
   var all=document.getElementById('bulk-chk-all');
   if(all) all.checked = boxes.length>0 && checked===boxes.length;
 }
@@ -3091,7 +3125,7 @@ async function doBulk(){
     }
   }catch(e){ /* 재고 확인 실패 시 진행 */ }
 
-  if(!confirm('['+semester+'] ['+classNum+'] 선택 '+checkedIds.length+'명에게 출고합니다. 계속할까요?')) return;
+  if(!confirm('['+semester+'] ['+bkClassLabel(classNum)+'] 선택 '+checkedIds.length+'명에게 출고합니다. 계속할까요?')) return;
   try{var res=await call('bulkSales',{barcode:barcode,semester:semester,classNum:classNum,price:price?Number(price):null,memo:memo,studentIds:checkedIds});toast(res.msg,res.ok);}
   catch(e){toast('오류 발생',false);}
 }
@@ -3418,7 +3452,7 @@ async function loadUnpaid(){
           +'<td style="text-align:center"><input type="checkbox" class="unpaid-row-chk" id="chk-'+gid+'" checked style="width:15px;height:15px;cursor:pointer"></td>'
           +'<td>'+nameCell+'</td>'
           +'<td style="white-space:nowrap"><span class="badge b-blue" style="white-space:nowrap">'+escapeHtml(g.semester||'-')+'</span></td>'
-          +'<td style="font-size:12px">'+escapeHtml(g.class||'-')+'</td>'
+          +'<td style="font-size:12px">'+escapeHtml(bkClassLabel(g.class)||'-')+'</td>'
           +'<td style="font-size:12px;line-height:1.8;word-break:keep-all">'+bookLines+'</td>'
           +'<td class="mono" style="font-size:12px;line-height:1.8;white-space:nowrap">'+amtLines+'</td>'
           +'<td class="mono" style="font-size:11px;line-height:1.8;white-space:nowrap">'+dateLines+'</td>'
