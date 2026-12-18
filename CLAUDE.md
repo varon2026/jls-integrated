@@ -1018,6 +1018,14 @@ python3 -I tools/at_report_make.py 성적.xlsx --title "2026 겨울학기 AT시�
 
 - **TEST 예약의 예약 수정 칸 `채점하기`도 새 화면으로 간다**(2026-12-18, `ltGoScore`). 예전엔 옛 채점 화면(`openScoreTest`)을 바로 열었다. CHESS 시험지를 골라 둔 학생은 인터뷰 입력 화면, 아니면 `성적 입력` 목록(이번 학기 · 그 학생 이름으로 검색)에서 시험지를 고르게 하고, 이미 채점한 학생은 성적표를 연다. 실제 화면은 아직.
 
+### 성적 입력 — ACE 시험지 (2026-12-18, 시안 v4)
+
+ACE 시험지(E6·M1·M2·M3)도 `채점 시작`·예약 수정 칸 `채점하기`가 새 입력 화면으로 온다(`app.js` `ltIsAce`·`ltAceInfo`·`ltAcePaperHtml`·`ltAceVtHtml`·`ltAceCalc`·`ltAceResultHtml`·`ltAceSave`, 스타일 `.lsv`·`.lst-r`). 예전엔 ACE 는 옛 채점 화면만 있었다(운영자 지적). 단계는 유형 → 지필(LC·RC 번호 칸, 초록/분홍) → **보카·해석(초5·초6·중1만** — 옛 화면 `isVTBundledGrade` 와 같은 기준, 보카 1/0 · 해석 점수) → 결과(지필 총점·LC·RC·보카·해석·배정 레벨 드롭다운, 틀린 문항).
+- 정답표·채점·레벨은 숨은 iframe 의 `leveltest/common.js` 함수(`EXAMS`·`evaluateExam`·`evaluateVTExam`·`getAssignedLevel`·`getLevelOptions`)를 그대로 부른다. 이 함수들이 화면 입력칸을 읽게 돼 있어서 iframe 안에 보이지 않는 칸을 잠깐 만들어 값을 넣고 부른다. 시험지 키는 옛 `goNext` 와 같은 규칙(초6→E6, 중1→M1(수능형)/M1,M2(일반형)…).
+- 저장은 옛 `integration.js` `saveResult` 와 같은 열·같은 `result_json`(LAST_REPORT_SESSION 모양)이라 성적표가 그대로 그려진다. report_type 은 수능형·고1형·고2형이면 `sat`, 아니면 `general`. 입력값은 `lt_interview_drafts.interview` 의 `answers`·`vocab`·`trans`·`lvo`.
+- `Voca & Translation` 만 보는 시험은 옛 화면에도 저장 경로가 없어 그대로 옛 화면. 일괄 입력에는 아직 ACE 가 없다.
+- 가짜 DB + Playwright 로 초6 E6(지필 40·보카 40·해석 15 입력 → 총점·레벨 B·저장 열 내용)까지 확인. 실제 Supabase 저장·실제 성적표 화면은 아직 못 봄.
+
 ### 성적 입력 — 지필 단계 (2026-12-14)
 
 `성적 입력` 입력 화면(`app.js` `ltEntryHtml`)의 단계 막대에서 `인터뷰` → `지필`로 같은 화면에서 넘어갑니다(`wonmuState.ltStep`, 막대의 두 단계는 눌러서 이동). 영역별로 묶은 작은 칸(`ltPaperHtml`, 스타일 `lsq-`)에 학생 답을 치면 **정답은 초록·오답은 분홍**으로 바로 칠해지고, 주관식은 노란 테두리, 객관식은 정답 글자 수만큼 치면 다음 칸으로 넘어갑니다(주관식은 Enter). 주관식은 정답 글자 그대로 또는 **맞으면 1**을 쓰면 정답이고 `0`은 오답입니다(`chessAltFor`가 `1`만 같이 인정 — 새 시험지 분원 한정). v1 시험지의 서술형 문법(D3·D4·L)은 영역 밑에 0/1 칸이 따로 뜹니다.
