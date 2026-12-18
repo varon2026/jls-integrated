@@ -4394,6 +4394,18 @@ function ltStart(rid){
   if(LT_CHESS_EXAMS.indexOf(pk.exam)>=0){ wonmuState.ltEntry=rid; wonmuState.ltStep='iv'; ltsRefresh(); window.scrollTo(0,0); }
   else openScoreTest(rid);
 }
+/* TEST 예약·조회의 '채점하기'는 새 성적 입력 화면으로 보낸다.
+   예전엔 예약 수정 패널의 버튼이 옛 채점 화면(openScoreTest)을 바로 열어서, 같이 만든 '성적 입력 · 성적표' 화면을 건너뛰었다(2026-12-18 운영자 지적).
+   CHESS 시험지를 골랐으면 바로 입력 화면, 아니면 성적 입력 목록에서 그 학생만 찾아 보여준다(시험지를 고르고 채점 시작). */
+function ltGoScore(rid){
+  const r=reservations.find(x=>x.id===rid); if(!r) return;
+  if(ltResults[rid]){ openScoreView(ltResults[rid].id); return; }
+  const pk=ltPick(rid);
+  wonmuState.ltTab='score'; wonmuState.ltBulk=null;
+  if(LT_CHESS_EXAMS.indexOf(pk.exam)>=0){ wonmuState.ltEntry=rid; wonmuState.ltStep='iv'; }
+  else { wonmuState.ltEntry=null; wonmuState.ltScorePeriod='sem'; wonmuState.ltScoreQ=r.student_name||''; toast('시험지를 고르고 채점 시작을 눌러 주세요'); }
+  renderWonmuBody(); window.scrollTo(0,0);
+}
 function ltEntryBack(){ wonmuState.ltEntry=null; ltsRefresh(); }
 function ltEntryPick(rid){
   const res=ltResults[rid]; if(res){ openScoreView(res.id); return; }
@@ -5903,7 +5915,7 @@ function resEditPanel(r){
         ${en==='waiting_next'?`<div class="re-row"><span class="re-l">대기 학기</span><select id="bk_wait_${r.id}" class="re-in" onchange="setWaitSemester('${r.id}',this.value)">${waitSemListFor(r).map(s=>`<option value="${s.id}" ${s.id===(r.wait_semester||resNextSemId(r))?'selected':''}>${esc(s.name)}</option>`).join('')}</select></div><div class="re-hint wait">시험은 통과, 다음 학기 등록 예정 — 해당 학기가 되면 로그인 시 상단에 연락 대상으로 떠요. (이번 학기 등록률엔 미등록으로 포함)</div>`:''}
         ${en==='not_enrolled'?`<div class="re-row"><span class="re-l">미등록 사유</span>${ltReasonPick('bk_reason_'+r.id, r.not_enrolled_reason)}<button class="re-save" onclick="saveResReason('${r.id}')">저장</button></div>`:''}
         <div class="re-row"><span class="re-l">날짜 이동</span><input id="bk_date_${r.id}" class="re-in re-date" type="date" value="${esc(String(r.reserved_date||'').slice(0,10))}"><input id="bk_time_${r.id}" class="re-in re-time" type="time" value="${esc(String(r.reserved_time||'').slice(0,5))}"><button class="re-save" onclick="moveReservation('${r.id}')">이동</button></div>
-        <div class="re-row"><span class="re-l">레벨테스트</span><button class="re-score" onclick="openScoreTest('${r.id}')">채점하기</button>${ltResults[r.id]?`<button class="re-score-view" onclick="openScoreView('${ltResults[r.id].id}')">성적표 보기</button>`:''}</div>
+        <div class="re-row"><span class="re-l">레벨테스트</span><button class="re-score" onclick="ltGoScore('${r.id}')">채점하기</button>${ltResults[r.id]?`<button class="re-score-view" onclick="openScoreView('${ltResults[r.id].id}')">성적표 보기</button>`:''}</div>
         <div class="re-row"><span class="re-l">학부모 문자</span><button class="re-sms" onclick="openSms('${r.id}')">예약 안내 문자 복사</button></div>
         ${r.parent_phone?`<div class="re-info">학부모 연락처 · ${esc(r.parent_phone)}</div>`:''}
         ${bookState.delConfirm===r.id
