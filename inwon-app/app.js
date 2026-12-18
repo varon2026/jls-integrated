@@ -374,9 +374,32 @@ function applyDueTeacherChanges(d){
   if(!last.size) return;
   (d.semesterRecords||[]).forEach(r=>{
     const c=last.get(r.branchId+'|'+r.semesterId+'|'+r.className);
-    if(c && r.teacher!==c.toTeacher && teacherKey(r.teacher)===teacherKey(c.fromTeacher)) r.teacher=c.toTeacher;
+    if(c && r.teacher!==c.toTeacher && teacherKey(r.teacher)===teacherKey(c.fromTeacher)){
+      r.teacher=c.toTeacher;
+      if(String(c.date)<=td) DUE_TC_FIX.set(r.id,{teacher:c.toTeacher, c});   // 변경일이 지난 것만 DB 에 남긴다(미리보기는 제외)
+    }
   });
 }
+/* 변경일이 지난 담임 변경을 DB 에도 써 둔다 — 예전엔 메모리에서만 바꾸고 불러온 직후 스냅샷을 찍어서
+   '바뀐 것'으로 안 잡혀 저장이 한 번도 안 됐다. 그래서 학사관리 화면만 새 담임이고, 같은 DB 를 그대로
+   읽는 통합관리의 몰입 시간표·실라버스는 계속 옛 담임으로 나왔다(2026-12-18 서수원 Victoria→James 3개 반).
+   관리자(본사·분원) 계정이 열 때만 쓰고, 실라버스가 새 담임 몫으로 복사 안 돼 있으면 그때 같이 복사한다. */
+const DUE_TC_FIX = new Map();
+async function persistDueTeacherChanges(){
+  if(!DUE_TC_FIX.size || typeof session==='undefined' || !session || !['admin','branch'].includes(session.role)) return;
+  const items=[...DUE_TC_FIX.entries()]; DUE_TC_FIX.clear();
+  const byT=new Map(), cls=new Map();
+  items.forEach(([id,v])=>{ if(!id) return; (byT.get(v.teacher)||byT.set(v.teacher,[]).get(v.teacher)).push(id); cls.set(v.c.branchId+'|'+v.c.semesterId+'|'+v.c.className, v.c); });
+  for(const [t,ids] of byT){
+    for(let i=0;i<ids.length;i+=200){
+      const { error }=await sb.from('semester_records').update({ teacher:t }).in('id', ids.slice(i,i+200));
+      if(error){ console.warn('담임 변경 반영 실패',error); return; }
+    }
+  }
+  if(dbSnapshot) (dbSnapshot.semesterRecords||[]).forEach(r=>{ const v=DUE_TC_FIX_DONE(items,r.id); if(v) r.teacher=v; });
+  for(const c of cls.values()){ try{ await inheritTeacherData(c.branchId,c.semesterId,c.className,c.fromTeacher,c.toTeacher); }catch(e){ console.warn(e); } }
+}
+function DUE_TC_FIX_DONE(items,id){ const f=items.find(x=>x[0]===id); return f?f[1].teacher:null; }
 function postProcessLoadedDB(d){
   applyDueTeacherChanges(d);
   /* 반 라벨은 명단을 올린 시점의 규칙으로 굳어 저장된다. 그래서 반이름 읽는 규칙을
@@ -414,6 +437,7 @@ async function loadDB(){
   // 학기 자동 보강 (현재+직전 학기). 새로 추가된 학기는 서버에도 저장.
   ensureSemesters();
   dbSnapshot = JSON.parse(JSON.stringify(db));  // 기준 스냅샷
+  persistDueTeacherChanges();   // 로그인 정보가 이미 있으면(새로고침) 여기서, 아니면 enterApp 에서
   await saveDB(); // ensureSemesters로 늘어난 학기 등 반영
 }
 
@@ -1918,6 +1942,7 @@ function applyReadOnlyBanner(){
 }
 function enterApp(){
   applyDueTeacherChanges(db);   // 통합앱 안에서는 DB 를 로그인 정보보다 먼저 받아서, 새 담임 미리보기는 여기서 한 번 더 적용
+  persistDueTeacherChanges();
   el('loginView').style.display='none';
   el('appView').style.display='block';
   applyReadOnlyBanner();
