@@ -297,7 +297,7 @@ tbody tr:hover{background:rgba(139,110,232,.05)!important;}
 <!-- 로그인 화면 -->
 <div id="login-screen">
   <div class="login-box">
-    <div class="login-title">📚 정상어학원</div>
+    <div class="login-title">정상어학원</div>
     <div class="login-sub">교재 관리 시스템 · 분원 코드로 로그인 2.0</div>
     <label class="login-label">분원 코드 (네이버 아이디)</label>
     <input class="login-input" id="login-input" type="password" placeholder="분원 코드 입력" autocomplete="off" onkeydown="if(event.key==='Enter')doLogin()">
@@ -336,7 +336,7 @@ tbody tr:hover{background:rgba(139,110,232,.05)!important;}
 
 <!-- 입금 대기 큐 바 -->
 <div id="payment-queue-bar" style="display:none;position:fixed;top:0;left:0;right:0;z-index:9000;background:linear-gradient(180deg,#1a3a6e,#2d6cc0);color:#fff;padding:9px 20px;align-items:center;gap:12px;flex-wrap:wrap;box-shadow:0 2px 8px rgba(0,0,0,.3)">
-  <span style="font-size:13px;font-weight:700">📋 입금 대기</span>
+  <span style="font-size:13px;font-weight:700">입금 대기</span>
   <span id="pq-count" style="background:rgba(255,255,255,.25);padding:2px 10px;border-radius:999px;font-size:13px;font-weight:700"></span>
   <span id="pq-total" style="font-size:12px;color:#d6e4f7"></span>
   <div id="pq-names" style="font-size:11px;color:#b8d4f5;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></div>
@@ -367,15 +367,15 @@ tbody tr:hover{background:rgba(139,110,232,.05)!important;}
     <!-- 체크리스트 (레벨 입력 시 표시) -->
     <div id="checklist-wrap" style="display:none;margin-bottom:14px;border:1px solid var(--border-soft);border-radius:8px;overflow:hidden">
       <div style="background:linear-gradient(180deg,#dfe6ef,#c5cfdb);padding:8px 12px;display:flex;align-items:center;justify-content:space-between">
-        <span style="font-size:12px;font-weight:700;color:#415062">📋 교재 체크리스트</span>
+        <span style="font-size:12px;font-weight:700;color:#415062">교재 체크리스트</span>
         <span id="checklist-summary" style="font-size:12px;font-weight:700"></span>
       </div>
       <div id="checklist-list" style="max-height:220px;overflow-y:auto;background:#fff"></div>
     </div>
     <div style="background:linear-gradient(180deg,var(--surface2),#f3f0fa);border:2px solid var(--border-soft);border-radius:12px;padding:14px;margin-bottom:10px">
-      <div style="font-size:11px;font-weight:700;color:var(--accent2);letter-spacing:1px;margin-bottom:10px">⚡ 바코드를 찍는 대로 목록에 자동 추가되고, 잘못 들어간 건 삭제 후 한 번에 대여처리</div>
+      <div style="font-size:11px;font-weight:700;color:var(--accent2);letter-spacing:1px;margin-bottom:10px">바코드를 찍는 대로 목록에 자동 추가되고, 잘못 들어간 건 삭제 후 한 번에 대여처리</div>
       <div class="scan-row">
-        <div class="sinput-wrap" style="flex:1;position:relative"><span class="sicon">📷</span><input class="sinput" id="loan-barcode" placeholder="바코드 스캔 또는 교재명 검색" autocomplete="off" oninput="renderLoanBookResults(this.value.trim())" onfocus="renderLoanBookResults(this.value.trim())">
+        <div class="sinput-wrap" style="flex:1;position:relative"><span class="sicon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#8a8a96" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:block"><path d="M3 5v14M7 5v14M11 5v14M15 5v14M19 5v14M21 5v14"/></svg></span><input class="sinput" id="loan-barcode" placeholder="바코드 스캔 또는 교재명 검색" autocomplete="off" oninput="renderLoanBookResults(this.value.trim())" onfocus="renderLoanBookResults(this.value.trim())">
         <div id="loan-book-results" style="display:none;position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:40;background:#fff;border:2px solid var(--border-soft);border-radius:10px;box-shadow:var(--shadow);max-height:220px;overflow-y:auto"></div>
         </div>
         <button class="btn btn-cam" onclick="openCam('loan-barcode', true)">카메라</button>
@@ -390,9 +390,9 @@ tbody tr:hover{background:rgba(139,110,232,.05)!important;}
   <div class="card">
     <div class="retro-strip"></div>
     <div class="card-title">교재 반납</div>
-    <div style="font-size:11px;font-weight:700;color:var(--accent2);letter-spacing:1px;margin-bottom:10px">⚡ 바코드를 찍는 대로 목록에 자동 추가되고, 잘못 들어간 건 삭제 후 한 번에 반납처리</div>
+    <div style="font-size:11px;font-weight:700;color:var(--accent2);letter-spacing:1px;margin-bottom:10px">바코드를 찍는 대로 목록에 자동 추가되고, 잘못 들어간 건 삭제 후 한 번에 반납처리</div>
     <div class="scan-row">
-      <div class="sinput-wrap" style="flex:1"><span class="sicon">📷</span><input class="sinput" id="return-barcode" placeholder="바코드 스캔하면 자동 추가 / 입력 후 Enter" autocomplete="off"></div>
+      <div class="sinput-wrap" style="flex:1"><span class="sicon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#8a8a96" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:block"><path d="M3 5v14M7 5v14M11 5v14M15 5v14M19 5v14M21 5v14"/></svg></span><input class="sinput" id="return-barcode" placeholder="바코드 스캔하면 자동 추가 / 입력 후 Enter" autocomplete="off"></div>
       <button class="btn btn-cam" onclick="openCam('return-barcode', true)">카메라</button>
       <button class="btn btn-s" onclick="processReturnQueue()">반납 처리</button>
       <button class="btn btn-d" onclick="clearReturnQueue()">목록 비우기</button>
@@ -408,7 +408,7 @@ tbody tr:hover{background:rgba(139,110,232,.05)!important;}
   <!-- 오른쪽 고정 포스트잇 -->
   <div id="price-sticky-note" style="position:fixed;right:20px;top:120px;z-index:200;width:200px;background:#faf8fe;border:1px solid #d9d2ee;border-radius:8px;box-shadow:3px 3px 8px rgba(0,0,0,.15);font-size:12px;display:none">
     <div style="background:#f0d020;padding:6px 10px;border-radius:8px 8px 0 0;font-size:11px;font-weight:700;color:#5a4400;display:flex;justify-content:space-between;align-items:center">
-      📋 판매가 참고
+      판매가 참고
       <button onclick="document.getElementById('price-sticky-note').style.display='none'" style="background:none;border:none;cursor:pointer;font-size:14px;color:#5a4400;padding:0">×</button>
     </div>
     <div style="padding:8px 10px;line-height:2">
@@ -432,14 +432,14 @@ tbody tr:hover{background:rgba(139,110,232,.05)!important;}
       <div id="lh-price-result" style="font-size:11px;color:#1a5cbf;font-weight:700;margin-top:4px;line-height:1.6"></div>
     </div>
   </div>
-  <button id="price-sticky-btn" onclick="document.getElementById('price-sticky-note').style.display=document.getElementById('price-sticky-note').style.display==='none'?'block':'none'" style="position:fixed;right:20px;top:120px;z-index:199;background:#f0d020;border:1px solid #d9d2ee;border-radius:50%;width:44px;height:44px;font-size:18px;cursor:pointer;box-shadow:2px 2px 6px rgba(0,0,0,.2);display:none">📋</button>
+  <button id="price-sticky-btn" onclick="document.getElementById('price-sticky-note').style.display=document.getElementById('price-sticky-note').style.display==='none'?'block':'none'" style="position:fixed;right:20px;top:120px;z-index:199;background:#f0d020;border:1px solid #d9d2ee;border-radius:50%;width:44px;height:44px;font-size:18px;cursor:pointer;box-shadow:2px 2px 6px rgba(0,0,0,.2);display:none"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5a4a00" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:block;margin:auto"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg></button>
   <div class="card">
     <div class="retro-strip"></div>
     <div class="card-title">판매 입출고 처리</div>
     <div style="font-size:12px;font-weight:700;color:#d44000;margin-bottom:10px">지내수·포트폴리오 입고 시 부가세 10% 자동 적용</div>
 
     <div class="scan-row" style="position:relative">
-      <div class="sinput-wrap" style="flex:1"><span class="sicon">📷</span><input class="sinput" id="sales-barcode" placeholder="바코드 스캔 또는 교재명 검색" autocomplete="off"></div>
+      <div class="sinput-wrap" style="flex:1"><span class="sicon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#8a8a96" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:block"><path d="M3 5v14M7 5v14M11 5v14M15 5v14M19 5v14M21 5v14"/></svg></span><input class="sinput" id="sales-barcode" placeholder="바코드 스캔 또는 교재명 검색" autocomplete="off"></div>
       <button class="btn" style="border:1.5px solid #9b7fe8;color:#7a5fd0;background:#fff;font-weight:700" onclick="estPickFile()">견적서 PDF 올리기</button>
       <button class="btn btn-cam" onclick="openCam('sales-barcode', false)">카메라</button>
     </div>
@@ -534,7 +534,7 @@ tbody tr:hover{background:rgba(139,110,232,.05)!important;}
         <div class="bulk-panel-title">교재 선택</div>
         <label class="fl">교재 바코드 / 교재명</label>
         <div class="bulk-book-row">
-          <div class="sinput-wrap bulk-book-input"><span class="sicon">📷</span><input class="sinput" id="bulk-barcode" placeholder="바코드 스캔 또는 교재명 검색" autocomplete="off"></div>
+          <div class="sinput-wrap bulk-book-input"><span class="sicon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#8a8a96" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:block"><path d="M3 5v14M7 5v14M11 5v14M15 5v14M19 5v14M21 5v14"/></svg></span><input class="sinput" id="bulk-barcode" placeholder="바코드 스캔 또는 교재명 검색" autocomplete="off"></div>
           <button class="btn btn-cam bulk-cam-btn" onclick="openCam('bulk-barcode', false)">카메라</button>
         </div>
         <div id="bulk-book-results" style="display:none;background:#f3f5f8;border:1px solid #9aa8ba;border-radius:4px;box-shadow:none;max-height:220px;overflow-y:auto;margin-top:6px"></div>
@@ -628,7 +628,7 @@ tbody tr:hover{background:rgba(139,110,232,.05)!important;}
         <button class="btn btn-p" style="padding:6px 10px;font-size:11px" onclick="applyBulkDate()">채우기</button>
         <button class="btn btn-p" style="padding:6px 10px;font-size:11px;background:linear-gradient(135deg,#2fa878,#3fc491)" onclick="bulkProcessVisible()">일괄 입금처리</button>
       </div>
-      <button class="btn btn-y" onclick="generateSmsAll()">📱 문자 일괄생성</button>
+      <button class="btn btn-y" onclick="generateSmsAll()">문자 일괄생성</button>
       <button class="btn btn-y" onclick="downloadUnpaidExcel()">엑셀 다운</button>
       <button class="btn btn-g" onclick="loadUnpaid()">새로고침</button>
     </div>
@@ -637,7 +637,7 @@ tbody tr:hover{background:rgba(139,110,232,.05)!important;}
   <!-- 문자 생성 결과 영역 -->
   <div id="sms-result" style="display:none;margin-top:16px">
     <div class="shead">
-      <span class="stitle">📱 문자 생성 결과 <span id="sms-count" style="color:var(--muted);font-size:13px;font-weight:400"></span></span>
+      <span class="stitle">문자 생성 결과 <span id="sms-count" style="color:var(--muted);font-size:13px;font-weight:400"></span></span>
       <button class="btn btn-s" onclick="downloadSmsExcel()">엑셀 다운로드</button>
     </div>
     <div id="sms-list" style="margin-top:12px"></div>
@@ -648,7 +648,7 @@ tbody tr:hover{background:rgba(139,110,232,.05)!important;}
 <div id="page-allstock" class="page">
   <div class="card">
     <div class="retro-strip"></div>
-    <div class="card-title">🏢 전분원 재고 현황</div>
+    <div class="card-title">전분원 재고 현황</div>
     <p style="font-size:13px;color:var(--muted);margin-bottom:12px">모든 분원의 교재별 재고를 한눈에 확인합니다.</p>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
       <input type="text" id="allstock-search" placeholder="교재명 검색" style="max-width:260px" oninput="applyAllStockFilter()">
@@ -826,15 +826,15 @@ tbody tr:hover{background:rgba(139,110,232,.05)!important;}
   <div id="bank-upload-section">
     <div class="card">
       <div class="retro-strip"></div>
-      <div class="card-title">💳 통장 내역 업로드 (국민은행)</div>
+      <div class="card-title">통장 내역 업로드 (국민은행)</div>
       <p style="font-size:13px;color:var(--muted);margin-bottom:10px">엑셀 파일을 업로드하면 새로운 내역만 자동으로 저장됩니다. 중복은 건너뜁니다.</p>
       <div style="background:#f6f3fc;border:1px solid #d9d2ee;border-radius:8px;padding:10px 14px;margin-bottom:14px;font-size:12px;line-height:1.8;color:#6b6385">
-        ⚠️ <b>KB 거래내역 저장 방법</b><br>
+        <b>KB 거래내역 저장 방법</b><br>
         KB 인터넷뱅킹에서 다운로드한 <b>.xls 파일은 엑셀로 열어서 다른 이름으로 저장 → .xlsx</b> 로 저장 후 업로드하세요.<br>
         <span style="color:var(--warn)">파일명 확장자만 변경하면 안 됩니다.</span> 반드시 엑셀에서 열고 저장해야 합니다.
       </div>
       <div id="bank-drop-zone" onclick="document.getElementById('bank-file-input').click()" style="border:2px dashed var(--border-soft);border-radius:12px;padding:24px;text-align:center;cursor:pointer;background:#fff9ea;margin-bottom:14px">
-        <div style="font-size:26px;margin-bottom:6px">📂</div>
+        
         <div style="font-size:14px;font-weight:700;margin-bottom:4px">국민은행 엑셀 파일을 여기에 끌어다 놓거나 클릭하세요</div>
         <div style="font-size:12px;color:var(--muted)">.xlsx, .xls 지원 · 8행부터 데이터로 인식</div>
         <input type="file" id="bank-file-input" accept=".xlsx,.xls" style="display:none" onchange="handleBankUpload(this.files[0])">
@@ -845,7 +845,7 @@ tbody tr:hover{background:rgba(139,110,232,.05)!important;}
     <!-- 통장 내역 조회 -->
     <div class="card" style="margin-top:0">
       <div class="retro-strip"></div>
-      <div class="card-title">🔍 통장 내역 조회</div>
+      <div class="card-title">통장 내역 조회</div>
       <div class="fgrid" style="margin-bottom:12px;align-items:end">
         <div class="fg">
           <label class="fl">시작일</label>
@@ -895,7 +895,7 @@ tbody tr:hover{background:rgba(139,110,232,.05)!important;}
       <div class="fg">
         <label class="fl">바코드 * <span id="isbn-status" style="font-weight:400;font-size:11px"></span></label>
         <div class="scan-row" style="margin-bottom:0">
-          <div class="sinput-wrap" style="flex:1"><span class="sicon">📷</span><input class="sinput" type="text" id="book-barcode" placeholder="스캔하면 자동조회" onkeydown="if(event.key==='Enter'){event.preventDefault();searchBookByISBN();}"></div>
+          <div class="sinput-wrap" style="flex:1"><span class="sicon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#8a8a96" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:block"><path d="M3 5v14M7 5v14M11 5v14M15 5v14M19 5v14M21 5v14"/></svg></span><input class="sinput" type="text" id="book-barcode" placeholder="스캔하면 자동조회" onkeydown="if(event.key==='Enter'){event.preventDefault();searchBookByISBN();}"></div>
           <button class="btn btn-cam" onclick="openCam('book-barcode', false)">카메라</button>
         </div>
       </div>
@@ -930,7 +930,7 @@ tbody tr:hover{background:rgba(139,110,232,.05)!important;}
 
   <div class="card" id="level-edit-card">
     <div class="retro-strip"></div>
-    <div class="card-title">📚 교재 레벨 설정</div>
+    <div class="card-title">교재 레벨 설정</div>
     <p style="font-size:13px;color:var(--muted);margin-bottom:14px">교재별 레벨을 지정합니다. 대여 체크리스트 검색 시 활용됩니다.</p>
     <div class="fgrid">
       <div class="fg" style="grid-column:span 2">
@@ -1025,7 +1025,7 @@ tbody tr:hover{background:rgba(139,110,232,.05)!important;}
     </div>
     <div id="stab-upload" style="display:none">
       <div id="drop-zone" onclick="document.getElementById('file-input').click()" style="border:2px dashed var(--border-soft);border-radius:12px;padding:28px;text-align:center;cursor:pointer;transition:border-color .15s;margin-bottom:14px;background:#fff9ea">
-        <div style="font-size:28px;margin-bottom:8px">📂</div>
+        
         <div style="font-size:14px;font-weight:700;margin-bottom:4px">클릭하거나 파일을 여기 끌어다 놓으세요</div>
         <div style="font-size:12px;color:var(--muted)">.xlsx, .xls, .csv 지원</div>
         <input type="file" id="file-input" accept=".xlsx,.xls,.csv" style="display:none" onchange="handleFileUpload(this.files[0])">
@@ -1069,7 +1069,7 @@ tbody tr:hover{background:rgba(139,110,232,.05)!important;}
       <!-- 퇴원 확인 패널 -->
       <div id="withdraw-check-section" style="display:none;margin-top:16px">
         <div style="background:linear-gradient(180deg,#f6f3fc,#fff3d6);border:2px solid var(--yellow);border-radius:10px;padding:16px">
-          <div style="font-size:15px;font-weight:700;color:#7a5c00;margin-bottom:4px">⚠️ 퇴원 확인이 필요한 학생</div>
+          <div style="font-size:15px;font-weight:700;color:#7a5c00;margin-bottom:4px">퇴원 확인이 필요한 학생</div>
           <div style="font-size:12px;color:var(--muted);margin-bottom:14px">새 파일에 없는 재원생입니다. 퇴원 처리할 학생을 체크하세요. 체크 안 하면 재원 유지됩니다.</div>
           <div id="withdraw-list" style="display:flex;flex-direction:column;gap:6px;margin-bottom:14px"></div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
@@ -1090,7 +1090,7 @@ tbody tr:hover{background:rgba(139,110,232,.05)!important;}
 
   <div class="card">
     <div class="retro-strip"></div>
-    <div class="card-title">💳 입금계좌 설정</div>
+    <div class="card-title">입금계좌 설정</div>
     <p style="font-size:13px;color:var(--muted);margin-bottom:14px">문자 자동생성 시 사용되는 입금계좌를 분원별로 설정합니다. 본인 분원 계좌만 입력하면 돼요.</p>
     <div id="account-settings"></div>
     <div style="margin-top:12px">
@@ -1104,7 +1104,7 @@ tbody tr:hover{background:rgba(139,110,232,.05)!important;}
 <!-- Word 저장 모달 -->
 <div id="word-export-modal" style="display:none;position:fixed;inset:0;z-index:5000;background:rgba(0,0,0,.5);align-items:center;justify-content:center;">
   <div style="background:#f2f4f8;border:2px solid #7b8798;border-radius:16px;padding:28px;width:520px;max-width:95vw;box-shadow:6px 6px 0 rgba(0,0,0,.18);">
-    <div style="font-family:'VT323',monospace;font-size:26px;color:#2450a6;margin-bottom:4px;">📄 Word 파일 저장</div>
+    <div style="font-family:'VT323',monospace;font-size:26px;color:#2450a6;margin-bottom:4px;">Word 파일 저장</div>
     <div style="font-size:12px;color:var(--muted);margin-bottom:16px;">이미 사용한 라벨지라면 빈 칸부터 시작할 위치를 클릭하세요.</div>
 
     <!-- 라벨 그리드 (4열×10행) -->
@@ -1126,7 +1126,7 @@ tbody tr:hover{background:rgba(139,110,232,.05)!important;}
 
     <div style="display:flex;gap:10px;justify-content:flex-end;">
       <button class="btn btn-g" onclick="closeWordModal()">취소</button>
-      <button class="btn btn-p" onclick="doWordExport()">📄 Word 다운로드</button>
+      <button class="btn btn-p" onclick="doWordExport()">Word 다운로드</button>
     </div>
   </div>
 </div>
@@ -1134,7 +1134,7 @@ tbody tr:hover{background:rgba(139,110,232,.05)!important;}
 <!-- 학생 수정 모달 -->
 <div id="student-edit-modal" style="display:none;position:fixed;inset:0;z-index:6000;background:rgba(0,0,0,.5);align-items:center;justify-content:center;">
   <div style="background:#fff;border-radius:14px;padding:24px;width:420px;max-width:95vw;box-shadow:0 8px 32px rgba(0,0,0,.2)">
-    <div style="font-size:17px;font-weight:700;color:var(--accent);margin-bottom:16px">✏️ 학생 정보 수정</div>
+    <div style="font-size:17px;font-weight:700;color:var(--accent);margin-bottom:16px">학생 정보 수정</div>
     <div class="fgrid" style="gap:10px">
       <div class="fg"><label class="fl">학생 ID</label><input type="text" id="sedit-id" readonly style="background:#f5f5f5"></div>
       <div class="fg"><label class="fl">이름</label><input type="text" id="sedit-name"></div>
@@ -1157,7 +1157,7 @@ tbody tr:hover{background:rgba(139,110,232,.05)!important;}
   <div id="cam-top">
     <div class="cam-title">BARCODE CAMERA</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-      <div id="cam-chip">📼 live view</div>
+      <div id="cam-chip">live view</div>
       <button type="button" class="btn btn-g btn-sm" onclick="closeCam()">닫기</button>
     </div>
   </div>
@@ -1265,7 +1265,7 @@ function renderAccountSettings(){
     +'<div style="font-size:11px;color:var(--muted);margin-bottom:8px">사용 가능한 변수: <code>{학생명}</code> <code>{반명}</code> <code>{교재명}</code> <code>{총교재비}</code> <code>{입금계좌}</code> <code>{학기}</code> <code>{분원명}</code><br>교재가 여러 권이면 {교재명}에 자동으로 이어서 표시되고 {총교재비}는 합산 금액입니다.</div>'
     +'<textarea id="sms-template-'+k+'" oninput="updateSmsPreview()" style="width:100%;height:200px;font-size:12px;font-family:monospace;padding:10px;border:1px solid var(--border-soft);border-radius:6px;resize:vertical;line-height:1.6">'+escapeHtml(tmpl)+'</textarea>'
     +'<div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-g btn-sm" onclick="resetSmsTemplate()">기본값으로 초기화</button></div>'
-    +'<div style="margin-top:10px;font-size:11px;font-weight:700;color:var(--muted);margin-bottom:4px">📱 미리보기 (샘플)</div>'
+    +'<div style="margin-top:10px;font-size:11px;font-weight:700;color:var(--muted);margin-bottom:4px">미리보기 (샘플)</div>'
     +'<div id="sms-preview-box" style="background:#faf8fe;border:2px solid #d9d2ee;border-radius:8px;padding:12px;font-size:12px;line-height:1.7;white-space:pre-wrap;word-break:keep-all;color:var(--text)"></div>'
     +'</div>';
   setTimeout(updateSmsPreview, 50);
@@ -1580,7 +1580,7 @@ async function call(action,payload){
       }
       // 지내수 교재 구버전 차단: '지내수 '로 시작하고 '책책'으로 끝나지 않으면 입고 불가
       if(payload.type==='입고'&&book.name.startsWith('지내수 ')&&!book.name.endsWith('책책')){
-        return {ok:false,msg:'⚠️ 구버전 교재입니다. '+book.name.replace(/\s*\(구버젼\)$/,'').trim()+' 책책 바코드로 입고해주세요.'};
+        return {ok:false,msg:'구버전 교재입니다. '+book.name.replace(/\s*\(구버젼\)$/,'').trim()+' 책책 바코드로 입고해주세요.'};
       }
       var isOut=payload.type==='출고';
       var isInitStock=payload.type==='초기재고';
@@ -2046,7 +2046,7 @@ async function checkPendingTransfers(){
         document.querySelector('main').insertBefore(existing, document.querySelector('main').firstChild);
       }
       var items=baronIncoming.map(function(t){return t.book_name+' '+t.qty+'권';}).join(', ');
-      existing.innerHTML='<span style="font-size:20px">📦</span>'
+      existing.innerHTML=''
         +'<span style="font-weight:700;color:#2e7d32">바론에서 입고: <b>'+items+'</b></span>'
         +'<button class="btn btn-sm btn-g" style="margin-left:auto" onclick="this.parentNode.remove()">확인</button>';
     }
@@ -2059,7 +2059,7 @@ async function checkPendingTransfers(){
       banner.onclick=function(){showTab('sales',document.querySelector('.tab:nth-child(2)'));setTimeout(loadPendingTransfers,200);};
       document.querySelector('main').insertBefore(banner, document.querySelector('main').firstChild);
     }
-    banner.innerHTML='<span style="font-size:20px">📦</span>'
+    banner.innerHTML=''
       +'<span style="font-weight:700;color:#7a5c00">출고 요청이 <b style="color:var(--warn)">'+d.length+'건</b> 있습니다!</span>'
       +'<span style="font-size:12px;color:var(--muted)">클릭하여 확인하세요</span>';
   }catch(e){}
@@ -2080,7 +2080,7 @@ async function loadPendingTransfers(){
     sec.style.display='';
     sec.innerHTML='<div class="card" style="border:2px solid var(--yellow)">'
       +'<div class="retro-strip"></div>'
-      +'<div class="card-title">📦 출고 요청 대기 ('+d.length+'건)</div>'
+      +'<div class="card-title">출고 요청 대기 ('+d.length+'건)</div>'
       +'<p style="font-size:12px;color:var(--muted);margin-bottom:10px">다른 분원에서 교재 출고를 요청했습니다. 수락하면 재고에서 차감됩니다.</p>'
       +'<div class="twrap"><table><thead><tr><th>요청 분원</th><th>교재명</th><th>수량</th><th>처리자</th><th>요청일</th><th>처리</th></tr></thead><tbody>'
       +d.map(function(t){
@@ -2126,7 +2126,7 @@ async function acceptTransfer(btn){
       inRows2.forEach(function(r){if(r.type==='입고') curStock2+=Number(r.qty||0);else curStock2-=Number(r.qty||0);});
     }
     if(curStock2<qty){
-      if(!confirm('⚠️ 재고 부족\n현재 재고: '+curStock2+'권 / 출고 요청: '+qty+'권\n재고가 '+Math.abs(curStock2-qty)+'권 부족합니다. 그대로 출고하시겠습니까?')) return;
+      if(!confirm('재고 부족\n현재 재고: '+curStock2+'권 / 출고 요청: '+qty+'권\n재고가 '+Math.abs(curStock2-qty)+'권 부족합니다. 그대로 출고하시겠습니까?')) return;
     }
   }catch(e){}
   try{
@@ -2922,7 +2922,7 @@ async function doSales(){
       var shortage=qty-curStock;
       if(shortage>0){
         var bookLabel=(findBookByBarcode(barcode)||{})['교재명']||barcode;
-        if(!confirm('⚠️ 재고 부족\n\n['+bookLabel+']\n현재 재고: '+curStock+'권 / 출고 요청: '+qty+'권\n재고가 '+shortage+'권 부족합니다.\n\n그대로 처리하시겠습니까?')) return;
+        if(!confirm('재고 부족\n\n['+bookLabel+']\n현재 재고: '+curStock+'권 / 출고 요청: '+qty+'권\n재고가 '+shortage+'권 부족합니다.\n\n그대로 처리하시겠습니까?')) return;
       }
     }catch(e){ /* 재고 확인 실패 시 그냥 진행 */ }
   }
@@ -3138,7 +3138,7 @@ async function doBulk(){
     var _bulkShortage=_bulkQty-_bulkStock;
     if(_bulkShortage>0){
       var _bulkLabel=(findBookByBarcode(barcode)||{})['교재명']||barcode;
-      if(!confirm('⚠️ 재고 부족\n\n['+_bulkLabel+']\n현재 재고: '+_bulkStock+'권 / 출고 요청: '+_bulkQty+'권 ('+checkedIds.length+'명)\n재고가 '+_bulkShortage+'권 부족합니다.\n\n그대로 처리하시겠습니까?')) return;
+      if(!confirm('재고 부족\n\n['+_bulkLabel+']\n현재 재고: '+_bulkStock+'권 / 출고 요청: '+_bulkQty+'권 ('+checkedIds.length+'명)\n재고가 '+_bulkShortage+'권 부족합니다.\n\n그대로 처리하시겠습니까?')) return;
     }
   }catch(e){ /* 재고 확인 실패 시 진행 */ }
 
@@ -3571,7 +3571,7 @@ function updatePaymentQueueBar(){
   var total=_payQueue.reduce(function(s,q){return s+q.amt;},0);
   var names=_payQueue.map(function(q){return q.name+'('+q.amt.toLocaleString()+'원)';}).join(' · ');
   bar.innerHTML=''
-    +'<span style="font-size:13px;font-weight:700">📋 입금 대기</span>'
+    +'<span style="font-size:13px;font-weight:700">입금 대기</span>'
     +'<span style="background:rgba(255,255,255,.25);padding:2px 10px;border-radius:999px;font-size:13px;font-weight:700">'+_payQueue.length+'명</span>'
     +'<span style="font-size:12px;color:#d6e4f7">합계 '+total.toLocaleString()+'원</span>'
     +'<div style="font-size:11px;color:#b8d4f5;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+escapeHtml(names)+'</div>'
@@ -3689,19 +3689,19 @@ async function processPaymentQueue(){
     var _m=document.createElement('div');
     _m.id='pay-fail-modal';
     _m.style.cssText='position:fixed;inset:0;z-index:4000;background:rgba(20,16,9,.55);display:flex;align-items:center;justify-content:center;padding:16px';
-    var _rows=_failed.map(function(n){return '<div style="padding:8px 12px;border-radius:8px;background:rgba(216,91,87,.1);border:1px solid var(--warn);font-size:14px;font-weight:700;color:var(--warn)">❌ '+escapeHtml(n)+'</div>';}).join('');
+    var _rows=_failed.map(function(n){return '<div style="padding:8px 12px;border-radius:8px;background:rgba(216,91,87,.1);border:1px solid var(--warn);font-size:14px;font-weight:700;color:var(--warn)">'+escapeHtml(n)+'</div>';}).join('');
     _m.innerHTML='<div style="background:linear-gradient(180deg,#f2f4f8,#e4e9f1);border:2px solid var(--warn);border-radius:14px;padding:24px;width:100%;max-width:400px;box-shadow:6px 6px 0 rgba(0,0,0,.18)">'
-      +'<div style="font-family:VT323,monospace;font-size:26px;color:var(--warn);margin-bottom:8px">⚠️ 납입 처리 실패</div>'
+      +'<div style="font-family:VT323,monospace;font-size:26px;color:var(--warn);margin-bottom:8px">납입 처리 실패</div>'
       +'<div style="font-size:13px;color:var(--muted);margin-bottom:14px">아래 학생은 처리에 실패했어요. 네트워크 상태 확인 후 다시 시도해주세요.</div>'
       +'<div style="display:flex;flex-direction:column;gap:6px;margin-bottom:18px">'+_rows+'</div>'
-      +'<div style="font-size:12px;color:var(--muted);margin-bottom:16px">✅ 성공 '+ok+'명 · ❌ 실패 '+_failed.length+'명</div>'
+      +'<div style="font-size:12px;color:var(--muted);margin-bottom:16px">성공 '+ok+'명 · 실패 '+_failed.length+'명</div>'
       +'<button class="btn btn-g" style="width:100%" id="pay-fail-close-btn">확인</button>'
       +'</div>';
     _m.addEventListener('click',function(e){if(e.target===_m||e.target.id==='pay-fail-close-btn') _m.remove();});
     document.body.appendChild(_m);
   } else {
     if(_held.length) toast('처리 '+ok+'명 · 계좌 입금 없음 '+_held.length+'명은 대기열에 남김',false);
-    else toast('처리 완료: '+ok+'명 전원 성공 ✅',true);
+    else toast('처리 완료: '+ok+'명 전원 성공',true);
   }
   loadUnpaid();
 }
@@ -4561,14 +4561,14 @@ function renderChecklist(){
   var total=filtered.length;
   var done=filtered.filter(function(b){return _checklistChecked[b['교재명']];}).length;
   if(summaryEl){
-    summaryEl.textContent='체크 '+done+' / '+total+(done===total?' ✅':'');
+    summaryEl.textContent='체크 '+done+' / '+total+(done===total?' · 완료':'');
     summaryEl.style.color=done===total?'var(--accent2)':'var(--warn)';
   }
   el.innerHTML='<table style="width:100%;border-collapse:collapse;font-size:13px">'+
     filtered.map(function(b){
       var checked=_checklistChecked[b['교재명']];
       return '<tr style="border-top:1px solid #eee;'+(checked?'background:rgba(19,180,138,.08)':'')+'">'
-        +'<td style="padding:7px 10px;text-align:center;font-size:16px;width:32px">'+(checked?'✅':'⬜')+'</td>'
+        +'<td style="padding:7px 10px;text-align:center;font-size:16px;width:32px">'+(checked?'✓':'')+'</td>'
         +'<td style="padding:7px 10px"><b>'+escapeHtml(b['교재명'])+'</b></td>'
         +'<td style="padding:7px 10px;font-size:11px;color:var(--muted)">'+(b['레벨']?'레벨: '+escapeHtml(b['레벨']):'')+'</td>'
         +'<td style="padding:7px 10px">'+(checked?'<span class="badge b-green" style="font-size:10px">체크</span>':'<span class="badge b-red" style="font-size:10px">미체크</span>')+'</td>'
@@ -5129,7 +5129,7 @@ function _parseXLSX(file){var reader=new FileReader();reader.onload=function(e){
 function onFileLoaded(filename){
   if(!uploadedRows.length){toast('파일이 비어있습니다.',false);return;}
   fileHeaders=uploadedRows[0].map(function(h){return String(h).trim();});
-  document.getElementById('drop-zone').innerHTML='<div style="font-size:22px;margin-bottom:6px">✅</div><div style="font-size:14px;font-weight:700">'+filename+'</div><div style="font-size:12px;color:var(--muted);margin-top:4px">'+(uploadedRows.length-1)+'행 로드됨 · 클릭하여 파일 변경</div><input type="file" id="file-input" accept=".xlsx,.xls,.csv" style="display:none" onchange="handleFileUpload(this.files[0])">';
+  document.getElementById('drop-zone').innerHTML='<div style="font-size:14px;font-weight:700">'+filename+'</div><div style="font-size:12px;color:var(--muted);margin-top:4px">'+(uploadedRows.length-1)+'행 로드됨 · 클릭하여 파일 변경</div><input type="file" id="file-input" accept=".xlsx,.xls,.csv" style="display:none" onchange="handleFileUpload(this.files[0])">';
   var opts='<option value="">-- 선택 --</option>'+fileHeaders.map(function(h,i){return '<option value="'+i+'">'+h+'</option>';}).join('');
   var optsOpt='<option value="">사용 안 함</option>'+fileHeaders.map(function(h,i){return '<option value="'+i+'">'+h+'</option>';}).join('');
   ['map-id','map-name'].forEach(function(id){document.getElementById(id).innerHTML=opts;});
@@ -5668,7 +5668,7 @@ async function doWordExport(){
   try{
     await buildAndDownloadDocx(_wordExportItems, _weStartIdx);
     closeWordModal();
-    toast('✅ Word 파일 다운로드 완료!',true);
+    toast('Word 파일 다운로드 완료!',true);
   }catch(e){
     console.error(e);
     toast('Word 생성 실패: '+e.message,false);
@@ -6206,7 +6206,7 @@ async function loadFinanceSummary(){
       var totalMisugeum=totalSales-totalPaid;
       var totalProfit=totalPaid-totalPurchase+totalReturn;
       var totalCard='<div class="scard" style="grid-column:1/-1;background:linear-gradient(180deg,#1a3a6e,#2d6cc0);color:#fff;border:2px solid #4a84ea">'
-        +'<div class="sl" style="color:#d6e4f7;letter-spacing:2px;margin-bottom:12px">📊 전체 분원 합산</div>'
+        +'<div class="sl" style="color:#d6e4f7;letter-spacing:2px;margin-bottom:12px">전체 분원 합산</div>'
         +'<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:16px;margin-top:8px">'
         +'<div style="background:rgba(255,255,255,.08);border-radius:8px;padding:12px 14px"><div style="font-size:12px;color:#d6e4f7;margin-bottom:6px">판매 총액</div><div style="font-size:20px;font-weight:900;color:#fff">'+totalSales.toLocaleString()+'원</div></div>'
         +'<div style="background:rgba(255,255,255,.08);border-radius:8px;padding:12px 14px"><div style="font-size:12px;color:#d6e4f7;margin-bottom:6px">입금처리액</div><div style="font-size:20px;font-weight:900;color:#86d389">'+totalPaid.toLocaleString()+'원</div></div>'
@@ -6222,7 +6222,7 @@ async function loadFinanceSummary(){
         var unpaid=b.salesTotal-b.paidTotal;
         var profit=b.paidTotal-b.purchaseTotal+b.returnTotal;
         return '<div class="scard" style="cursor:pointer;border:2px solid var(--border-soft)" data-br="'+br+'" onclick="showBranchDetail(this.dataset.br)">'
-          +'<div class="sl">'+escapeHtml(brName)+' 🔍</div>'
+          +'<div class="sl">'+escapeHtml(brName)+'</div>'
           +'<div style="font-size:12px;margin-top:4px;display:flex;flex-direction:column;gap:4px">'
           +'<div>판매 <b style="color:var(--accent)">'+b.salesTotal.toLocaleString()+'원</b></div>'
           +'<div>입금처리 <b style="color:var(--accent2)">'+b.paidTotal.toLocaleString()+'원</b></div>'
@@ -6285,7 +6285,7 @@ async function loadFinanceSummary(){
       if(sum) sum.style.gridTemplateColumns='repeat(4,minmax(0,1fr))'; // 카드 8장을 4장씩 두 줄로(시안)
       if(sum) sum.innerHTML=
         '<div class="scard" style="cursor:pointer;border:2px solid var(--accent)" data-type="sales" onclick="showFinanceDetail(this.dataset.type)" title="클릭하여 교재별 상세">'
-          +'<div class="sl">학생 판매 총액 🔍</div>'
+          +'<div class="sl">학생 판매 총액</div>'
           +'<div class="sn" style="color:var(--accent);font-size:26px">'+b.salesTotal.toLocaleString()+'</div>'
           +'<div class="ss">원</div>'
         +'</div>'
@@ -6296,12 +6296,12 @@ async function loadFinanceSummary(){
         +'</div>'
         +bankCards
         +'<div class="scard" style="cursor:pointer;border:2px solid var(--warn)" data-type="unpaid" onclick="showFinanceDetail(this.dataset.type)" title="클릭하여 미수금 인원">'
-          +'<div class="sl">미수금 🔍</div>'
+          +'<div class="sl">미수금</div>'
           +'<div class="sn" style="color:var(--warn);font-size:26px">'+Math.max(0,unpaid).toLocaleString()+'</div>'
           +'<div class="ss">원 / '+(window._financeUnpaidCount||0)+'명 미납</div>'
         +'</div>'
         +'<div class="scard" style="cursor:pointer;border:2px solid #9e7400" data-type="purchase" onclick="showFinanceDetail(this.dataset.type)" title="클릭하여 교재별 매입">'
-          +'<div class="sl">업체 매입 총액 🔍</div>'
+          +'<div class="sl">업체 매입 총액</div>'
           +'<div class="sn" style="color:#9e7400;font-size:26px">'+b.purchaseTotal.toLocaleString()+'</div>'
           +'<div class="ss">원</div>'
         +'</div>'
@@ -6340,19 +6340,19 @@ function showBranchDetail(br){
   el.style.display='';
   el.innerHTML='<div class="card" style="border:2px solid var(--accent)">'
     +'<div class="retro-strip"></div>'
-    +'<div class="card-title">📊 '+escapeHtml(brName)+' 상세</div>'
+    +'<div class="card-title">'+escapeHtml(brName)+' 상세</div>'
     +'<div class="sgrid">'
     +'<div class="scard" style="cursor:pointer" data-br="'+br+'" data-type="sales" onclick="showBranchSubDetail(this.dataset.br,this.dataset.type)">'
-      +'<div class="sl">판매 총액 🔍</div><div class="sn" style="color:var(--accent);font-size:24px">'+b.salesTotal.toLocaleString()+'</div><div class="ss">원</div>'
+      +'<div class="sl">판매 총액</div><div class="sn" style="color:var(--accent);font-size:24px">'+b.salesTotal.toLocaleString()+'</div><div class="ss">원</div>'
     +'</div>'
     +'<div class="scard">'
       +'<div class="sl">입금처리액</div><div class="sn" style="color:var(--accent2);font-size:24px">'+b.paidTotal.toLocaleString()+'</div><div class="ss">원</div>'
     +'</div>'
     +'<div class="scard" style="cursor:pointer" data-br="'+br+'" data-type="unpaid" onclick="showBranchSubDetail(this.dataset.br,this.dataset.type)">'
-      +'<div class="sl">미수금 🔍</div><div class="sn" style="color:var(--warn);font-size:24px">'+Math.max(0,unpaid).toLocaleString()+'</div><div class="ss">원 / '+(b.unpaidList?b.unpaidList.length:0)+'명 미납</div>'
+      +'<div class="sl">미수금</div><div class="sn" style="color:var(--warn);font-size:24px">'+Math.max(0,unpaid).toLocaleString()+'</div><div class="ss">원 / '+(b.unpaidList?b.unpaidList.length:0)+'명 미납</div>'
     +'</div>'
     +'<div class="scard" style="cursor:pointer" data-br="'+br+'" data-type="purchase" onclick="showBranchSubDetail(this.dataset.br,this.dataset.type)">'
-      +'<div class="sl">매입 총액 🔍</div><div class="sn" style="color:#9e7400;font-size:24px">'+b.purchaseTotal.toLocaleString()+'</div><div class="ss">원</div>'
+      +'<div class="sl">매입 총액</div><div class="sn" style="color:#9e7400;font-size:24px">'+b.purchaseTotal.toLocaleString()+'</div><div class="ss">원</div>'
     +'</div>'
     +'<div class="scard">'
       +'<div class="sl">반품 회수</div><div class="sn" style="color:var(--accent2);font-size:24px">'+b.returnTotal.toLocaleString()+'</div><div class="ss">원</div>'
@@ -6418,7 +6418,7 @@ function showFinanceDetail(type){
       if(sortBy==='vendor') return (a[1].vendor||'').localeCompare(b[1].vendor||'','ko');
       return bv-av;
     });
-    html='<div class="card"><div class="retro-strip"></div><div class="card-title">📚 판매 총액 상세</div>'
+    html='<div class="card"><div class="retro-strip"></div><div class="card-title">판매 총액 상세</div>'
       +'<div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap">'
       +'<span style="font-size:12px;color:var(--muted);align-self:center">정렬:</span>'
       +'<button class="btn btn-sm '+(sortBy==='amount'?'btn-p':'btn-g')+'" data-s="amount" onclick="setSortAndShow(this.dataset.s)">금액순</button>'
@@ -6434,7 +6434,7 @@ function showFinanceDetail(type){
       +'</tbody></table></div></div>';
   } else if(type==='unpaid'){
     var students=window._financeUnpaidList||[];
-    html='<div class="card"><div class="retro-strip"></div><div class="card-title">👥 미납 학생 목록 ('+students.length+'명)</div>'
+    html='<div class="card"><div class="retro-strip"></div><div class="card-title">미납 학생 목록 ('+students.length+'명)</div>'
       +'<div class="twrap"><table><thead><tr><th>학생ID</th><th>이름</th><th>출고금액</th><th>입금액</th><th>미납금액</th></tr></thead><tbody>'
       +students.map(function(s){return '<tr>'
         +'<td class="mono" style="font-size:11px">'+escapeHtml(s.id||'')+'</td>'
@@ -6450,7 +6450,7 @@ function showFinanceDetail(type){
       var bv2=typeof bv[1]==='object'?bv[1].amount:bv[1];
       return bv2-av2;
     });
-    html='<div class="card"><div class="retro-strip"></div><div class="card-title">📦 업체별 매입 현황</div>'
+    html='<div class="card"><div class="retro-strip"></div><div class="card-title">업체별 매입 현황</div>'
       +'<div class="twrap"><table><thead><tr><th>업체명</th><th>매입 권수</th><th>매입 금액</th></tr></thead><tbody>'
       +pitems.map(function(e){
         var v=typeof e[1]==='object'?e[1]:{amount:0,qty:e[1],books:{}};
@@ -6541,7 +6541,7 @@ async function _uploadBankRows(rows,filename){
 
     if(!toInsert.length){
       statusEl.innerHTML='<div style="padding:12px;border-radius:8px;background:#f6f3fc;border:1px solid var(--yellow);font-size:13px">'
-        +'⚠️ 신규 내역 없음 · <b>'+skipped+'건 모두 중복</b></div>';
+        +'신규 내역 없음 · <b>'+skipped+'건 모두 중복</b></div>';
       return;
     }
 
@@ -6561,9 +6561,9 @@ async function _uploadBankRows(rows,filename){
     }
 
     statusEl.innerHTML='<div style="padding:12px;border-radius:8px;background:#e8f8f0;border:1px solid var(--accent2);font-size:13px">'
-      +'✅ 업로드 완료 · <b>'+saved+'건 새로 저장</b>'+(skipped?' · '+skipped+'건 중복 건너뜀':'')
+      +'업로드 완료 · <b>'+saved+'건 새로 저장</b>'+(skipped?' · '+skipped+'건 중복 건너뜀':'')
       +'</div>';
-    document.getElementById('bank-drop-zone').innerHTML='<div style="font-size:22px;margin-bottom:6px">✅</div>'
+    document.getElementById('bank-drop-zone').innerHTML=''
       +'<div style="font-size:14px;font-weight:700">'+filename+'</div>'
       +'<div style="font-size:12px;color:var(--muted);margin-top:4px">'+records.length+'행 처리 · 클릭하여 파일 변경</div>'
       +'<input type="file" id="bank-file-input" accept=".xlsx,.xls" style="display:none" onchange="handleBankUpload(this.files[0])">';
