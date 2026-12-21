@@ -1,5 +1,5 @@
 /* 허브 카드 '변신' 미리보기 (2026-12-21 대장 요청: "마우스를 가져다 대면 멋있게 움직이면서 안에 뭐가 있고 무슨 기능을 쓸 수 있는지 뜨게")
-   신규·학사관리·시험·총무 허브에서 카드 머리(아이콘·제목 줄)에 마우스를 잠깐(0.26초) 올리면
+   신규·학사관리·시험·총무 허브에서 카드 머리(아이콘·제목 줄)에 마우스를 잠깐(0.14초) 올리면
    카드가 펼쳐지면서 그 안의 기능 칸들이 튀어나와 자리를 잡는다. 칸을 누르면 그 화면으로 바로 들어간다.
    · 카드 몸통(막대·숫자)에서는 안 열린다 — 본사 화면은 분원 막대를 읽다가 가려지면 안 되기 때문.
    · 마우스가 아닌 손가락(태블릿·폰)·좁은 화면·'움직임 줄이기' 설정에서는 아예 안 뜬다. 카드 자체 클릭은 예전 그대로.
@@ -152,8 +152,8 @@ function build(card){
   card.style.visibility='hidden';
   dim.animate([{opacity:0},{opacity:1}],{duration:300,fill:'forwards'});
   box.querySelectorAll('.hm-c').forEach(c=>c.animate([{transform:'scale(2.2)',opacity:0},{transform:'scale(1)',opacity:1}],{duration:260,easing:OUT,fill:'both'}));
-  box.animate([{left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px'},{left:L+'px',top:T+'px',width:W+'px',height:H+'px'}],{duration:620,delay:140,easing:SP,fill:'forwards'});
-  box.querySelector('.hm-scan').animate([{top:'-70px'},{top:(H+10)+'px'}],{duration:700,delay:380,easing:'cubic-bezier(.5,0,.3,1)',fill:'both'});
+  box.animate([{left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px'},{left:L+'px',top:T+'px',width:W+'px',height:H+'px'}],{duration:420,delay:40,easing:SP,fill:'forwards'});
+  box.querySelector('.hm-scan').animate([{top:'-70px'},{top:(H+10)+'px'}],{duration:520,delay:160,easing:'cubic-bezier(.5,0,.3,1)',fill:'both'});
   const icR=icEl?icEl.getBoundingClientRect():r, cw=(W-48-(cols-1)*12)/cols;
   box.querySelectorAll('.hm-t').forEach((t,i)=>{
     const col=i%cols,row=Math.floor(i/cols);
@@ -161,13 +161,13 @@ function build(card){
     t.animate([
       {transform:'translate('+tx+'px,'+ty+'px) scale(.25) rotateY(-90deg)',opacity:0},
       {transform:'translate('+(tx*.15)+'px,'+(ty*.15)+'px) scale(1.04) rotateY(12deg)',opacity:1,offset:.7},
-      {transform:'none',opacity:1}],{duration:720,delay:330+i*55,easing:OUT,fill:'both'});
+      {transform:'none',opacity:1}],{duration:480,delay:150+i*30,easing:OUT,fill:'both'});
   });
   /* 숫자 올라가기 — '+38'·'331명'·'3.6%' 같은 꼴만. 소수는 자릿수를 지킨다 */
   box.querySelectorAll('.hm-t em').forEach((e,i)=>{
     const m=e.textContent.match(/^([+−-]?)([\d,]+(?:\.\d+)?)(.*)$/); if(!m) return;
-    const raw=m[2].replace(/,/g,''), n=parseFloat(raw), dp=(raw.split('.')[1]||'').length, t0=performance.now()+430+i*55;
-    (function tick(now){ const k=Math.min(1,Math.max(0,(now-t0)/700)), v=n*(1-Math.pow(1-k,3));
+    const raw=m[2].replace(/,/g,''), n=parseFloat(raw), dp=(raw.split('.')[1]||'').length, t0=performance.now()+220+i*30;
+    (function tick(now){ const k=Math.min(1,Math.max(0,(now-t0)/500)), v=n*(1-Math.pow(1-k,3));
       e.textContent=m[1]+(dp?v.toFixed(dp):Math.round(v).toLocaleString())+m[3]; if(k<1&&box.isConnected) requestAnimationFrame(tick); })(performance.now());
   });
   box.querySelectorAll('.hm-t').forEach(t=>t.addEventListener('click',()=>{ const f=feats[+t.dataset.i]; close(true); try{ f[4](); }catch(err){ console.warn('hub-morph',err); card.click(); } }));
@@ -177,24 +177,33 @@ function build(card){
   open={card,box,dim,r};
 }
 function close(now){
-  if(!open) return; const o=open; open=null;
+  if(!open) return; const o=open; open=null; hot=o.card; armed=false;
   const done=()=>{ o.box.remove(); o.dim.remove(); o.card.style.visibility=''; };
   if(now){ done(); return; }
   const b=o.box.getBoundingClientRect(), r=o.card.isConnected?o.card.getBoundingClientRect():o.r;
   o.box.querySelectorAll('.hm-t').forEach((t,i)=>t.animate([{opacity:1,transform:'none'},{opacity:0,transform:'scale(.6) rotateY(60deg)'}],{duration:220,delay:i*15,easing:OUT,fill:'forwards'}));
   o.dim.animate([{opacity:1},{opacity:0}],{duration:300,fill:'forwards'});
-  const a=o.box.animate([{left:b.left+'px',top:b.top+'px',width:b.width+'px',height:b.height+'px'},{left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px',opacity:.4}],{duration:380,delay:120,easing:OUT,fill:'forwards'});
-  a.onfinish=done; setTimeout(done,900);   // 탭이 숨겨져 애니메이션이 안 끝나도 카드가 사라진 채 남지 않게
+  const a=o.box.animate([{left:b.left+'px',top:b.top+'px',width:b.width+'px',height:b.height+'px'},{left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px',opacity:.4}],{duration:280,delay:40,easing:OUT,fill:"forwards"});
+  a.onfinish=done; setTimeout(done,700);   // 탭이 숨겨져 애니메이션이 안 끝나도 카드가 사라진 채 남지 않게
 }
 function headOf(t){ return t&&t.closest&&t.closest('.hub-card .hc-head, .bkpay-card .bkpay-hd'); }
-document.addEventListener('pointerover',e=>{
-  if(open||e.pointerType!=='mouse') return;
-  const h=headOf(e.target); if(!h) return;
-  if(e.target.closest('button')) return;          // 머리 줄의 '새로고침' 같은 버튼 위에서는 안 연다
-  const card=h.closest('.hub-card, .bkpay-card'); if(!card||!canMorph()||!featsOf(card)) return;
-  clearTimeout(timer); timer=setTimeout(()=>{ if(!open && h.matches(':hover') && card.isConnected) build(card); },260);
-});
-document.addEventListener('pointerout',e=>{ const h=headOf(e.target); if(h&&!h.contains(e.relatedTarget)) clearTimeout(timer); });
+/* 마우스 위치로 판단한다(2026-12-21 대장: 레벨테스트 카드가 안 열림 · 한 번 열고 닫으면 다시 안 열림 · 반응이 느림).
+   예전엔 pointerover 로 '머리 줄에 들어온 순간'만 봤는데, 카드가 :hover 로 2px 떠오르거나 닫히는 상자가 사라지는 동안
+   그 순간을 놓치면 마우스를 빼고 다시 넣기 전까지 안 열렸다. 지금은 마우스가 움직일 때마다 '머리 줄 위에 있나'를 다시 보고,
+   한 번 닫힌 카드는 마우스가 머리 줄 밖으로 한 번 나갔다 오면 다시 열린다(닫자마자 같은 자리에서 또 열리는 것 방지). */
+let hot=null, armed=true, lastTouch=0;
+/* 반응 속도(2026-12-21 대장: 너무 느림): 머무는 시간 0.26→0.14초, 펼침 0.76→0.46초 */
+addEventListener('touchstart',()=>{ lastTouch=Date.now(); },{passive:true,capture:true});
+document.addEventListener('mousemove',e=>{
+  if(open||Date.now()-lastTouch<800) return;
+  const h=headOf(e.target);
+  const card=h&&!e.target.closest('button')?h.closest('.hub-card, .bkpay-card'):null;
+  if(card!==hot){ hot=card; armed=true; clearTimeout(timer); timer=null; }
+  if(!card||!armed||timer) return;
+  if(!canMorph()||!featsOf(card)) return;
+  timer=setTimeout(()=>{ timer=null; if(!open && hot===card && card.isConnected){ armed=false; build(card); } },140);
+},true);
+document.addEventListener('mouseleave',()=>{ hot=null; clearTimeout(timer); timer=null; });
 document.addEventListener('keydown',e=>{ if(e.key==='Escape') close(); });
 addEventListener('scroll',()=>close(true),true);
 addEventListener('resize',()=>close(true));
