@@ -3602,7 +3602,7 @@ async function processPaymentQueue(){
     var _g=await bankGate(_payQueue.map(function(q){return {name:q.name,amt:q.amt,pd:q.pdIso};}));
     if(!_g){updatePaymentQueueBar();return;}
     var _go=[];
-    _payQueue.forEach(function(q,i){if(_g[i].ok){q.ex=_bgExtra(_g[i]);_go.push(q);}else _held.push(q);});
+    _payQueue.forEach(function(q,i){if(_g[i].ok){q.ex=_bgExtra(_g[i]);if(_g[i].amt)q.amt=_g[i].amt;_go.push(q);}else _held.push(q);});
     if(!_go.length){toast('계좌 입금과 맞는 학생이 없어 처리하지 않았어요.',false);updatePaymentQueueBar();return;}
     _payQueue=_go;
   } else if(!confirm(_payQueue.length+'명 입금 처리를 진행할까요?')) return;
@@ -3786,7 +3786,7 @@ async function bankGate(items){
   var rows=items.map(function(it){
     if(it.pd<BANK_GATE_FROM) return {it:it,skip:true};
     var a=_bgShift(it.pd,-BANK_GATE_DAYS),b=_bgShift(it.pd,BANK_GATE_DAYS);
-    var c=txs.filter(function(t){var d=_bgTxDate(t.tx_datetime);if(d<a||d>b) return false;var l=left(t);var nh=_bgNameHit(it.name,t.counterpart);return l===it.amt||(nh&&l>it.amt);})
+    var c=txs.filter(function(t){var d=_bgTxDate(t.tx_datetime);if(d<a||d>b) return false;var l=left(t);var nh=_bgNameHit(it.name,t.counterpart);return l===it.amt||(nh&&l>0);})
       .map(function(t){var d=_bgTxDate(t.tx_datetime);return {t:t,name:_bgNameHit(it.name,t.counterpart),exact:left(t)===it.amt,gap:Math.abs((new Date(d)-new Date(it.pd))/864e5)};})
       .sort(function(x,y){return (y.name-x.name)||(y.exact-x.exact)||(x.gap-y.gap);});
     // 이름이 맞는 입금만 미리 골라 둔다. 금액만 같은 입금은 남의 돈일 수 있어서 사람이 직접 골라야 한다.
@@ -3797,10 +3797,15 @@ async function bankGate(items){
     var take={};
     rows.forEach(function(r){
       if(r.skip||r.cash) return;
-      var ok=function(id){var t=txs.find(function(x){return x.id===id;});return t&&left(t)-(take[id]||0)>=r.it.amt;};
+      /* 이름이 맞는 입금은 적은 금액보다 적어도 고를 수 있다 — 그 입금액만 처리하고 나머지는 미납으로 남는다
+         (2026-12-21 운영자: 성민아 12,800 중 11,800 만 입금 → 11,800 처리, 1,000 미납). 남의 이름 입금은 금액이 다 맞아야 한다. */
+      var avail=function(id){var t=txs.find(function(x){return x.id===id;});return t?left(t)-(take[id]||0):0;};
+      var isName=function(id){return (r.cands||[]).some(function(c){return c.t.id===id&&c.name;});};
+      var ok=function(id){var a=avail(id);return a>=r.it.amt||(isName(id)&&a>0);};
       if(r.sel!=null&&!ok(r.sel)){r.sel=null;r.manual=false;}
       if(r.sel==null&&!r.manual){var nx=(r.cands||[]).find(function(c){return c.name&&ok(c.t.id);});r.sel=nx?nx.t.id:null;}
-      if(r.sel!=null) take[r.sel]=(take[r.sel]||0)+r.it.amt;
+      r.pay=r.sel!=null?Math.min(r.it.amt,avail(r.sel)):r.it.amt;
+      if(r.sel!=null) take[r.sel]=(take[r.sel]||0)+r.pay;
     });
   }
   reassign();
@@ -3824,7 +3829,9 @@ async function bankGate(items){
             var l=left(c.t);
             return '<option value="'+c.t.id+'"'+(c.t.id===r.sel?' selected':'')+'>'+escapeHtml((c.t.counterpart||'(이름 없음)')+' · '+fmtT(c.t)+' · '+Number(c.t.deposit).toLocaleString()+'원'+(l!==Number(c.t.deposit)?' (남은 '+l.toLocaleString()+')':'')+(c.name?' · 이름 일치':''))+'</option>';
           }).join('');
-          inner='<select data-sel="'+ri+'" style="width:100%;margin-top:8px;padding:9px 10px;border-radius:10px;font-size:13px;'+(r.sel!=null?'border:1px solid #8cc49a;background:#eaf4ec':'border:1px solid #e3b7a6;background:#fdf1ec;color:#a2492b')+'">'+opts+'</select>';
+          var _short=r.sel!=null&&r.pay<r.it.amt;
+          inner='<select data-sel="'+ri+'" style="width:100%;margin-top:8px;padding:9px 10px;border-radius:10px;font-size:13px;'+(r.sel!=null?'border:1px solid #8cc49a;background:#eaf4ec':'border:1px solid #e3b7a6;background:#fdf1ec;color:#a2492b')+'">'+opts+'</select>'
+            +(_short?'<div style="font-size:12.5px;color:#a2492b;margin-top:6px">입금액이 적어요 — <b>'+r.pay.toLocaleString()+'원만 처리</b>하고 <b>'+(r.it.amt-r.pay).toLocaleString()+'원은 미납</b>으로 남아요.</div>':'');
         } else {
           badN++;
           // 같은 금액 입금은 있는데 이미 다른 납입에 다 쓴 경우 = 두 번 처리하려는 것
@@ -3868,7 +3875,7 @@ async function bankGate(items){
       else if(a==='ok'){m.remove();resolve(rows.map(function(r){
         if(r.skip) return {ok:true,txId:null,cash:false};
         if(r.cash) return {ok:true,txId:null,cash:true};
-        return r.sel!=null?{ok:true,txId:r.sel,cash:false}:{ok:false};
+        return r.sel!=null?{ok:true,txId:r.sel,cash:false,amt:r.pay}:{ok:false};
       }));}
     });
     document.body.appendChild(m);
@@ -3893,6 +3900,7 @@ async function doPayment(studentId, semester, gid, totalAmount, studentName){
   var _gate=await bankGate([{name:studentName||'',amt:amt,pd:pd}]);
   if(!_gate||!_gate[0].ok) return;
   var _ex=_bgExtra(_gate[0]);
+  if(_gate[0].amt) amt=_gate[0].amt; // 이름 맞는 입금이 적으면 그 금액만 처리(나머지 미납)
   try{
     var h=Object.assign({},SB_HEADERS,{'Prefer':'return=minimal'});
     var ph2=Object.assign({},SB_HEADERS,{'Prefer':'return=minimal'});
