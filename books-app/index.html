@@ -3810,7 +3810,7 @@ async function bankGate(items){
       var body=rows.filter(function(r){return !r.skip;}).map(function(r,ix){
         var ri=rows.indexOf(r);
         var head='<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><div><b style="font-size:14px">'+escapeHtml(r.it.name||'-')+'</b> <span style="font-size:12px;color:#6e6e73">'+r.it.pd.slice(5).replace('-','/')+'</span></div><div style="font-weight:700;font-size:14px">'+r.it.amt.toLocaleString()+'원</div></div>';
-        var cashChk='<label style="font-size:12px;color:#6e6e73;display:inline-flex;align-items:center;gap:5px;cursor:pointer;margin-top:8px"><input type="checkbox" data-cash="'+ri+'"'+(r.cash?' checked':'')+'> 현금·카드로 받음 (계좌에 없음)</label>';
+        var cashChk=''; // 현금·카드 통과는 뺐다(운영자: 교재비는 전부 계좌로 받음). pay_cash 칸만 남아 있다.
         var inner;
         if(r.cash){okN++;inner='<div style="font-size:12.5px;color:#3a7d4b;margin-top:8px">현금·카드 — 계좌 확인 없이 처리</div>';}
         else if(r.sel!=null){
