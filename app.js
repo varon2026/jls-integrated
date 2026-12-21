@@ -4278,6 +4278,10 @@ function ltScoreList(){
 const LT_NEW_TEST_BRANCHES=['br_22jcktj','br_unjeong1','br_unjeong2','br_namdt','br_seosuwon','br_suwon','br_jangan'];   // leveltest/chess.js NEW_TEST_BRANCH_IDS 와 같아야 함
 const LT_CHESS_EXAMS=['I1','D1','D2','D3','D4','L1','L2','L3','L4'];
 const LT_WTYPE={1:'단어 쓰기',2:'문장 배열',3:'질문에 답하기',4:'문단 쓰기',5:'에세이 쓰기'};
+/* 예전 시험지로 채점할 예약(2026-12-21 운영자) — 장안이 12/21 장성은을 예전 시험지로 시험 봐서 그 학생만 예전 버전으로 채점.
+   여기 들어간 예약은 목록·입력 화면에서 '예전 시험지 분원'처럼 다루고, 채점 화면은 ?paper=v1 로 연다. 다 채점하면 빼도 된다. */
+const LT_OLD_PAPER_RIDS=['e053b815-711e-4494-9ce7-b5704063e416'];
+function ltPaperBr(r){ return r && LT_OLD_PAPER_RIDS.indexOf(r.id)<0 ? r.branch_id : ''; }
 function ltExamOpts(grade,branchId){
   const g=gradeKey(grade), M=['M1(일반형)','M1(수능형)'], M2=['M2(일반형)','M2(수능형)'], M3=['M3(고1형)','M3(고2형)'];
   if(/^초[1-5]$/.test(g)){
@@ -4296,7 +4300,7 @@ function ltExamOpts(grade,branchId){
    서수원은 2026-12-10 에 새 시험지로 바꿨고 그 전 결과는 전부 v1(또는 표시 없음)이라 여기에 걸린다.
    장안처럼 아직 옛 시험지를 쓰는 분원은 v1 이 '지금 시험지'라 걸리지 않는다. */
 function ltIsOldPaper(r,res){
-  return !!(res && res.report_type==='chess' && LT_NEW_TEST_BRANCHES.indexOf(r.branch_id)>=0 && res.dv!=='v2');
+  return !!(res && res.report_type==='chess' && LT_NEW_TEST_BRANCHES.indexOf(ltPaperBr(r))>=0 && res.dv!=='v2');
 }
 /* 목록에서 고른 시험지·Writing 은 DB(lt_interview_drafts)에 바로 저장한다 — 창을 나갔다 다시 들어와도(채점 시작을 안 했어도) 그대로.
    예전엔 화면 변수에만 있어서 나가면 사라졌다. */
@@ -4348,7 +4352,7 @@ function ltScoreMain(){
       wCell=res.report_type==='chess'?(res.wt&&LT_WTYPE[res.wt]?'<div class="lts-dd lk">Type'+esc(res.wt)+' · '+esc(LT_WTYPE[res.wt])+'</div>':'<div class="lts-dd lk">기록 없음</div>'):'<div class="lts-dd na">해당 없음</div>';
       btn=`<button class="lts-bt" onclick="openScoreView('${res.id}')">성적표</button>`;
     }else{
-      const opts=ltExamOpts(r.grade,r.branch_id), pk=ltPick(r.id), isC=LT_CHESS_EXAMS.indexOf(pk.exam)>=0;
+      const opts=ltExamOpts(r.grade,ltPaperBr(r)), pk=ltPick(r.id), isC=LT_CHESS_EXAMS.indexOf(pk.exam)>=0;
       examCell=`<select class="lts-dd" onchange="ltPickSet('${r.id}','exam',this.value)"><option value="">시험지 선택</option>${opts.map(o=>`<option value="${esc(o)}" ${pk.exam===o?'selected':''}>${esc(o)}</option>`).join('')}</select>`;
       wCell=!pk.exam?'<div class="lts-dd na">시험지를 먼저 고르세요</div>'
         :isC?`<select class="lts-dd" onchange="ltPickSet('${r.id}','wtype',this.value)"><option value="">Writing 유형 선택</option>${[1,2,3,4,5].map(n=>`<option value="${n}" ${String(pk.wtype)===String(n)?'selected':''}>Type${n} · ${LT_WTYPE[n]}</option>`).join('')}</select>`
@@ -4358,7 +4362,7 @@ function ltScoreMain(){
     }
     /* 시험지·답지 캡슐(2026-12-17 운영자 요청) — 시험지가 정해진 줄에만 붙인다. 채점 끝난 줄은 저장된 시험지 기준,
        '이전 시험지'로 본 학생은 예전 PDF·예전 정답(분원을 안 넘겨 v1 로 열림). */
-    { const ex=st==='done'?res.exam_key:ltPick(r.id).exam, v2=!old && LT_NEW_TEST_BRANCHES.indexOf(r.branch_id)>=0;
+    { const ex=st==='done'?res.exam_key:ltPick(r.id).exam, v2=!old && LT_NEW_TEST_BRANCHES.indexOf(ltPaperBr(r))>=0;
       const wt=st==='done'?res.wt:ltPick(r.id).wtype;
       if(ex) examCell=`<div class="lts-pc">${examCell}${ltCapsHtml(ex,v2?r.branch_id:'',v2)}</div>`;
       if(wt && LT_WTYPE[wt] && (st==='done'?res.report_type==='chess':LT_CHESS_EXAMS.indexOf(ex)>=0)) wCell=`<div class="lts-pc">${wCell}${ltCapsHtml('Writing Type'+wt,'',true)}</div>`; }
@@ -4494,7 +4498,7 @@ function ltPaperGet(rid,exam){
   if(_ltPaper[ck]) return _ltPaper[ck].info||null;
   _ltPaper[ck]={info:null};
   ltChessWin().then(w=>{
-    w.__LT_ENTRY=Object.assign({},w.__LT_ENTRY||{},{branch:r?r.branch_id:''});
+    w.__LT_ENTRY=Object.assign({},w.__LT_ENTRY||{},{branch:ltPaperBr(r)});
     const key=w.chessAnswerKeyFor(exam)||[], v2=exam==='I1'||w.isChessV2();
     const meta=w.getChessMeta(exam);
     _ltPaper[ck].info={ key:Array.from(key), alts:key.map((_,i)=>Array.from(w.chessAltFor(exam,i)||[])), subj:key.map((_,i)=>!!(v2&&w.chessIsSubjV2(exam,i))),
@@ -4545,7 +4549,7 @@ const LT_IV_MAP={L:'listening',V:'vocabulary',C:'complexity',P:'phonics',RF:'rea
 async function ltResCalc(rid){
   const r=reservations.find(x=>x.id===rid), pk=ltPick(rid), exam=pk.exam, d=ltDraft(rid), day=String(r.reserved_date||'').slice(0,10);
   const w=await ltChessWin();
-  w.__LT_ENTRY=Object.assign({},w.__LT_ENTRY||{},{branch:r.branch_id});
+  w.__LT_ENTRY=Object.assign({},w.__LT_ENTRY||{},{branch:ltPaperBr(r)});
   const v2=exam==='I1'||w.isChessV2();
   if(!v2) return {ok:false,old:true};
   const key=Array.from(w.chessAnswerKeyFor(exam)||[]);
@@ -4693,7 +4697,7 @@ function ltBulkHtml(){
     const why=[fut?`아직 시험 전 ${fut}명`:'', ace?`ACE·기타 시험지 ${ace}명 (학생별로 채점)`:''].filter(Boolean).join(' · ');
     body=`<div class="lse-empty">일괄 입력할 학생이 없어요<br><small style="color:#9a96ad">일괄 입력은 시험 본 날이 지났고 아직 채점 안 한 CHESS 학생만 나와요${why?'<br>남은 학생: '+why:''}</small></div>`;
   }
-  else if(B.exam==='none') body=`<div class="lbk-note">시험지를 고르면 그 시험지 탭으로 옮겨져요</div><table class="lbk-tb"><tbody>${rows.map(r=>`<tr data-rid="${r.id}">${ltBkName(r)}<td><select class="lse-sel" onchange="ltPickSet('${r.id}','exam',this.value)"><option value="">시험지 선택</option>${ltExamOpts(r.grade,r.branch_id).map(o=>`<option>${esc(o)}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table>`;
+  else if(B.exam==='none') body=`<div class="lbk-note">시험지를 고르면 그 시험지 탭으로 옮겨져요</div><table class="lbk-tb"><tbody>${rows.map(r=>`<tr data-rid="${r.id}">${ltBkName(r)}<td><select class="lse-sel" onchange="ltPickSet('${r.id}','exam',this.value)"><option value="">시험지 선택</option>${ltExamOpts(r.grade,ltPaperBr(r)).map(o=>`<option>${esc(o)}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table>`;
   else if(B.sub==='iv') body=ltBkIv(B.exam,rows);
   else if(B.sub==='paper') body=ltBkPaper(B.exam,rows);
   else if(B.sub==='wr') body=ltBkWr(B.exam,rows);
@@ -4891,7 +4895,7 @@ function ltAceInfo(rid,exam){
   if(_ltAce[ck]) return _ltAce[ck].info||null;
   _ltAce[ck]={info:null};
   ltChessWin().then(w=>{
-    w.__LT_ENTRY=Object.assign({},w.__LT_ENTRY||{},{branch:r?r.branch_id:''});
+    w.__LT_ENTRY=Object.assign({},w.__LT_ENTRY||{},{branch:ltPaperBr(r)});
     const E=w.eval('EXAMS'), rg=w.promotedGradeFor(grade,exam);
     const key=rg==='초등6'?'E6':rg==='중등1'?(exam==='M1(수능형)'?'M1(수능형)':'M1,M2(일반형)'):rg==='중등2'?(exam==='M2(수능형)'?'M2(수능형)':'M1,M2(일반형)'):exam;
     const items=(E[key]||[]).map(q=>({no:q.no,ans:String(q.ans==null?'':q.ans),area:q.area,score:q.score}));
@@ -4962,7 +4966,7 @@ function ltAceVtHtml(rid,exam){
 async function ltAceCalc(rid){
   const r=reservations.find(x=>x.id===rid), pk=ltPick(rid), exam=pk.exam, d=ltDraft(rid), day=String(r.reserved_date||'').slice(0,10), grade=ltAceGrade(r);
   const w=await ltChessWin();
-  w.__LT_ENTRY=Object.assign({},w.__LT_ENTRY||{},{branch:r.branch_id});
+  w.__LT_ENTRY=Object.assign({},w.__LT_ENTRY||{},{branch:ltPaperBr(r)});
   const info=ltAceInfo(rid,exam); if(!info) return {pending:true};
   const vt=ltAceHasVT(r), doc=w.document, box=doc.createElement('div');
   box.style.display='none';
@@ -5032,7 +5036,7 @@ function ltEntryHtml(){
     .sort((a,b)=>String(a.reserved_time||'').localeCompare(String(b.reserved_time||'')));
   const dot=x=>ltResults[x.id]?'g':(ltDrafts[x.id]&&ltDrafts[x.id].interview&&(Object.keys((ltDrafts[x.id].interview.speaking)||{}).length||Object.keys((ltDrafts[x.id].interview.answers)||{}).length||Object.keys((ltDrafts[x.id].interview.wgrades)||{}).length||Object.keys((ltDrafts[x.id].interview.vocab)||{}).length)?'w':'');
   const chips=mates.map(x=>`<span class="lse-chip${x.id===rid?' on':''}" onclick="ltEntryPick('${x.id}')"><i class="lse-d ${dot(x)}"></i>${esc(x.student_name||'')}</span>`).join('');
-  const opts=ltExamOpts(r.grade,r.branch_id);
+  const opts=ltExamOpts(r.grade,ltPaperBr(r));
   const keys=ltIvKeys(pk.exam), n=keys.filter(k=>sp[k]).length;
   const row=k=>`<div class="lse-row"><div class="lse-l">${k} · ${esc(LT_IV[k][0])}<small>${esc(LT_IV[k][1])}</small></div><div class="lse-ab">${['A','B','C','D'].map(v=>`<u class="${sp[k]===v?'on':''}" onclick="ltIvSet('${rid}','${k}','${v}')">${v}</u>`).join('')}</div></div>`;
   const rd=k=>k.charAt(0)==='R';
@@ -5768,6 +5772,7 @@ function openScoreTest(rid){
   const r=reservations.find(x=>x.id===rid); if(!r){ toast('예약을 찾을 수 없어요','err'); return; }
   const pk=ltPick(r.id), q=new URLSearchParams({ rid:r.id, code:r.student_code||'', name:r.student_name||'', school:r.school||'', grade:r.grade||'', date:String(r.reserved_date||'').slice(0,10), branch:r.branch_id||'' });
   if(pk.exam) q.set('exam',pk.exam); if(pk.wtype) q.set('wtype',pk.wtype);
+  if(LT_OLD_PAPER_RIDS.indexOf(r.id)>=0) q.set('paper','v1');
   const sp=(ltDrafts[r.id]&&ltDrafts[r.id].interview&&ltDrafts[r.id].interview.speaking)||{}, iv=Object.keys(sp).map(k=>k+':'+sp[k]).join(',');
   if(iv) q.set('iv',iv);
   const an=(ltDrafts[r.id]&&ltDrafts[r.id].interview&&ltDrafts[r.id].interview.answers)||{};

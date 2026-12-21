@@ -18,7 +18,7 @@
   var P = {
     rid: qs.get('rid'), code: qs.get('code'), name: qs.get('name'),
     school: qs.get('school'), grade: qs.get('grade'), date: qs.get('date'),
-    branch: qs.get('branch'), viewId: qs.get('view'), answerFor: qs.get('answerFor'),
+    branch: qs.get('branch'), paper: qs.get('paper'), viewId: qs.get('view'), answerFor: qs.get('answerFor'),
     exam: qs.get('exam'), wtype: qs.get('wtype'), iv: qs.get('iv'), ans: qs.get('ans'), wg: qs.get('wg')   // 목록에서 미리 고른 시험지·Writing 유형(통합관리 성적 입력 탭)
   };
   window.__LT_ENTRY = P;

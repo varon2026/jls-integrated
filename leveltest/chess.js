@@ -108,7 +108,8 @@ function chessAnswerMatches(user, correct, alts) {
    분원을 더 늘릴 땐 여기에만 추가하면 chess.js·common.js 세 곳이 같이 따라간다.
    예전엔 탕정 id가 chess.js·common.js 에 따로 박혀 있어 한쪽만 고치면 시험지와 표지가 어긋났다. */
 const NEW_TEST_BRANCH_IDS = ["br_22jcktj", "br_unjeong1", "br_unjeong2", "br_namdt", "br_seosuwon", "br_suwon", "br_jangan"];
-function isNewTestBranch(id) { return NEW_TEST_BRANCH_IDS.indexOf(id) >= 0; }
+/* ?paper=v1 로 열면 새 시험지 분원이어도 예전 시험지로 채점한다 — 분원이 실수로 예전 시험지로 시험을 본 학생 한 명만(app.js LT_OLD_PAPER_RIDS). */
+function isNewTestBranch(id) { if (window.__LT_ENTRY && window.__LT_ENTRY.paper === 'v1') return false; return NEW_TEST_BRANCH_IDS.indexOf(id) >= 0; }
 function isChessV2() {
   try {
     /* 저장된 성적표를 나중에 열람할 때(?view=)는 "지금 보는 사람이 어느 분원이냐"가 아니라
