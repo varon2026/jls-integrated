@@ -2298,12 +2298,20 @@ async function init(){
     initClassSearchUI();setLoadingState(true,hasCache?'최신 데이터 동기화 완료':'데이터 준비 완료');
     loadActiveLoan();
     checkPendingTransfers();
+    openStartTab();
   }catch(e){
     if(hasCache){setLoadingState(true,'데이터 준비 완료 (캐시 사용중)');loadActiveLoan();checkPendingTransfers();}
     else{setLoadingState(false,'데이터 로드 실패');toast('서버 연결 실패.',false);}
   }
 }
 
+/* 통합관리 총무 허브 미리보기에서 '납입 내역' 같은 칸을 골라 들어오면(?tab=unpaid) 그 탭을 바로 연다. 데이터를 다 받은 뒤 한 번만. */
+function openStartTab(){
+  var t=''; try{ t=new URLSearchParams(location.search).get('tab')||''; }catch(e){}
+  if(!t||openStartTab.done) return; openStartTab.done=true;
+  var el=Array.prototype.find.call(document.querySelectorAll('.tab'),function(x){return (x.getAttribute('onclick')||'').indexOf("showTab('"+t+"'")>=0;});
+  if(el&&document.getElementById('page-'+t)) showTab(t,el);
+}
 function populateSelects(){
   var tOpts=teachers.map(function(t){return '<option value="'+t['교사ID']+'">'+t['이름']+' ('+(t['담당과목']||'-')+')</option>';}).join('');
   var loanTeacher=document.getElementById('loan-teacher');if(loanTeacher) loanTeacher.innerHTML='<option value="">-- 선택 --</option>'+tOpts;

@@ -1968,7 +1968,7 @@ function enterApp(){
       admin:['admin','roster','closing','passrate-hub','accounts','award','textbook','syllabus'],
       teacher:['myclasses','segments','myaccount','branch','passrate','retest','award','textbook','syllabus'],
       assistant:['start','retest','retest-up'],
-      branch:['branch','roster','closing','data','students','start','passrate','segments-edit','teachers','retest','retest-up','award','textbook','syllabus']
+      branch:['branch','ban','acemove','roster','closing','data','students','start','passrate','segments-edit','teachers','retest','retest-up','award','textbook','syllabus']   // ban·acemove: 사이드바엔 있는데 여기 빠져 있어 주소로 바로 열면 홈으로 튕겼다(2026-12-21 허브 미리보기에서 바로 열기)
     }[session.role]||[];
    if(!allowedRoots.includes(root)) location.hash = home;
     else render();

@@ -413,13 +413,15 @@ function renderBooks(c){
     if(session.username==='엄윤경') sessionStorage.setItem('jls_books_reg_override','1');
     else sessionStorage.removeItem('jls_books_reg_override');
   }catch(e){}
+  /* 허브 미리보기(hub-morph.js)에서 탭을 골라 들어오면 그 탭으로 연다 — 한 번 쓰고 비운다 */
+  const _tab = window.BOOKS_START_TAB || ''; window.BOOKS_START_TAB = '';
   c.innerHTML = `<div class="bk-fs">
       <div class="bk-fs-bar">
         <button class="bk-fs-back" onclick="chongmuGo('hub')">‹ 총무 홈</button>
         <span class="bk-fs-title">교재 재고관리 · ${esc(session.role==='admin'?'전체':(BOOKS_NAME(code)||'분원'))}</span>
         <a class="bk-fs-open" href="${BOOKS_APP_URL}" target="_blank" rel="noopener">새 탭으로 열기 ↗</a>
       </div>
-      <iframe class="bk-fs-frame" id="booksFrame" src="${BOOKS_APP_URL}?embed=1" title="교재 재고관리" allow="clipboard-write"></iframe>
+      <iframe class="bk-fs-frame" id="booksFrame" src="${BOOKS_APP_URL}?embed=1${_tab?'&tab='+encodeURIComponent(_tab):''}" title="교재 재고관리" allow="clipboard-write"></iframe>
     </div>`;
   booksHookSso(code);
   booksAutoSyncRoster();

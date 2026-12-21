@@ -220,15 +220,18 @@ function renderInwon(b){
   }catch(e){}
   // ② 전체화면 오버레이 (바깥 통합 사이드바를 덮고 상담앱이 화면 전체)
   const teacher = session && session.role==='teacher';   // 담임은 통합 홈으로 나갈 데가 없음 → 상단 바 없이 iframe만
+  /* 허브 카드 미리보기(hub-morph.js)에서 '인원마감표' 같은 칸을 누르면 그 화면(#/closing)으로 바로 연다 — 한 번 쓰고 비운다 */
+  const _r0 = (typeof window!=='undefined' && window.INWON_START) || ''; if(_r0) window.INWON_START='';
+  const _src = inwonSrc()+(_r0?'#/'+encodeURIComponent(_r0):'');
   b.innerHTML = teacher
-    ? `<div class="iw-fs"><iframe class="iw-fs-frame" id="inwonFrame" src="${inwonSrc()}" title="담임 화면" allow="clipboard-write"></iframe></div>`
+    ? `<div class="iw-fs"><iframe class="iw-fs-frame" id="inwonFrame" src="${_src}" title="담임 화면" allow="clipboard-write"></iframe></div>`
     : `<div class="iw-fs">
         <div class="iw-fs-bar">
           <button class="iw-fs-back" onclick="wonmuGo('hub')">‹ 통합 홈</button>
           <span class="iw-fs-title">인원현황 · 학사관리</span>
           <a class="iw-fs-open" href="${inwonSrc().replace('embed=1&','')}" target="_blank" rel="noopener">새 탭으로 열기 ↗</a>
         </div>
-        <iframe class="iw-fs-frame" id="inwonFrame" src="${inwonSrc()}" title="인원현황 · 학사관리" allow="clipboard-write"></iframe>
+        <iframe class="iw-fs-frame" id="inwonFrame" src="${_src}" title="인원현황 · 학사관리" allow="clipboard-write"></iframe>
       </div>`;
   inwonHookSso();
 

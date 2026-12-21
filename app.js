@@ -3248,13 +3248,15 @@ function guideSetBranch(id){
   const a=document.querySelector('#guideOverlay .lt-ov-open'); if(a) a.href=s.open;
 }
 /* ---------- 진급 OT 안내 오버레이 (신입생 안내와 같은 형태) ---------- */
-function openOt(){
+function openOt(cls){
+  /* cls: 허브 미리보기에서 반(b·hb·pa1…)을 골라 바로 열 때만 넘어온다 */
+  const _q='embed=1'+(cls?'&cls='+encodeURIComponent(cls):'');
   let ov=document.getElementById('otOverlay');
   if(!ov){ ov=document.createElement('div'); ov.id='otOverlay'; document.body.appendChild(ov); }
   ov.className='lt-overlay';
   ov.innerHTML='<div class="lt-ov-bar"><button class="lt-ov-close" onclick="otBack()">‹ 학사관리 홈</button><span class="lt-ov-title">진급 OT 안내</span>'
     +'</div>'
-    +'<iframe id="otFrame" class="lt-ov-frame" src="ot-app/index.html?embed=1" title="진급 OT 안내"></iframe>';
+    +'<iframe id="otFrame" class="lt-ov-frame" src="ot-app/index.html?'+_q+'" title="진급 OT 안내"></iframe>';
   document.body.style.overflow='hidden';
 }
 function otBack(){
@@ -5755,7 +5757,9 @@ new MutationObserver(function(){
 
 /* ---------- 시험채점 전체화면 오버레이 (grader.html을 iframe으로 꽉 차게) ---------- */
 function openExam(){
-  const _gq='sem='+encodeURIComponent(state.semId||'')+'&role='+encodeURIComponent(session.role||'')+'&branch='+encodeURIComponent(session.branchId||'')+'&user='+encodeURIComponent(session.teacherName||session.username||'')+'&v='+Date.now();
+  /* 허브 미리보기(hub-morph.js)에서 'AT 답안입력' 같은 칸을 누르면 grader 가 그 화면으로 바로 연다(&start=AT|answer) — 한 번 쓰고 비운다 */
+  const _st=window.EXAM_START||''; window.EXAM_START='';
+  const _gq=(_st?'start='+encodeURIComponent(_st)+'&':'')+'sem='+encodeURIComponent(state.semId||'')+'&role='+encodeURIComponent(session.role||'')+'&branch='+encodeURIComponent(session.branchId||'')+'&user='+encodeURIComponent(session.teacherName||session.username||'')+'&v='+Date.now();
   let ov=document.getElementById('examOverlay');
   if(!ov){ ov=document.createElement('div'); ov.id='examOverlay'; document.body.appendChild(ov); }
   ov.className='lt-overlay';

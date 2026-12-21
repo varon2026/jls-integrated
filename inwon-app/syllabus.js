@@ -198,7 +198,7 @@ async function renderSyllabusInner(){
   SYL.M=TB.model; SYL.brId=brId; SYL.semId=semId; SYL.range=sylRange(semId);
   const t0=new Date(), r=SYL.range;
   SYL.mi=0; if(r){ const k=r.months.findIndex(x=>x.y===t0.getFullYear()&&x.m===t0.getMonth()+1); SYL.mi = k>=0?k:Math.min(1,r.months.length-1); }
-  SYL.ci=-1; SYL.sel=''; SYL.tab='cal';
+  SYL.ci=-1; SYL.sel=''; SYL.tab=(typeof window!=='undefined'&&window.SYL_START_TAB)||'cal'; if(typeof window!=='undefined') window.SYL_START_TAB='';   // 허브 미리보기에서 고른 탭으로 바로 연다
   if(sylIsMgr()) SYL.tk=''; else SYL.tk=teacherKey(session.teacherName||'');
   sylPaint();
   /* 안내 팝업은 이 분원에서 교재 배부를 한 담임이 한 명도 없을 때만 — 이미 설정을 시작했으면 매번 띄우지 않는다(운영자 요청 2026-12-04) */

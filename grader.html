@@ -2726,7 +2726,11 @@ async function exportScoresBulk(mode){
 }
 
 (async function(){
-  try{ await loadAll(); renderSide(); render(); }
+  try{ await loadAll(); renderSide(); render();
+    /* 통합관리 허브 미리보기에서 칸을 골라 들어오면 그 화면으로 바로 간다 (?start=DT|answer · AT|key · retest) */
+    const _st=(new URLSearchParams(location.search).get('start')||'').split('|');
+    if(_st[0]==='retest') goRetest(); else if(EXAMS.includes(_st[0])) go(_st[0], _st[1]==='key'?'key':'answer');
+  }
   catch(e){ console.error(e); $('content').innerHTML='<div class="loading" style="color:var(--neg)">데이터를 불러오지 못했어요.<br>'+esc(e.message||e)+'</div>'; }
 })();
 </script>
