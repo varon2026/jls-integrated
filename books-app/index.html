@@ -3830,8 +3830,13 @@ async function bankGate(items){
           // 같은 금액 입금은 있는데 이미 다른 납입에 다 쓴 경우 = 두 번 처리하려는 것
           var _a=_bgShift(r.it.pd,-BANK_GATE_DAYS),_b=_bgShift(r.it.pd,BANK_GATE_DAYS);
           var _dup=txs.find(function(t){var d=_bgTxDate(t.tx_datetime);return d>=_a&&d<=_b&&Number(t.deposit)===r.it.amt&&left(t)<r.it.amt;});
+          /* 이 학생 이름으로 들어온 입금이 있는데 금액만 다르면 그걸 먼저 알려 준다.
+             예전엔 금액만 같은 남의 입금(이채윤 12,800)을 들어 '두 번 처리' 문구가 떴다 —
+             실제로는 성민아5131 이 11,800원을 보내 1,000원 덜 낸 건이었다(2026-12-21 서수원). */
+          var _nm=txs.filter(function(t){var d=_bgTxDate(t.tx_datetime);return d>=_a&&d<=_b&&left(t)>0&&_bgNameHit(r.it.name,t.counterpart);});
           inner='<div style="background:#fdf1ec;color:#a2492b;border-radius:10px;padding:10px 12px;font-size:12.5px;line-height:1.55;margin-top:8px">'
-            +(_dup?'<b>'+escapeHtml(_dup.counterpart||'')+' '+fmtT(_dup)+' '+r.it.amt.toLocaleString()+'원</b> 입금은 이미 다른 납입에 처리돼 있어요.<br>같은 입금을 두 번 처리하는 건 아닌지 확인해 주세요.'
+            +(_nm.length?'이 학생 이름으로 들어온 입금은 '+_nm.map(function(t){return '<b>'+escapeHtml(t.counterpart||'')+' '+fmtT(t)+' '+left(t).toLocaleString()+'원</b>';}).join(', ')+'이에요.<br>적은 금액('+r.it.amt.toLocaleString()+'원)과 달라요. 실제 입금액으로 고쳐서 처리하세요.'
+            :_dup?'<b>'+escapeHtml(_dup.counterpart||'')+' '+fmtT(_dup)+' '+r.it.amt.toLocaleString()+'원</b> 입금은 이미 다른 납입에 처리돼 있어요.<br>같은 입금을 두 번 처리하는 건 아닌지 확인해 주세요.'
             :'계좌 내역에 <b>'+r.it.pd.slice(5).replace('-','/')+' 전후 '+r.it.amt.toLocaleString()+'원</b> 입금이 없어요.')
             +(lastUp?'<br>계좌 내역은 <b>'+lastUp.slice(5).replace('-','/')+'</b>까지 올라와 있어요.':'<br>이 분원 계좌 내역이 아직 없어요.')+'</div>';
         }
