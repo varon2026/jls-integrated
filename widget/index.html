@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>레벨테스트</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#6b5fb5">
+<!--
+  레벨테스트 예약 위젯 (2026-12-21 대장 요청: "레벨테스트 예약 몇 시 위젯", 시안 v1 A안)
+  · 홈페이지 안의 작은 화면이다. 엣지에서 열고 '앱으로 설치' → '로그인할 때 자동 시작'을 켜면 컴퓨터를 켤 때마다 뜬다.
+  · 로그인은 통합관리 계정 그대로(jls_login). 통합관리는 탭을 닫으면 로그아웃되지만(sessionStorage),
+    이 위젯은 부팅 때마다 다시 로그인하면 귀찮아서 이 브라우저(localStorage)에 '누구인지'만 기억한다. 비밀번호는 저장하지 않는다.
+  · 분원 계정은 자기 분원만, 본사는 위에서 분원을 고른다(기본 전 분원).
+  · 숫자는 3분마다, 창을 다시 볼 때마다 새로 읽는다. '몇 분 뒤'는 30초마다 다시 센다.
+  · 창을 작게(높이 300px 미만) 줄이면 다음 시험 하나만 크게 보이는 모양(시안 B)으로 바뀐다.
+  · 취소는 안 보이고, 노쇼·학부모 상담은 흐리게. 채점 결과(level_test_results)가 있으면 '채점 완료', 응시로만 바뀌고 결과가 없으면 '채점 전'.
+-->
+<style>
+:root{--ink:#24212e;--ink2:#4a4558;--mute:#7a7488;--faint:#b4afc0;--line:#efecf4;--brand:#6b5fb5;--soft:#f2effb;--bg:#f4f2f8;--card:#fff}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font-family:"Pretendard","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;-webkit-font-smoothing:antialiased}
+.w{min-height:100%;padding:16px 16px 12px;display:flex;flex-direction:column}
+.hd{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.t{font-size:12.5px;color:var(--mute)}
+.d{font-size:15px;font-weight:600;margin-top:2px}
+.n{font-size:30px;font-weight:600;color:var(--brand);line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.n small{font-size:13px;color:var(--mute);font-weight:400;margin-left:2px}
+select{font:inherit;font-size:12.5px;color:var(--ink2);border:1px solid var(--line);background:var(--card);border-radius:8px;padding:2px 6px;margin-top:4px}
+.next{margin:12px 0 8px;background:var(--soft);border-radius:14px;padding:12px 14px;display:flex;align-items:center;gap:12px}
+.next .tm{font-size:22px;font-weight:600;color:var(--brand);font-variant-numeric:tabular-nums}
+.next .nm{font-size:15px;font-weight:600}
+.next .sub{font-size:12px;color:var(--mute);margin-top:2px}
+.next .in{margin-left:auto;font-size:12px;color:var(--brand);text-align:right;white-space:nowrap}
+.none{margin:12px 0 8px;background:var(--card);border-radius:14px;padding:14px;font-size:13px;color:var(--mute);text-align:center}
+.list{background:var(--card);border-radius:14px;padding:2px 12px;flex:1;overflow:auto}
+.row{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:14px}
+.row:first-child{border-top:0}
+.row .tm{width:44px;flex-shrink:0;font-variant-numeric:tabular-nums;color:var(--ink2)}
+.row .nm{font-weight:500;min-width:52px}
+.row .sc{color:var(--mute);font-size:12.5px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .br{color:var(--faint);font-size:11.5px;white-space:nowrap}
+.tg{font-size:11px;padding:2px 7px;border-radius:6px;white-space:nowrap}
+.c{background:#e8f0fb;color:#3d6fb6}.a{background:#e6f4ea;color:#3a8a55}
+.st{font-size:11px;white-space:nowrap}
+.ok{color:#3a8a55}.gr{color:var(--faint)}.at{color:var(--brand)}
+.done .tm,.done .nm,.done .sc{color:var(--faint)}
+.sec{font-size:11.5px;color:var(--mute);margin:10px 2px 4px}
+.ft{display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:#9a94a8;margin-top:8px;gap:8px}
+.ft a,.ft button{color:#9a94a8;background:none;border:0;font:inherit;cursor:pointer;padding:0;text-decoration:none}
+.ft a:hover,.ft button:hover{color:var(--brand)}
+.err{color:#c0506a}
+/* 작은 창 — 다음 시험만 */
+.s{display:none;padding:14px 16px}
+.s .big{font-size:40px;font-weight:600;color:var(--brand);line-height:1;font-variant-numeric:tabular-nums;margin-top:8px}
+.s .who{font-size:15px;font-weight:600;margin-top:6px}
+.s .sub{font-size:12px;color:var(--mute);margin-top:2px}
+.s .rest{font-size:12px;color:var(--mute);margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
+@media (max-height:299px){ .w{display:none} .s{display:block} }
+/* 로그인 */
+.lg{max-width:300px;margin:0 auto;padding:28px 18px}
+.lg h1{font-size:17px;font-weight:600;margin:0 0 4px}
+.lg p{font-size:12.5px;color:var(--mute);margin:0 0 16px}
+.lg input{width:100%;font:inherit;font-size:14px;padding:10px 12px;border:1px solid #e2deeb;border-radius:10px;margin-bottom:8px;background:var(--card)}
+.lg input:focus{outline:2px solid #d9d3f0;border-color:var(--brand)}
+.lg button{width:100%;font:inherit;font-size:14px;font-weight:600;padding:10px;border:0;border-radius:10px;background:var(--brand);color:#fff;cursor:pointer}
+.lg button:disabled{opacity:.6}
+.lg .e{font-size:12.5px;color:#c0506a;min-height:18px;margin-top:6px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+const SB_URL='https://hplndiuoohantbalixwu.supabase.co';
+const SB_KEY='sb_publishable_xO8KB46SzMx8KeuEE-OVSw_su22mv9X';
+const LS='jls_widget_session_v1', LS_BR='jls_widget_branch_v1';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const H={apikey:SB_KEY,Authorization:'Bearer '+SB_KEY};
+async function api(path,opt){
+  const r=await fetch(SB_URL+'/rest/v1/'+path,Object.assign({headers:H},opt||{}));
+  if(!r.ok) throw new Error('서버 '+r.status);
+  return r.json();
+}
+let ses=null; try{ ses=JSON.parse(localStorage.getItem(LS)); }catch(e){ ses=null; }
+let pickBr=''; try{ pickBr=localStorage.getItem(LS_BR)||''; }catch(e){}
+let branches=[], rows=[], doneIds=new Set(), tomorrowN=0, lastAt=null, loadErr='';
+
+/* ---------- 날짜 (이 컴퓨터 시간 = 한국 시간) ---------- */
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const DOW='일월화수목금토';
+function mins(t){ const m=String(t||'').match(/(\d{1,2}):(\d{2})/); return m?(+m[1])*60+(+m[2]):null; }
+function untilTxt(m){ if(m<=0) return '지금'; if(m<60) return m+'분 뒤'; const h=Math.floor(m/60), r=m%60; return h+'시간'+(r?' '+r+'분':'')+' 뒤'; }
+/* 학년은 숫자만(학교 이름에 초·중이 이미 있어서 '칠보중 중1' 처럼 겹치지 않게). 학교가 비면 초1·중1 꼴 */
+function schoolLine(r){ const sc=String(r.school||'').trim(), g0=String(r.grade||'').replace(/학년$/,'');
+  const g=sc?g0.replace(/^(초등|중등|초|중|고등|고)/,''):g0.replace(/^초등/,'초').replace(/^중등/,'중');
+  return [sc,g].filter(Boolean).join(' '); }
+function typeTag(r){ const t=String(r.exam_type||'').toUpperCase(); return t==='CHESS'?'<span class="tg c">CHESS</span>':t==='ACE'?'<span class="tg a">ACE</span>':''; }
+function brName(id){ const b=branches.find(x=>x.id===id); return b?String(b.name).replace(/분원$/,''):''; }
+const isAdmin=()=>ses&&ses.role==='admin';
+const curBranch=()=>isAdmin()?pickBr:(ses&&ses.branchId)||'';
+
+/* ---------- 로그인 ---------- */
+function showLogin(msg){
+  $('app').innerHTML='<div class="lg"><h1>레벨테스트 위젯</h1><p>통합관리 계정으로 한 번만 로그인하면 이 컴퓨터에서 계속 기억해요</p>'
+   +'<input id="lid" placeholder="아이디" autocomplete="username"><input id="lpw" type="password" placeholder="비밀번호" autocomplete="current-password">'
+   +'<button id="lbtn">로그인</button><div class="e" id="lerr">'+esc(msg||'')+'</div></div>';
+  $('lpw').addEventListener('keydown',e=>{ if(e.key==='Enter') login(); });
+  $('lid').addEventListener('keydown',e=>{ if(e.key==='Enter') $('lpw').focus(); });
+  $('lbtn').onclick=login; $('lid').focus();
+}
+async function login(){
+  const u=$('lid').value.trim(), p=$('lpw').value;
+  if(!u||!p){ $('lerr').textContent='아이디와 비밀번호를 입력하세요'; return; }
+  $('lbtn').disabled=true; $('lbtn').textContent='확인 중…';
+  try{
+    const row=await api('rpc/jls_login',{method:'POST',headers:Object.assign({'Content-Type':'application/json'},H),body:JSON.stringify({p_login:u,p_password:p})});
+    if(!row||!row.id){ $('lbtn').disabled=false; $('lbtn').textContent='로그인'; $('lerr').textContent='아이디 또는 비밀번호가 올바르지 않습니다'; return; }
+    ses={userId:row.id,username:row.username,role:row.role,branchId:row.branch_id};
+    try{ localStorage.setItem(LS,JSON.stringify(ses)); }catch(e){}
+    start();
+  }catch(e){ $('lbtn').disabled=false; $('lbtn').textContent='로그인'; $('lerr').textContent='서버에 연결하지 못했어요. 인터넷을 확인해 주세요'; }
+}
+function logout(){ if(!confirm('이 컴퓨터에서 위젯 로그인을 해제할까요?')) return; try{ localStorage.removeItem(LS); }catch(e){} ses=null; showLogin(); }
+
+/* ---------- 데이터 ---------- */
+async function load(){
+  const now=new Date(), today=ymd(now), tm=new Date(now); tm.setDate(tm.getDate()+1); const tom=ymd(tm);
+  const br=curBranch();
+  const brQ=br?'&branch_id=eq.'+encodeURIComponent(br):'';
+  try{
+    if(!branches.length) branches=await api('branches?select=id,name&order=name');
+    const list=await api('level_test_reservations?select=id,branch_id,student_name,school,grade,reserved_date,reserved_time,status,exam_type'
+      +'&reserved_date=in.('+today+','+tom+')&status=neq.canceled'+brQ+'&order=reserved_time');
+    rows=list.filter(r=>r.reserved_date===today).sort((a,b)=>(mins(a.reserved_time)??9999)-(mins(b.reserved_time)??9999));
+    tomorrowN=list.filter(r=>r.reserved_date===tom && r.status!=='noshow').length;
+    doneIds=new Set();
+    if(rows.length){
+      const res=await api('level_test_results?select=reservation_id&reservation_id=in.('+rows.map(r=>r.id).join(',')+')');
+      res.forEach(x=>doneIds.add(x.reservation_id));
+    }
+    loadErr=''; lastAt=new Date();
+  }catch(e){ loadErr='불러오지 못했어요 · 잠시 뒤 다시 시도'; }
+  draw();
+}
+
+/* ---------- 그리기 ---------- */
+function stateOf(r){
+  if(doneIds.has(r.id)) return {k:'done',t:'<span class="st ok">채점 완료</span>'};
+  if(r.status==='noshow') return {k:'off',t:'<span class="st gr">노쇼</span>'};
+  if(r.status==='parent_only') return {k:'off',t:'<span class="st gr">학부모 상담</span>'};
+  if(r.status==='attended') return {k:'att',t:'<span class="st at">채점 전</span>'};   // 왔는데 결과를 아직 안 넣음 — 입력하라는 신호라 흐리게 하지 않는다
+  return {k:'wait',t:typeTag(r)};
+}
+function draw(){
+  const now=new Date(), nm=now.getHours()*60+now.getMinutes();
+  const active=rows.filter(r=>r.status!=='noshow'&&r.status!=='parent_only');
+  /* 다음 시험 = 아직 채점·응시 처리 안 된 예약 중 시작 20분 안 지난 첫 번째 (시험 중인 학생도 '지금'으로 보이게) */
+  const nx=active.find(r=>!doneIds.has(r.id)&&r.status!=='attended'&&mins(r.reserved_time)!=null&&mins(r.reserved_time)>=nm-20);
+  const doneN=active.filter(r=>doneIds.has(r.id)||r.status==='attended').length;
+  const leftN=active.length-doneN;
+  const showBr=isAdmin()&&!pickBr;
+  const head='<div class="hd"><div><div class="t">'+(isAdmin()
+      ?'<select id="brSel"><option value="">전 분원</option>'+branches.map(b=>'<option value="'+esc(b.id)+'"'+(b.id===pickBr?' selected':'')+'>'+esc(b.name)+'</option>').join('')+'</select>'
+      :esc(brName(curBranch())||'')+(brName(curBranch())?'분원 · ':'')+'레벨테스트')
+    +'</div><div class="d">오늘 '+(now.getMonth()+1)+'/'+now.getDate()+'('+DOW[now.getDay()]+')</div></div>'
+    +'<div class="n">'+active.length+'<small>명</small></div></div>';
+  const nextBox=nx
+    ?'<div class="next"><div class="tm">'+esc(nx.reserved_time)+'</div><div><div class="nm">'+esc(nx.student_name)+'</div><div class="sub">'+esc([schoolLine(nx),String(nx.exam_type||'').toUpperCase(),showBr?brName(nx.branch_id):''].filter(Boolean).join(' · '))+'</div></div><div class="in">다음 시험<br>'+untilTxt(mins(nx.reserved_time)-nm)+'</div></div>'
+    :'<div class="none">'+(rows.length?'오늘 남은 시험이 없어요':'오늘은 레벨테스트 예약이 없어요')+'</div>';
+  const list=rows.length?'<div class="list">'+rows.map(r=>{ const s=stateOf(r);
+      return '<div class="row'+(s.k==='done'||s.k==='off'?' done':'')+'"><span class="tm">'+esc(r.reserved_time||'')+'</span><span class="nm">'+esc(r.student_name)+'</span><span class="sc">'+esc(schoolLine(r))+'</span>'+(showBr?'<span class="br">'+esc(brName(r.branch_id))+'</span>':'')+s.t+'</div>'; }).join('')+'</div>':'';
+  const upd=lastAt?pad(lastAt.getHours())+':'+pad(lastAt.getMinutes())+' 업데이트':'';
+  const foot='<div class="ft"><span>'+(loadErr?'<span class="err">'+esc(loadErr)+'</span>':'내일 '+tomorrowN+'명 예약')+'</span><span><a href="../index.html" target="_blank" rel="noopener">홈페이지</a> · <button id="rf">'+upd+'</button> · <button id="lo">로그아웃</button></span></div>';
+  const small='<div class="s">'+(nx
+      ?'<div class="t">다음 레벨테스트</div><div class="big">'+esc(nx.reserved_time)+'</div><div class="who">'+esc(nx.student_name)+'</div><div class="sub">'+esc([schoolLine(nx),String(nx.exam_type||'').toUpperCase(),untilTxt(mins(nx.reserved_time)-nm)].filter(Boolean).join(' · '))+'</div>'
+      :'<div class="t">다음 레벨테스트</div><div class="who" style="margin-top:10px">'+(rows.length?'오늘 남은 시험 없음':'오늘 예약 없음')+'</div>')
+    +'<div class="rest">오늘 남은 시험 '+leftN+'명 · 끝난 시험 '+doneN+'명 · 내일 '+tomorrowN+'명</div></div>';
+  $('app').innerHTML='<div class="w">'+head+nextBox+list+foot+'</div>'+small;
+  const bs=$('brSel'); if(bs) bs.onchange=()=>{ pickBr=bs.value; try{ localStorage.setItem(LS_BR,pickBr); }catch(e){} load(); };
+  $('rf').onclick=load; $('lo').onclick=logout;
+}
+
+/* ---------- 시작 ---------- */
+let timers=[], lastDay='';
+function start(){
+  timers.forEach(clearInterval); timers=[];
+  load();
+  timers.push(setInterval(load,3*60*1000));                 // 3분마다 새로 읽기
+  timers.push(setInterval(()=>{ const d=ymd(new Date()); if(d!==lastDay){ lastDay=d; load(); } else draw(); },30*1000)); // '몇 분 뒤' 갱신, 날짜가 바뀌면 다시 읽기
+  lastDay=ymd(new Date());
+}
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden&&ses) load(); });
+window.addEventListener('focus',()=>{ if(ses&&lastAt&&Date.now()-lastAt>60000) load(); });
+if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catch(()=>{}); }
+if(ses&&ses.userId) start(); else showLogin();
+</script>
+</body>
+</html>
