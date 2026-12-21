@@ -3871,8 +3871,8 @@ function renderLtReserve(){
       <label class="full"><span>입학 희망 학기</span><select id="bk_wish">${wishOpts}</select></label>
       <label><span>이름</span><input id="bk_name" oninput="ltRevisitCheck()" autocomplete="off"></label>
       <label><span>학부모 연락처</span><input id="bk_phone" oninput="ltRevisitCheck()" autocomplete="off"></label>
-      <label><span>학교</span><input id="bk_school" autocomplete="off"></label>
-      <label><span>학년</span><input id="bk_grade" autocomplete="off"></label>
+      <label><span>학교</span><input id="bk_school" autocomplete="off" oninput="ltGradeSync('bk_school','bk_grade')"></label>
+      <label><span>학년</span><select id="bk_grade">${ltGradeOpts('','')}</select></label>
       <label class="full"><span>메모 (선택)</span><input id="bk_memo" autocomplete="off"></label>
       <div class="full" id="bkRevisit"></div>
     </div>
@@ -3931,7 +3931,24 @@ async function ltDelGo(id){
   ltDelClose();
   await deleteReservation(id, reason);
 }
-function ltFormReset(){ ['name','phone','school','grade','memo'].forEach(k=>{ const e=$('bk_'+k); if(e) e.value=''; }); const t=$('bk_time'); if(t) t.value='16:00'; const rv=$('bkRevisit'); if(rv) rv.innerHTML=''; }
+/* 예약 학년은 드롭다운(초등1~중등3) — 손으로 치니 '4학년'·'초4'·'중1' 이 섞여 들어와
+   시험지 목록이 비는 일이 있었다(2026-12-21 장안 장성은). 학교가 '…초'·'…초등학교'면 초등만,
+   '…중'·'…중학교'면 중등만 보여준다. 학교로 못 가리면 전부. 예전에 저장된 다른 값(고등 등)은
+   목록에 없어도 그대로 보이게 끼워 둔다(고치기 전까지 안 바뀌게). */
+const LT_GRADES=['초등1','초등2','초등3','초등4','초등5','초등6','중등1','중등2','중등3'];
+function ltSchoolLv(s){ s=String(s||'').replace(/\s+/g,'');
+  if(/(초등학교|초등|초교|초)$/.test(s)) return 'e';
+  if(/(중학교|중)$/.test(s)) return 'm';
+  if(/초등/.test(s)) return 'e'; if(/중학/.test(s)) return 'm'; return ''; }
+function ltGradeOpts(school,val){ const lv=ltSchoolLv(school);
+  const list=LT_GRADES.filter(g=> !lv || (lv==='e'?g.startsWith('초'):g.startsWith('중')));
+  if(val && list.indexOf(val)<0) list.unshift(val);
+  return '<option value="">학년 선택</option>'+list.map(g=>'<option value="'+esc(g)+'"'+(g===val?' selected':'')+'>'+esc(g)+'</option>').join(''); }
+function ltGradeSync(schoolId,gradeId){ const sc=$(schoolId), gr=$(gradeId); if(!sc||!gr) return;
+  const v=gr.value, lv=ltSchoolLv(sc.value);
+  const keep= v && (!lv || (lv==='e'?v.startsWith('초'):v.startsWith('중')));
+  gr.innerHTML=ltGradeOpts(sc.value, keep?v:''); }
+function ltFormReset(){ ['name','phone','school','grade','memo'].forEach(k=>{ const e=$('bk_'+k); if(e) e.value=''; }); const t=$('bk_time'); if(t) t.value='16:00'; const rv=$('bkRevisit'); if(rv) rv.innerHTML=''; ltGradeSync('bk_school','bk_grade'); }
 /* 일괄 업로드 양식 — 머리글이 handleExcelFile 이 읽는 이름(예약일·예약시간·이름·학교·학년·학부모 연락처·공지·분원명)과 같다 */
 async function ltTemplateXlsx(){
   if(typeof ExcelJS==='undefined'){ toast('엑셀 도구를 불러오지 못했어요. 새로고침(Ctrl+Shift+R) 후 다시 눌러 주세요','err'); return; }
@@ -6057,8 +6074,8 @@ function resEditPanel(r){
       return `<div class="res-edit">
         <div class="re-row re-stu"><span class="re-l">학생 정보</span>
           <input id="bk_en_${r.id}" class="re-in" value="${esc(r.student_name||'')}" placeholder="이름">
-          <input id="bk_es_${r.id}" class="re-in" value="${esc(r.school||'')}" placeholder="학교">
-          <input id="bk_eg_${r.id}" class="re-in" value="${esc(r.grade||'')}" placeholder="학년">
+          <input id="bk_es_${r.id}" class="re-in" value="${esc(r.school||'')}" placeholder="학교" oninput="ltGradeSync('bk_es_${r.id}','bk_eg_${r.id}')">
+          <select id="bk_eg_${r.id}" class="re-in">${ltGradeOpts(r.school,gradeTxt(r.grade))}</select>
           <input id="bk_ep_${r.id}" class="re-in" value="${esc(r.parent_phone||'')}" placeholder="연락처">
           <button class="re-save" onclick="saveResInfo('${r.id}')">저장</button>
         </div>
@@ -6154,8 +6171,8 @@ function renderBooking(c){
         <label class="af-f"><span>시간</span><input id="bk_time" type="time" value="16:00"></label>
         <label class="af-f"><span>학생 이름 *</span><input id="bk_name" placeholder="이름" oninput="ltRevisitCheck()"></label>
         <label class="af-f"><span>학부모 연락처 *</span><input id="bk_phone" placeholder="010-0000-0000" oninput="ltRevisitCheck()"></label>
-        <label class="af-f"><span>학교</span><input id="bk_school" placeholder="○○중"></label>
-        <label class="af-f"><span>학년</span><input id="bk_grade" placeholder="초등2"></label>
+        <label class="af-f"><span>학교</span><input id="bk_school" placeholder="○○중" oninput="ltGradeSync('bk_school','bk_grade')"></label>
+        <label class="af-f"><span>학년</span><select id="bk_grade">${ltGradeOpts('','')}</select></label>
         <label class="af-f af-2"><span>메모</span><input id="bk_memo" placeholder="선택"></label>
         <div class="af-2" id="bkRevisit"></div>
       </div>
