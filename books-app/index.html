@@ -3949,6 +3949,11 @@ async function doPayment(studentId, semester, gid, totalAmount, studentName){
       }
     }
     toast('입금 처리 완료! ('+amt.toLocaleString()+'원)',true);
+    /* Enter 로 대기열에 넣은 뒤 줄의 [입금처리] 버튼으로 처리하면 대기열에 그대로 남아
+       '입금 대기 1명'이 계속 떴다(2026-12-21 서수원 장하라). [전체 처리]를 누르면 같은 입금을
+       한 번 더 넣을 뻔했으므로, 여기서 처리한 학생은 대기열에서 뺀다. */
+    _payQueue=_payQueue.filter(function(q){return q.gid!==gid;});
+    updatePaymentQueueBar();
     loadUnpaid();
   }catch(e){toast('오류 발생',false);}
 }
