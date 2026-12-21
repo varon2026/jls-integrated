@@ -5959,6 +5959,68 @@ function getFinanceDateFilter(){
   var to=document.getElementById('finance-date-to')?document.getElementById('finance-date-to').value:'';
   return {from:from,to:to};
 }
+/* ── 통장 입금액 (2026-12-21) ──
+   예전 '실제 입금액' 카드는 이름과 달리 통장이 아니라 납입내역에서 입금처리한 합계였다(운영자 질문).
+   그래서 이름을 '입금처리액'으로 바꾸고, 계좌 내역에 올린 입금 합계를 '통장 입금액'으로 따로 보여 주고,
+   둘의 차이를 누르면 서로 짝이 없는 입금·입금처리를 나란히 보여 준다.
+   통장은 날짜로만 나뉘므로 기간: 시작·종료일이 있으면 그 날짜, 없으면 학기 이름에서 날짜 범위를 만든다
+   (겨울 11/30~2월 말 — 입금처리 계좌 확인 기준일 BANK_GATE_FROM 과 같은 날로 시작, 가을은 11/29 까지). */
+function finSemRange(label){
+  var m=String(label||'').match(/^(\d{2})(?:-(\d{2}))?년\s*(봄|여름|가을|겨울)/);
+  if(!m) return null;
+  var y=2000+Number(m[1]),k=m[3];
+  if(k==='봄') return {from:y+'-03-01',to:y+'-05-31'};
+  if(k==='여름') return {from:y+'-06-01',to:y+'-08-31'};
+  if(k==='가을') return {from:y+'-09-01',to:y+'-11-29'};
+  var y2=m[2]?2000+Number(m[2]):y+1;
+  var feb=(y2%4===0&&(y2%100!==0||y2%400===0))?29:28;
+  return {from:y+'-11-30',to:y2+'-02-'+feb};
+}
+function finBankRange(sem){
+  var f=getFinanceDateFilter();
+  if(f.from||f.to) return {from:f.from||'',to:f.to||''};
+  return sem?finSemRange(sem):null;
+}
+async function finLoadBank(br,range){
+  var q='select=id,tx_datetime,counterpart,deposit&branch=eq.'+encodeURIComponent(br)+'&deposit=gt.0&tx_datetime=like.20*&order=tx_datetime.desc';
+  if(range&&range.from) q+='&tx_datetime=gte.'+range.from.replace(/-/g,'.');
+  if(range&&range.to) q+='&tx_datetime=lte.'+range.to.replace(/-/g,'.')+'%2099';
+  try{return await sbGetAll('bk_bank_transactions',q);}catch(e){console.warn('통장 입금 조회 실패',e);return null;}
+}
+function _finMD(d){d=String(d||'').replace(/\./g,'-');return d.slice(5,7).replace(/^0/,'')+'/'+d.slice(8,10).replace(/^0/,'');}
+async function showBankDiff(){
+  var el=document.getElementById('finance-detail');var fb=window._finBank;
+  if(!el||!fb) return;
+  el.style.display='';
+  el.innerHTML='<div class="card"><div class="card-title">차이 내역</div><div class="empty">불러오는 중…</div></div>';
+  try{
+    var br=fb.branch;
+    var linked=await sbGetAll('bk_payments','select=bank_tx_id,paid_amount&branch=eq.'+encodeURIComponent(br)+'&bank_tx_id=not.is.null');
+    var used={};linked.forEach(function(p){used[p.bank_tx_id]=(used[p.bank_tx_id]||0)+Number(p.paid_amount||0);});
+    var onlyBank=(fb.txs||[]).map(function(t){return {t:t,left:Number(t.deposit||0)-(used[t.id]||0)};}).filter(function(x){return x.left>0;});
+    var stu=await sbGetAll('bk_students','select=student_id,name&branch=eq.'+encodeURIComponent(br));
+    var nm={};stu.forEach(function(s){if(s.student_id&&!nm[s.student_id]) nm[s.student_id]=s.name;});
+    var onlyPay=(fb.pmts||[]).filter(function(p){return !p.bank_tx_id;}).sort(function(a,b){return String(b.paid_date||'').localeCompare(String(a.paid_date||''));});
+    var sumB=onlyBank.reduce(function(s,x){return s+x.left;},0),sumP=onlyPay.reduce(function(s,p){return s+Number(p.paid_amount||0);},0);
+    function box(title,cnt,amt,rows){
+      return '<div style="background:#f7f7fa;border-radius:12px;padding:14px 16px">'
+        +'<div style="display:flex;justify-content:space-between;font-weight:700;font-size:14px;margin-bottom:8px"><span>'+title+'</span><span>'+cnt+'건 · '+amt.toLocaleString()+'원</span></div>'
+        +'<div style="max-height:360px;overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:13px">'+(rows||'<tr><td style="padding:8px 4px;color:#999">없어요</td></tr>')+'</table></div></div>';
+    }
+    function tr(a,b){return '<tr><td style="padding:6px 4px;border-top:1px solid #ececf2">'+a+'</td><td style="padding:6px 4px;border-top:1px solid #ececf2;text-align:right">'+b+'</td></tr>';}
+    var rowsB=onlyBank.map(function(x){return tr(_finMD(x.t.tx_datetime)+' '+escapeHtml(x.t.counterpart||'(이름 없음)'),x.left.toLocaleString()+(x.left!==Number(x.t.deposit)?' <span style="color:#999;font-size:11px">(입금 '+Number(x.t.deposit).toLocaleString()+')</span>':''));}).join('');
+    var rowsP=onlyPay.map(function(p){return tr(_finMD(p.paid_date)+' '+escapeHtml(nm[p.student_id]||p.student_name||p.student_id||'-'),Number(p.paid_amount||0).toLocaleString());}).join('');
+    var pre=fb.range&&fb.range.from&&fb.range.from<BANK_GATE_FROM;
+    el.innerHTML='<div class="card"><div style="display:flex;justify-content:space-between;align-items:baseline"><div class="card-title" style="margin:0">차이 내역</div><button class="btn btn-g btn-sm" onclick="closeFinanceDetail()">닫기</button></div>'
+      +'<div style="font-size:12.5px;color:#7a7a8a;margin:4px 0 14px">짝이 맞은 입금은 빼고, 서로 짝이 없는 것만 보여줘요.'+(pre?' 계좌와 짝을 남기는 건 11/30 입금부터라, 그 전 입금은 맞게 처리했어도 양쪽에 다 나와요.':'')+'</div>'
+      +'<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">'
+      +box('통장에만 있는 입금',onlyBank.length,sumB,rowsB)
+      +box('계좌 확인 안 된 입금처리',onlyPay.length,sumP,rowsP)
+      +'</div>'
+      +'<div style="margin-top:14px;text-align:center;font-size:13.5px;color:#555;background:#fbf6ef;border-radius:10px;padding:10px">'+sumB.toLocaleString()+' − '+sumP.toLocaleString()+' = <b>'+(sumB-sumP).toLocaleString()+'원</b> · 계좌 확인 기능 전에 처리한 입금은 맞아도 양쪽에 나와요</div>'
+      +'</div>';
+  }catch(e){console.error(e);el.innerHTML='<div class="card"><div class="empty">차이 내역을 못 불러왔어요</div></div>';}
+}
 async function loadFinanceSummary(){
   var sum=document.getElementById('finance-summary');
   var detail=document.getElementById('finance-detail');
@@ -6001,7 +6063,7 @@ async function loadFinanceSummary(){
     booksData.forEach(function(b){vendorMap[b.barcode]=b.vendor||'미등록';bookNameMap[b.barcode]=b.name||b.barcode;});
 
     // payments 조회
-    var pmtParams='select=paid_amount,branch,semester,student_id,student_name';
+    var pmtParams='select=paid_amount,paid_date,branch,semester,student_id,student_name,bank_tx_id';
     if(!isAdmin()) pmtParams+='&branch=eq.'+encodeURIComponent(currentBranch);
     if(selectedSem) pmtParams+='&semester=eq.'+encodeURIComponent(selectedSem);
     var pmts=await sbGetAll('bk_payments',pmtParams);
@@ -6101,7 +6163,7 @@ async function loadFinanceSummary(){
         +'<div class="sl" style="color:#d6e4f7;letter-spacing:2px;margin-bottom:12px">📊 전체 분원 합산</div>'
         +'<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:16px;margin-top:8px">'
         +'<div style="background:rgba(255,255,255,.08);border-radius:8px;padding:12px 14px"><div style="font-size:12px;color:#d6e4f7;margin-bottom:6px">판매 총액</div><div style="font-size:20px;font-weight:900;color:#fff">'+totalSales.toLocaleString()+'원</div></div>'
-        +'<div style="background:rgba(255,255,255,.08);border-radius:8px;padding:12px 14px"><div style="font-size:12px;color:#d6e4f7;margin-bottom:6px">실제 입금</div><div style="font-size:20px;font-weight:900;color:#86d389">'+totalPaid.toLocaleString()+'원</div></div>'
+        +'<div style="background:rgba(255,255,255,.08);border-radius:8px;padding:12px 14px"><div style="font-size:12px;color:#d6e4f7;margin-bottom:6px">입금처리액</div><div style="font-size:20px;font-weight:900;color:#86d389">'+totalPaid.toLocaleString()+'원</div></div>'
         +'<div style="background:rgba(255,255,255,.08);border-radius:8px;padding:12px 14px"><div style="font-size:12px;color:#d6e4f7;margin-bottom:6px">미수금</div><div style="font-size:20px;font-weight:900;color:#ea8c89">'+Math.max(0,totalMisugeum).toLocaleString()+'원</div><div style="font-size:12px;color:#ea8c89;margin-top:4px">미납 '+totalUnpaid+'명</div></div>'
         +'<div style="background:rgba(255,255,255,.08);border-radius:8px;padding:12px 14px"><div style="font-size:12px;color:#d6e4f7;margin-bottom:6px">매입 총액</div><div style="font-size:20px;font-weight:900;color:#f6db86">'+totalPurchase.toLocaleString()+'원</div></div>'
         +'<div style="background:rgba(255,255,255,.08);border-radius:8px;padding:12px 14px"><div style="font-size:12px;color:#d6e4f7;margin-bottom:6px">순이익 추정</div><div style="font-size:20px;font-weight:900;color:'+(totalProfit>=0?'#86d389':'#ea8c89')+'">'+totalProfit.toLocaleString()+'원</div></div>'
@@ -6117,13 +6179,13 @@ async function loadFinanceSummary(){
           +'<div class="sl">'+escapeHtml(brName)+' 🔍</div>'
           +'<div style="font-size:12px;margin-top:4px;display:flex;flex-direction:column;gap:4px">'
           +'<div>판매 <b style="color:var(--accent)">'+b.salesTotal.toLocaleString()+'원</b></div>'
-          +'<div>입금 <b style="color:var(--accent2)">'+b.paidTotal.toLocaleString()+'원</b></div>'
+          +'<div>입금처리 <b style="color:var(--accent2)">'+b.paidTotal.toLocaleString()+'원</b></div>'
           +'<div>미수금 <b style="color:var(--warn)">'+Math.max(0,unpaid).toLocaleString()+'원</b></div>'
           +'<div>매입 <b style="color:#9e7400">'+b.purchaseTotal.toLocaleString()+'원</b></div>'
           +'<div>순이익 <b style="color:'+(profit>=0?'var(--accent2)':'var(--warn)')+'">'+profit.toLocaleString()+'원</b></div>'
           +'</div></div>';
       }).join('');
-      if(sum) sum.innerHTML=totalCard+cards;
+      if(sum){sum.style.gridTemplateColumns='';sum.innerHTML=totalCard+cards;}
     } else {
       // 일반 분원: 클릭 가능한 요약 카드
       var b=byBranch[currentBranch]||{salesTotal:0,purchaseTotal:0,returnTotal:0,paidTotal:0,salesDetail:{},purchaseDetail:{},unpaidStudents:{}};
@@ -6155,7 +6217,24 @@ async function loadFinanceSummary(){
       window._financeUnpaidCount=unpaidStudentList.length;
       // 클릭 핸들러용 데이터 저장
       window._financeData=b;
+      var _bRange=finBankRange(selectedSem);
+      var _btx=await finLoadBank(currentBranch,_bRange);
+      var bankTotal=_btx?_btx.reduce(function(s,t){return s+Number(t.deposit||0);},0):null;
+      window._finBank={branch:currentBranch,range:_bRange,txs:_btx||[],pmts:pmts.filter(function(p){return p.branch===currentBranch;})};
+      var _bDiff=bankTotal==null?null:bankTotal-b.paidTotal;
+      var _bSpan=_bRange?(_bRange.from?_finMD(_bRange.from):'처음')+'~'+(_bRange.to?_finMD(_bRange.to):'오늘'):'전체 기간';
+      var bankCards='<div class="scard">'
+          +'<div class="sl">통장 입금액 <span style="font-size:11px;background:#f1eefc;color:#6b5fb5;border-radius:999px;padding:1px 8px;margin-left:2px">계좌 업로드</span></div>'
+          +'<div class="sn" style="color:#2f7d5b;font-size:26px">'+(bankTotal==null?'-':bankTotal.toLocaleString())+'</div>'
+          +'<div class="ss">원 · '+_bSpan+(_btx?' 입금 '+_btx.length+'건':' 못 불러옴')+'</div>'
+        +'</div>'
+        +'<div class="scard"'+(_bDiff==null?'':' style="cursor:pointer;border:2px solid #e9b98a" onclick="showBankDiff()" title="눌러서 차이 내역"')+'>'
+          +'<div class="sl">차이 (통장 − 처리)</div>'
+          +'<div class="sn" style="color:'+(_bDiff===0?'#2f7d5b':'#c0662a')+';font-size:26px">'+(_bDiff==null?'-':(_bDiff>0?'+':'')+_bDiff.toLocaleString())+'</div>'
+          +'<div class="ss">원'+(_bDiff==null?'':_bDiff===0?' · 일치':' · 눌러서 내역 보기')+'</div>'
+        +'</div>';
 
+      if(sum) sum.style.gridTemplateColumns='repeat(4,minmax(0,1fr))'; // 카드 8장을 4장씩 두 줄로(시안)
       if(sum) sum.innerHTML=
         '<div class="scard" style="cursor:pointer;border:2px solid var(--accent)" data-type="sales" onclick="showFinanceDetail(this.dataset.type)" title="클릭하여 교재별 상세">'
           +'<div class="sl">학생 판매 총액 🔍</div>'
@@ -6163,10 +6242,11 @@ async function loadFinanceSummary(){
           +'<div class="ss">원</div>'
         +'</div>'
         +'<div class="scard">'
-          +'<div class="sl">실제 입금액</div>'
+          +'<div class="sl">입금처리액 <span style="font-size:11px;background:#f1eefc;color:#6b5fb5;border-radius:999px;padding:1px 8px;margin-left:2px">납입내역</span></div>'
           +'<div class="sn" style="color:var(--accent2);font-size:26px">'+b.paidTotal.toLocaleString()+'</div>'
-          +'<div class="ss">원</div>'
+          +'<div class="ss">원 · 납입내역에서 처리한 합계</div>'
         +'</div>'
+        +bankCards
         +'<div class="scard" style="cursor:pointer;border:2px solid var(--warn)" data-type="unpaid" onclick="showFinanceDetail(this.dataset.type)" title="클릭하여 미수금 인원">'
           +'<div class="sl">미수금 🔍</div>'
           +'<div class="sn" style="color:var(--warn);font-size:26px">'+Math.max(0,unpaid).toLocaleString()+'</div>'
@@ -6218,7 +6298,7 @@ function showBranchDetail(br){
       +'<div class="sl">판매 총액 🔍</div><div class="sn" style="color:var(--accent);font-size:24px">'+b.salesTotal.toLocaleString()+'</div><div class="ss">원</div>'
     +'</div>'
     +'<div class="scard">'
-      +'<div class="sl">실제 입금액</div><div class="sn" style="color:var(--accent2);font-size:24px">'+b.paidTotal.toLocaleString()+'</div><div class="ss">원</div>'
+      +'<div class="sl">입금처리액</div><div class="sn" style="color:var(--accent2);font-size:24px">'+b.paidTotal.toLocaleString()+'</div><div class="ss">원</div>'
     +'</div>'
     +'<div class="scard" style="cursor:pointer" data-br="'+br+'" data-type="unpaid" onclick="showBranchSubDetail(this.dataset.br,this.dataset.type)">'
       +'<div class="sl">미수금 🔍</div><div class="sn" style="color:var(--warn);font-size:24px">'+Math.max(0,unpaid).toLocaleString()+'</div><div class="ss">원 / '+(b.unpaidList?b.unpaidList.length:0)+'명 미납</div>'
