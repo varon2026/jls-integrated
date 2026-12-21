@@ -4352,7 +4352,7 @@ function ltScoreMain(){
       wCell=res.report_type==='chess'?(res.wt&&LT_WTYPE[res.wt]?'<div class="lts-dd lk">Type'+esc(res.wt)+' · '+esc(LT_WTYPE[res.wt])+'</div>':'<div class="lts-dd lk">기록 없음</div>'):'<div class="lts-dd na">해당 없음</div>';
       btn=`<button class="lts-bt" onclick="openScoreView('${res.id}')">성적표</button>`;
     }else{
-      const opts=ltExamOpts(r.grade,ltPaperBr(r)), pk=ltPick(r.id), isC=LT_CHESS_EXAMS.indexOf(pk.exam)>=0;
+      const opts=ltExamOpts(r.grade,ltPaperBr(r)), pk=ltPick(r.id), isC=LT_CHESS_EXAMS.indexOf(pk.exam)>=0 && LT_OLD_PAPER_RIDS.indexOf(r.id)<0;   // 예전 시험지 학생은 Writing 유형(새 시험지 것)이 없다
       examCell=`<select class="lts-dd" onchange="ltPickSet('${r.id}','exam',this.value)"><option value="">시험지 선택</option>${opts.map(o=>`<option value="${esc(o)}" ${pk.exam===o?'selected':''}>${esc(o)}</option>`).join('')}</select>`;
       wCell=!pk.exam?'<div class="lts-dd na">시험지를 먼저 고르세요</div>'
         :isC?`<select class="lts-dd" onchange="ltPickSet('${r.id}','wtype',this.value)"><option value="">Writing 유형 선택</option>${[1,2,3,4,5].map(n=>`<option value="${n}" ${String(pk.wtype)===String(n)?'selected':''}>Type${n} · ${LT_WTYPE[n]}</option>`).join('')}</select>`
@@ -4395,6 +4395,7 @@ const LT_IV={L:['Listening','청취력'],V:['Vocabulary','어휘력'],C:['Speaki
 function ltIvKeys(exam){ return (exam==='I1'||exam==='D1')?['L','V','C','P']:exam==='D2'?['L','V','C','P','RF','RC','R']:['L','V','C','RF','RC','R']; }
 function ltStart(rid){
   const pk=ltPick(rid);
+  if(LT_OLD_PAPER_RIDS.indexOf(rid)>=0){ openScoreTest(rid); return; }   // 예전 시험지 학생은 예전 채점 화면에서 처음부터 끝까지
   if(LT_CHESS_EXAMS.indexOf(pk.exam)>=0){ wonmuState.ltEntry=rid; wonmuState.ltStep='iv'; ltsRefresh(); window.scrollTo(0,0); }
   else if(ltIsAce(pk.exam)){ wonmuState.ltEntry=rid; wonmuState.ltStep='paper'; ltsRefresh(); window.scrollTo(0,0); }
   else openScoreTest(rid);
@@ -5781,7 +5782,11 @@ function openScoreTest(rid){
   if(wgs&&wgs.some(Boolean)) q.set('wg',JSON.stringify(wgs));
   ltOverlay('leveltest/index.html?'+q.toString());
 }
-function openScoreView(resultId){ ltOverlay('leveltest/index.html?view='+encodeURIComponent(resultId)); }
+function openScoreView(resultId){
+  /* 예전 시험지로 채점한 학생(LT_OLD_PAPER_RIDS)은 표지까지 예전 버전으로 — 표지는 분원으로만 판단해서 그냥 열면 새 표지가 나온다 */
+  const old=LT_OLD_PAPER_RIDS.some(rid=>ltResults[rid]&&ltResults[rid].id===resultId);
+  ltOverlay('leveltest/index.html?view='+encodeURIComponent(resultId)+(old?'&paper=v1':''));
+}
 
 /* ---------- 학부모 예약 안내 문자 양식 (복사용) ---------- */
 const SMS_BRANCH = {
