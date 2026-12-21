@@ -3754,7 +3754,10 @@ function _bgTxDate(t){var m=String(t||'').match(/^(\d{4})[.\-](\d{2})[.\-](\d{2}
 function _bgNameHit(name,cp){
   var n=String(name||'').replace(/\s/g,''),c=String(cp||'').replace(/\s/g,'');
   if(n.length<2||!c) return false;
-  return c.indexOf(n)>=0||(n.length>=3&&c.indexOf(n.slice(1))>=0);
+  if(c.indexOf(n)>=0) return true;
+  /* 이름만(성 빼고) 맞는 건 성 글자도 입금자명에 있을 때만 — 형제가 '정다울다솜' 으로 한 번에 낸 경우.
+     예전엔 이름만 봐서 정다솜 납입에 '이다솜3078' 입금이 이름 일치로 붙었다(2026-12-21 서수원). */
+  return n.length>=3&&c.indexOf(n.slice(1))>=0&&c.indexOf(n.charAt(0))>=0;
 }
 /* items: [{name,amt,pd}] → 각 항목에 {ok, txId, cash} 를 돌려준다. 사용자가 취소하면 null. */
 async function bankGate(items){
@@ -3786,7 +3789,8 @@ async function bankGate(items){
     var c=txs.filter(function(t){var d=_bgTxDate(t.tx_datetime);if(d<a||d>b) return false;var l=left(t);var nh=_bgNameHit(it.name,t.counterpart);return l===it.amt||(nh&&l>it.amt);})
       .map(function(t){var d=_bgTxDate(t.tx_datetime);return {t:t,name:_bgNameHit(it.name,t.counterpart),exact:left(t)===it.amt,gap:Math.abs((new Date(d)-new Date(it.pd))/864e5)};})
       .sort(function(x,y){return (y.name-x.name)||(y.exact-x.exact)||(x.gap-y.gap);});
-    return {it:it,cands:c,sel:c.length?c[0].t.id:null,cash:false};
+    // 이름이 맞는 입금만 미리 골라 둔다. 금액만 같은 입금은 남의 돈일 수 있어서 사람이 직접 골라야 한다.
+    return {it:it,cands:c,sel:c.length&&c[0].name?c[0].t.id:null,cash:false,manual:false};
   });
   // 같은 입금을 여러 학생에게 동시에 붙이지 않게: 앞 학생이 고른 입금은 남은 금액에서 빼고 다음 학생 후보를 다시 고른다
   function reassign(){
@@ -3794,7 +3798,8 @@ async function bankGate(items){
     rows.forEach(function(r){
       if(r.skip||r.cash) return;
       var ok=function(id){var t=txs.find(function(x){return x.id===id;});return t&&left(t)-(take[id]||0)>=r.it.amt;};
-      if(r.sel==null||!ok(r.sel)){var nx=(r.cands||[]).find(function(c){return ok(c.t.id);});r.sel=nx?nx.t.id:null;}
+      if(r.sel!=null&&!ok(r.sel)){r.sel=null;r.manual=false;}
+      if(r.sel==null&&!r.manual){var nx=(r.cands||[]).find(function(c){return c.name&&ok(c.t.id);});r.sel=nx?nx.t.id:null;}
       if(r.sel!=null) take[r.sel]=(take[r.sel]||0)+r.it.amt;
     });
   }
@@ -3813,13 +3818,13 @@ async function bankGate(items){
         var cashChk=''; // 현금·카드 통과는 뺐다(운영자: 교재비는 전부 계좌로 받음). pay_cash 칸만 남아 있다.
         var inner;
         if(r.cash){okN++;inner='<div style="font-size:12.5px;color:#3a7d4b;margin-top:8px">현금·카드 — 계좌 확인 없이 처리</div>';}
-        else if(r.sel!=null){
-          okN++;
-          var opts=r.cands.map(function(c){
+        else if(r.sel!=null||(r.cands||[]).length){
+          if(r.sel!=null) okN++; else badN++;
+          var opts=(r.sel==null?'<option value="" selected>이름이 맞는 입금이 없어요 — 맞는 입금을 직접 고르세요</option>':'')+r.cands.map(function(c){
             var l=left(c.t);
             return '<option value="'+c.t.id+'"'+(c.t.id===r.sel?' selected':'')+'>'+escapeHtml((c.t.counterpart||'(이름 없음)')+' · '+fmtT(c.t)+' · '+Number(c.t.deposit).toLocaleString()+'원'+(l!==Number(c.t.deposit)?' (남은 '+l.toLocaleString()+')':'')+(c.name?' · 이름 일치':''))+'</option>';
           }).join('');
-          inner='<select data-sel="'+ri+'" style="width:100%;margin-top:8px;padding:9px 10px;border-radius:10px;border:1px solid #8cc49a;background:#eaf4ec;font-size:13px">'+opts+'</select>';
+          inner='<select data-sel="'+ri+'" style="width:100%;margin-top:8px;padding:9px 10px;border-radius:10px;font-size:13px;'+(r.sel!=null?'border:1px solid #8cc49a;background:#eaf4ec':'border:1px solid #e3b7a6;background:#fdf1ec;color:#a2492b')+'">'+opts+'</select>';
         } else {
           badN++;
           // 같은 금액 입금은 있는데 이미 다른 납입에 다 쓴 경우 = 두 번 처리하려는 것
@@ -3846,9 +3851,9 @@ async function bankGate(items){
     draw();
     m.addEventListener('change',function(e){
       var t=e.target;
-      if(t.dataset.sel!=null){rows[+t.dataset.sel].sel=Number(t.value);
-        // 바꾼 학생 뒤쪽은 다시 고르게
-        rows.forEach(function(r,i){if(i>+t.dataset.sel&&!r.skip&&!r.cash) r.sel=r.cands&&r.cands.length?r.cands[0].t.id:null;});draw();}
+      if(t.dataset.sel!=null){var _r=rows[+t.dataset.sel];_r.sel=t.value?Number(t.value):null;_r.manual=!!t.value;
+        // 바꾼 학생 뒤쪽 중 직접 고르지 않은 학생은 다시 고르게
+        rows.forEach(function(r,i){if(i>+t.dataset.sel&&!r.skip&&!r.cash&&!r.manual) r.sel=null;});draw();}
       if(t.dataset.cash!=null){rows[+t.dataset.cash].cash=t.checked;draw();}
     });
     m.addEventListener('click',function(e){
