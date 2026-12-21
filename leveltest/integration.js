@@ -159,6 +159,7 @@
   function mapGrade(g) {
     g = String(g || '').trim();
     if (/^중\s*\d/.test(g)) return g.replace(/^중\s*/, '중등');
+    var m = g.match(/^(\d)\s*학년/); if (m) return '초등' + m[1]; // '4학년' 처럼 학교급 없이 적은 예약(2026-12-21 장안)
     return g; // 초등1..6 은 그대로 매칭
   }
   function prefill() {

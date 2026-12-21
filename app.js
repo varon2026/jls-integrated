@@ -5157,7 +5157,8 @@ const EXAM_META=[
 ];
 function scoreOf(r){ const res=ltResults[r.id]; let s=(res&&res.total_score!=null&&res.total_score!=='')?res.total_score:(r.test_score!=null&&r.test_score!==''?r.test_score:null); return s==null?null:Number(s); }
 function levelOf(r){ const res=ltResults[r.id]; return (res&&res.assigned_level)||r.test_level||''; }
-function gradeKey(g){ g=String(g||'').trim(); let m; if(m=g.match(/중\s*등?\s*(\d)/))return '중'+m[1]; if(m=g.match(/초\s*등?\s*(\d)/))return '초'+m[1]; if(m=g.match(/고\s*(\d)/))return '고'+m[1]; if(m=g.match(/^(\d)$/))return '초'+m[1]; return g||'기타'; }
+/* '4학년' 처럼 학교급 없이 적은 학년은 초등으로 본다(2026-12-21 장안 장성은 — 시험지 드롭다운이 텅 비었음). */
+function gradeKey(g){ g=String(g||'').trim(); let m; if(m=g.match(/중\s*등?\s*(\d)/))return '중'+m[1]; if(m=g.match(/초\s*등?\s*(\d)/))return '초'+m[1]; if(m=g.match(/고\s*(\d)/))return '고'+m[1]; if(m=g.match(/^(\d)$/))return '초'+m[1]; if(m=g.match(/^(\d)\s*학년/))return '초'+m[1]; return g||'기타'; }
 const GRADE_ORDER=['초1','초2','초3','초4','초5','초6','중1','중2','중3','고1','고2','고3'];
 const CHESS_LV_ORDER=['I1','D1','D2','D3','D4','L1','L2','L3','L4'];
 let anLastRows=[];   // 엑셀 내보내기용
