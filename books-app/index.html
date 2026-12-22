@@ -6134,6 +6134,8 @@ async function showBankDiff(){
       +box('통장에만 있는 입금',onlyBank.length,sumB,rowsB)
       +box('계좌 확인 안 된 입금처리',onlyPay.length,sumP,rowsP)
       +'</div>'
+      +((fb.other&&fb.other.length)?'<div style="margin-top:14px;background:#f7f7fa;border-radius:12px;padding:14px 16px"><div style="display:flex;justify-content:space-between;font-weight:700;font-size:14px;margin-bottom:8px"><span>다른 학기 교재비로 처리된 입금 <span style="font-weight:400;color:#7a7a8a;font-size:12px">이 기간에 들어왔지만 다른 학기 납입이라 차이에서 뺐어요</span></span><span>'+fb.other.length+'건 · '+fb.other.reduce(function(a,p){return a+Number(p.paid_amount||0);},0).toLocaleString()+'원</span></div><table style="width:100%;border-collapse:collapse;font-size:13px">'
+        +fb.other.map(function(p){return tr(_finMD(p._tx.tx_datetime)+' '+escapeHtml(p._tx.counterpart||'')+' <span style="color:#7a7a8a;font-size:12px">→ '+escapeHtml(nm[p.student_id]||p.student_name||p.student_id||'-')+' · '+escapeHtml(p.semester||'학기 없음')+'</span>',Number(p.paid_amount||0).toLocaleString());}).join('')+'</table></div>':'')
       +'<div style="margin-top:14px;text-align:center;font-size:13.5px;color:#555;background:#fbf6ef;border-radius:10px;padding:10px">'+sumB.toLocaleString()+' − '+sumP.toLocaleString()+' = <b>'+(sumB-sumP).toLocaleString()+'원</b> · 계좌 확인 기능 전에 처리한 입금은 맞아도 양쪽에 나와요</div>'
       +'</div>';
   }catch(e){console.error(e);el.innerHTML='<div class="card"><div class="empty">차이 내역을 못 불러왔어요</div></div>';}
@@ -6340,7 +6342,20 @@ async function loadFinanceSummary(){
       window._finBank={branch:currentBranch,range:_bRange,txs:_btx||[],pmts:pmts.filter(function(p){return p.branch===currentBranch;})};
       // 과납 이월 줄(+이번 학기 / −과납 학기)은 통장에 새로 들어온 돈이 아니라서 통장과 비교할 때 뺀다
       var _carry=window._finBank.pmts.filter(function(p){return _isCarry(p.memo);}).reduce(function(a,p){return a+Number(p.paid_amount||0);},0);
-      var _bDiff=bankTotal==null?null:bankTotal-(b.paidTotal-_carry);
+      /* 통장은 날짜로, 입금처리액은 학기로 나눈다. 겨울 기간(12/1)에 들어온 돈이 가을 교재비로 처리되면
+         (서수원 최자현 43,000원) 통장 쪽에만 잡혀 차이가 났는데 차이 내역은 '짝 맞음'이라 양쪽 다 비어 보였다.
+         그래서 통장 기간 입금에 붙은 다른 학기 납입은 따로 세서 차이에서 뺀다(2026-12-22). */
+      var _other=[];
+      if(_btx&&_btx.length&&selectedSem){
+        try{
+          var _ids={};_btx.forEach(function(t){_ids[t.id]=t;});
+          var _lk=await sbGetAll('bk_payments','select=bank_tx_id,paid_amount,semester,student_id,student_name,paid_date,memo&branch=eq.'+encodeURIComponent(currentBranch)+'&bank_tx_id=not.is.null&semester=neq.'+encodeURIComponent(selectedSem));
+          _other=(Array.isArray(_lk)?_lk:[]).filter(function(p){return _ids[p.bank_tx_id]&&!_isCarry(p.memo);}).map(function(p){p._tx=_ids[p.bank_tx_id];return p;});
+        }catch(e){console.warn('다른 학기 납입 조회 실패',e);}
+      }
+      var _otherSum=_other.reduce(function(a,p){return a+Number(p.paid_amount||0);},0);
+      window._finBank.other=_other;
+      var _bDiff=bankTotal==null?null:bankTotal-_otherSum-(b.paidTotal-_carry);
       var _bSpan=_bRange?(_bRange.from?_finMD(_bRange.from):'처음')+'~'+(_bRange.to?_finMD(_bRange.to):'오늘'):'전체 기간';
       var bankCards='<div class="scard">'
           +'<div class="sl">통장 입금액 <span style="font-size:11px;background:#f1eefc;color:#6b5fb5;border-radius:999px;padding:1px 8px;margin-left:2px">계좌 업로드</span></div>'
@@ -6350,7 +6365,7 @@ async function loadFinanceSummary(){
         +'<div class="scard"'+(_bDiff==null?'':' style="cursor:pointer;border:2px solid #e9b98a" onclick="showBankDiff()" title="눌러서 차이 내역"')+'>'
           +'<div class="sl">차이 (통장 − 처리)</div>'
           +'<div class="sn" style="color:'+(_bDiff===0?'#2f7d5b':'#c0662a')+';font-size:26px">'+(_bDiff==null?'-':(_bDiff>0?'+':'')+_bDiff.toLocaleString())+'</div>'
-          +'<div class="ss">원'+(_bDiff==null?'':_bDiff===0?' · 일치':' · 눌러서 내역 보기')+(_carry?' · 과납 이월 '+_carry.toLocaleString()+'원 제외':'')+'</div>'
+          +'<div class="ss">원'+(_bDiff==null?'':_bDiff===0?' · 일치':' · 눌러서 내역 보기')+(_otherSum?' · 다른 학기 교재비 '+_otherSum.toLocaleString()+'원 제외':'')+(_carry?' · 과납 이월 '+_carry.toLocaleString()+'원 제외':'')+'</div>'
         +'</div>';
 
       if(sum) sum.style.gridTemplateColumns='repeat(4,minmax(0,1fr))'; // 카드 8장을 4장씩 두 줄로(시안)
