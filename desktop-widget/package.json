@@ -1,0 +1,47 @@
+{
+  "name": "jls-leveltest-widget",
+  "productName": "JLS 레벨테스트 위젯",
+  "version": "1.0.0",
+  "description": "레벨테스트 예약 알림 위젯",
+  "main": "main.js",
+  "author": "JLS",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis --x64"
+  },
+  "devDependencies": {
+    "electron": "38.8.4",
+    "electron-builder": "26.0.20"
+  },
+  "build": {
+    "appId": "kr.jls.leveltest-widget",
+    "productName": "JLS 레벨테스트 위젯",
+    "files": [
+      "main.js",
+      "preload.js",
+      "index.html",
+      "tray.png",
+      "icon.png"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": "nsis",
+      "icon": "icon.ico",
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "runAfterFinish": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "JLS 레벨테스트 위젯",
+      "installerIcon": "icon.ico",
+      "uninstallerIcon": "icon.ico"
+    },
+    "publish": null,
+    "executableName": "JLSWidget"
+  }
+}

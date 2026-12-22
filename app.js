@@ -6980,9 +6980,15 @@ async function boot(){
   const _wq=new URLSearchParams(location.search), _wlt=_wq.get('lt');
   if(_wlt){ try{ history.replaceState(null,'',location.pathname+location.hash); }catch(e){} }
   if(_wlt && !session){ try{ const w=JSON.parse(localStorage.getItem('jls_widget_session_v1')); if(w&&w.userId) setSession({userId:w.userId,username:w.username,role:w.role,branchId:w.branchId,teacherName:w.teacherName||null}); }catch(e){} }
+  /* 바탕화면 위젯 프로그램(desktop-widget/)은 브라우저와 저장소가 달라 위 방법을 못 쓴다 — 계정 id 만 ?wu= 로 넘기고,
+     권한·분원은 주소가 아니라 users 표에서 다시 읽는다(주소의 값을 그대로 믿지 않게). 없는 계정·꺼진 계정이면 로그인 화면. */
+  const _wu=_wq.get('wu'); let _wDb=false;
+  if(_wlt && !session && _wu){
+    try{ await loadDB(); _wDb=true; const u=(db.users||[]).find(x=>x.id===_wu && x.active!==false); if(u) setSession({userId:u.id,username:u.username,role:u.role,branchId:u.branchId,teacherName:u.teacherName||null}); }catch(e){ console.warn('위젯 계정 확인 실패',e); }
+  }
   if(!session){ $('loading').classList.add('hide'); showLogin(); return; }
   try{
-    await loadDB();
+    if(!_wDb) await loadDB();
   }catch(e){
     $('loading').innerHTML='<div class="lt" style="color:var(--neg)">데이터를 불러오지 못했습니다.<br>인터넷 연결 또는 Supabase 상태를 확인하세요.</div>';
     console.error(e); return;

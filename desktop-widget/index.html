@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src https://cdn.jsdelivr.net data:; connect-src https://hplndiuoohantbalixwu.supabase.co; img-src 'self' data:">
+<title>JLS 레벨테스트 위젯</title>
+<!-- 홈페이지와 같은 글꼴(나눔스퀘어) — style.css 와 같은 주소 -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/moonspam/NanumSquare@2.0/nanumsquare.css">
+<style>
+/* 시안 v4(2026-12-22 운영자 확정): 반투명 흰 카드 · 보라 #6b5fb5 · 검정 없음 · 이모지 없음 */
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:transparent;user-select:none}
+body{font-family:"NanumSquare",-apple-system,"Segoe UI","Apple SD Gothic Neo","Malgun Gothic",sans-serif;-webkit-font-smoothing:antialiased;color:var(--ink)}
+:root{--b:#6b5fb5;--ink:#1d1b24;--ink2:#4a4656;--mute:#8d889a;--line:rgba(29,27,36,.07)}
+button,input,select{font-family:inherit}
+.glass{background:rgba(255,255,255,.86);backdrop-filter:blur(28px) saturate(1.6);box-shadow:0 18px 44px rgba(40,30,80,.20),0 2px 6px rgba(40,30,80,.06),inset 0 0 0 1px rgba(255,255,255,.75)}
+.ic{width:26px;height:26px;border-radius:8px;background:var(--b);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.ic svg{width:15px;height:15px}
+/* 위치 — body.L 이면 왼쪽, 아니면 오른쪽 */
+.side{position:fixed}
+body:not(.L) .side{right:16px} body.L .side{left:16px}
+/* 손잡이 */
+#hd{width:46px;padding:12px 0 10px;border-radius:16px;display:flex;flex-direction:column;align-items:center;gap:8px;cursor:default;transition:opacity .25s,transform .4s cubic-bezier(.16,1,.3,1)}
+body:not(.L) #hd{right:6px} body.L #hd{left:6px}
+#hd .cnt{width:28px;height:28px;border-radius:50%;background:var(--b);color:#fff;font-size:13px;font-weight:800;display:flex;align-items:center;justify-content:center}
+#hd .cnt.z{background:#d9d5e4;color:#fff}
+#hd .nt{font-size:11px;font-weight:700;color:var(--ink2);font-variant-numeric:tabular-nums}
+#hd .bar{width:4px;height:20px;border-radius:2px;background:rgba(29,27,36,.12)}
+#hd.hide{opacity:0;pointer-events:none}
+#hd.alert .cnt{animation:pulse 1.8s ease-out infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(107,95,181,.45)}80%,100%{box-shadow:0 0 0 9px rgba(107,95,181,0)}}
+/* 패널 */
+#pn{width:372px;border-radius:24px;padding:20px;transition:transform .55s cubic-bezier(.16,1,.3,1),opacity .35s;opacity:0;max-height:calc(100vh - 32px);overflow:auto}
+body:not(.L) #pn{transform:translateX(calc(100% + 40px))} body.L #pn{transform:translateX(calc(-100% - 40px))}
+#pn.on{transform:none!important;opacity:1}
+#pn::-webkit-scrollbar{width:0}
+.ph{display:flex;align-items:center;gap:10px}
+.ph .t1{font-size:15px;font-weight:800}.ph .t2{font-size:12px;color:var(--mute);margin-top:2px}
+.ph .n{margin-left:auto;text-align:right;line-height:1}.ph .n b{font-size:26px;font-weight:800}.ph .n span{display:block;font-size:11px;color:var(--mute);margin-top:4px}
+.ph select{font-size:12px;border:0;background:rgba(29,27,36,.05);border-radius:8px;padding:3px 6px;color:var(--ink2);margin-top:3px;outline:none}
+.hero{margin-top:16px;border-radius:18px;padding:16px;background:#ece8f8;position:relative;overflow:hidden}
+.hero .l{font-size:11.5px;color:var(--b);font-weight:700}
+.hero .row{display:flex;align-items:flex-end;margin-top:6px}
+.hero .tm{font-size:34px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-1px;line-height:1}
+.hero .cd{margin-left:10px;font-size:13px;color:var(--b);font-weight:700;margin-bottom:3px}
+.hero .nm{font-size:16px;font-weight:800;margin-top:12px}.hero .sb{font-size:12px;color:var(--mute);margin-top:3px}
+.hero .go{position:absolute;right:16px;bottom:16px}
+.hero .prog{position:absolute;left:0;right:0;top:0;height:3px;background:rgba(107,95,181,.12)}.hero .prog i{display:block;height:100%;background:var(--b);transition:width .6s}
+.empty{margin-top:16px;border-radius:18px;padding:22px 16px;background:rgba(29,27,36,.04);text-align:center;font-size:13px;color:var(--mute)}
+.tl{margin-top:12px}
+.it{display:flex;align-items:center;gap:12px;padding:9px 4px}
+.it .d{width:9px;height:9px;border-radius:50%;border:2px solid #cfcbd9;background:#fff;flex-shrink:0;margin-left:4px}
+.it.done .d{background:#9fd1b0;border-color:#9fd1b0}.it.nx .d{border-color:var(--b);background:var(--b)}.it.off .d{border-color:#e3e0ea;background:#e3e0ea}
+.it .tm{width:42px;font-size:13px;color:var(--ink2);font-variant-numeric:tabular-nums}
+.it .w{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.it .nm{font-size:14px;font-weight:700}.it .sc{font-size:12px;color:var(--mute);margin-left:6px}
+.it.done .tm,.it.done .nm,.it.off .tm,.it.off .nm{color:#aaa6b6}
+.it .st{font-size:11.5px;color:var(--mute);white-space:nowrap}
+.btn{font-size:12px;font-weight:700;padding:7px 12px;border-radius:10px;border:0;background:rgba(107,95,181,.11);color:var(--b);cursor:pointer;white-space:nowrap;transition:filter .15s,transform .15s}
+.btn:hover{filter:brightness(.94)}.btn:active{transform:scale(.97)}
+.btn.v{background:rgba(29,27,36,.05);color:#7d7988}
+.btn.p{background:var(--b);color:#fff;font-size:13px;padding:9px 14px;border-radius:12px}
+.btn.p:hover{filter:brightness(1.08)}
+.pf{margin-top:8px;padding-top:12px;border-top:1px solid var(--line);font-size:11.5px;color:var(--mute);display:flex;justify-content:space-between;gap:8px}
+.pf a{color:var(--mute);cursor:pointer;text-decoration:none}.pf a:hover{color:var(--b)}
+.err{color:#c0506a}
+/* 로그인 */
+.lg h1{font-size:16px;font-weight:800;margin:14px 0 4px}.lg p{font-size:12.5px;color:var(--mute);margin:0 0 14px;line-height:1.5}
+.lg input{width:100%;font-size:14px;padding:11px 12px;border:1px solid #e2deeb;border-radius:12px;margin-bottom:8px;background:#fff;outline:none;user-select:text}
+.lg input:focus{border-color:var(--b);box-shadow:0 0 0 3px rgba(107,95,181,.15)}
+.lg .btn.p{width:100%;padding:11px 0;font-size:14px}
+.lg .e{font-size:12.5px;color:#c0506a;min-height:18px;margin-top:6px}
+/* 알림 */
+#ts{bottom:16px;width:356px;border-radius:22px;padding:16px;transform:translateY(130%) scale(.96);opacity:0;transition:transform .6s cubic-bezier(.16,1,.3,1),opacity .45s}
+#ts.on{transform:none;opacity:1}
+/* 패널이 열려 있으면 알림은 잠깐 비켜난다 — 아래쪽 위치에서 둘이 겹쳐서 */
+body.pno #ts.on{opacity:0;transform:translateY(24px);pointer-events:none}
+.th{display:flex;align-items:center;gap:9px;font-size:12.5px;color:var(--ink2);font-weight:700}
+.th .x{margin-left:auto;border:0;background:none;color:#b7b3c2;font-size:18px;line-height:1;cursor:pointer;padding:2px 4px}
+.th .x:hover{color:var(--ink2)}
+.tb2{display:flex;align-items:center;gap:14px;margin-top:14px}
+.ring{position:relative;width:64px;height:64px;flex-shrink:0}
+.ring svg{position:absolute;inset:0;transform:rotate(-90deg)}
+.ring .v{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}
+.ring .v b{font-size:21px;font-weight:800;font-variant-numeric:tabular-nums}.ring .v span{font-size:10px;color:var(--mute);margin-top:3px}
+.tw{min-width:0}
+.tw .t{font-size:13px;color:var(--b);font-weight:800;font-variant-numeric:tabular-nums}
+.tw .n{font-size:19px;font-weight:800;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tw .s{font-size:12.5px;color:var(--mute);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pill{display:inline-block;font-size:10.5px;font-weight:800;padding:2px 7px;border-radius:6px;background:rgba(107,95,181,.12);color:var(--b);margin-left:6px;vertical-align:2px}
+.tbtn{display:flex;gap:8px;margin-top:16px}
+.tbtn .btn{flex:1;padding:11px 0;font-size:13.5px;border-radius:13px}
+.tbtn .btn.g{background:rgba(29,27,36,.06);color:var(--ink2)}
+</style>
+</head>
+<body>
+<div class="side glass hit" id="hd"><div class="cnt z" id="hdN">0</div><div class="nt" id="hdT"></div><div class="bar"></div></div>
+<div class="side glass hit" id="pn"></div>
+<div class="side glass hit" id="ts"></div>
+<script>
+/* ===== 서버 ===== 홈페이지와 같은 Supabase·같은 공개 키. 로그인 확인은 서버 함수(jls_login)가 한다 */
+const SITE='https://varon2026.github.io/jls-integrated/';
+const SB_URL='https://hplndiuoohantbalixwu.supabase.co';
+const SB_KEY='sb_publishable_xO8KB46SzMx8KeuEE-OVSw_su22mv9X';
+const H={apikey:SB_KEY,Authorization:'Bearer '+SB_KEY};
+const LS='jlsw_session', LS_BR='jlsw_branch', LS_AL='jlsw_alerted';
+const ALERT_MIN=10;                  // 시험 몇 분 전에 알림을 띄울지
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+/* 프로그램(preload.js)이 window.jw 를 넣어 준다. 같은 이름으로 다시 선언하면 프로그램 안에서 스크립트 전체가 멈춰서 JW 로 받는다 */
+const JW=window.jw||{hit(){},open(u){window.open(u)},pos:async()=>'right',on(){}};
+async function api(path,opt){ const r=await fetch(SB_URL+'/rest/v1/'+path,Object.assign({headers:H},opt||{})); if(!r.ok) throw new Error('서버 '+r.status); return r.json(); }
+const ls={get(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} }, del(k){ try{ localStorage.removeItem(k); }catch(e){} }};
+
+let ses=ls.get(LS,null), pickBr=ls.get(LS_BR,''), branches=[], rows=[], doneIds=new Set(), tomorrowN=0, lastAt=null, loadErr='', pos='right';
+
+/* ===== 날짜·글자 ===== */
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const DOW='일월화수목금토';
+function mins(t){ const m=String(t||'').match(/(\d{1,2}):(\d{2})/); return m?(+m[1])*60+(+m[2]):null; }
+const nowMin=()=>{ const d=new Date(); return d.getHours()*60+d.getMinutes(); };
+function untilTxt(m){ if(m<=0) return '지금'; if(m<60) return m+'분 뒤'; const h=Math.floor(m/60), r=m%60; return h+'시간'+(r?' '+r+'분':'')+' 뒤'; }
+function schoolLine(r){ const sc=String(r.school||'').trim().replace(/등학교$/,'').replace(/학교$/,''), g0=String(r.grade||'').replace(/학년$/,'');
+  const g=sc?g0.replace(/^(초등|중등|초|중|고등|고)/,''):g0.replace(/^초등/,'초').replace(/^중등/,'중');
+  return [sc,g].filter(Boolean).join(' '); }
+const typeOf=r=>{ const t=String(r.exam_type||'').toUpperCase(); return t==='CHESS'||t==='ACE'?t:''; };
+const brName=id=>{ const b=branches.find(x=>x.id===id); return b?String(b.name).replace(/분원$/,''):''; };
+const isAdmin=()=>ses&&ses.role==='admin';
+const curBranch=()=>isAdmin()?pickBr:(ses&&ses.branchId)||'';
+const active=()=>rows.filter(r=>r.status!=='noshow'&&r.status!=='parent_only');
+const isDone=r=>doneIds.has(r.id);
+/* 다음 시험 = 채점·응시 처리 안 된 예약 중 시작 20분 안 지난 첫 번째 */
+function nextExam(){ const nm=nowMin(); return active().find(r=>!isDone(r)&&r.status!=='attended'&&mins(r.reserved_time)!=null&&mins(r.reserved_time)>=nm-20); }
+/* 채점 화면 주소 — 통합관리 app.js 의 boot 가 ?lt=예약 ?wu=계정 을 받아 그 학생 채점 화면(끝났으면 성적표)으로 보낸다 */
+const scoreUrl=r=>SITE+'index.html?lt='+encodeURIComponent(r.id)+'&wu='+encodeURIComponent(ses.userId);
+function openScore(id){ const r=rows.find(x=>String(x.id)===String(id)); if(r) JW.open(scoreUrl(r)); }
+
+/* ===== 데이터 ===== */
+async function load(){
+  if(!ses) return;
+  const d=new Date(), today=ymd(d), t2=new Date(d); t2.setDate(t2.getDate()+1); const tom=ymd(t2);
+  const br=curBranch(), brQ=br?'&branch_id=eq.'+encodeURIComponent(br):'';
+  try{
+    if(!branches.length) branches=await api('branches?select=id,name&order=name');
+    const list=await api('level_test_reservations?select=id,branch_id,student_name,school,grade,reserved_date,reserved_time,status,exam_type'
+      +'&reserved_date=in.('+today+','+tom+')&status=neq.canceled'+brQ+'&order=reserved_time');
+    rows=list.filter(r=>r.reserved_date===today).sort((a,b)=>(mins(a.reserved_time)??9999)-(mins(b.reserved_time)??9999));
+    tomorrowN=list.filter(r=>r.reserved_date===tom&&r.status!=='noshow').length;
+    doneIds=new Set();
+    if(rows.length){ const res=await api('level_test_results?select=reservation_id&reservation_id=in.('+rows.map(r=>r.id).join(',')+')'); res.forEach(x=>doneIds.add(x.reservation_id)); }
+    loadErr=''; lastAt=new Date();
+  }catch(e){ loadErr='불러오지 못했어요'; }
+  draw(); checkAlarm();
+}
+
+/* ===== 손잡이·패널 ===== */
+let pnOpen=false, closeT=null;
+function handleTop(){ const h=window.innerHeight; const t=Math.round(h*(pos.indexOf('low')>0?0.70:0.40)); return Math.min(t,h-300); }   // 아래 위치여도 알림(아래 약 240px)과 안 겹치게
+function layout(){
+  document.body.classList.toggle('L',pos.indexOf('left')===0);
+  const hd=$('hd'), pn=$('pn'), h=window.innerHeight, ht=handleTop();
+  hd.style.top=(ht-50)+'px';
+  const ph=pn.offsetHeight||520;
+  pn.style.top=Math.max(16,Math.min(h-ph-16,ht-ph/2))+'px';
+}
+function openPanel(){ clearTimeout(closeT); if(pnOpen) return; pnOpen=true; document.body.classList.add('pno'); $('pn').classList.add('on'); $('hd').classList.add('hide'); }
+function closePanelSoon(){ clearTimeout(closeT); closeT=setTimeout(()=>{ if(!ses) return; const f=document.activeElement; if(f&&f.tagName==='SELECT'&&$('pn').contains(f)) return; pnOpen=false; document.body.classList.remove('pno'); $('pn').classList.remove('on'); $('hd').classList.remove('hide'); },380); }
+function drawHandle(){
+  const nx=nextExam(), left=active().filter(r=>!isDone(r)&&r.status!=='attended').length;
+  $('hdN').textContent=ses?left:'!'; $('hdN').classList.toggle('z',!ses||!left);
+  $('hdT').textContent=nx?nx.reserved_time:'';
+  $('hd').classList.toggle('alert',!!(nx&&mins(nx.reserved_time)-nowMin()<=ALERT_MIN));
+}
+function draw(){
+  drawHandle();
+  if(!ses){ if(!$('lid')) drawLogin(); layout(); return; }   // 입력 중인 로그인 칸을 20초마다 지우지 않게
+  const d=new Date(), nm=nowMin(), act=active(), nx=nextExam();
+  const left=act.filter(r=>!isDone(r)&&r.status!=='attended').length;
+  const showBr=isAdmin()&&!pickBr;
+  const head='<div class="ph"><div class="ic">'+CLOCK+'</div><div style="min-width:0"><div class="t1">오늘의 레벨테스트</div>'
+    +(isAdmin()?'<select id="brSel"><option value="">전 분원</option>'+branches.map(b=>'<option value="'+esc(b.id)+'"'+(b.id===pickBr?' selected':'')+'>'+esc(b.name)+'</option>').join('')+'</select>'
+      :'<div class="t2">'+esc(brName(curBranch())?brName(curBranch())+'분원 · ':'')+(d.getMonth()+1)+'월 '+d.getDate()+'일 '+DOW[d.getDay()]+'요일</div>')
+    +'</div><div class="n"><b>'+left+'</b><span>남음 / '+act.length+'명</span></div></div>';
+  let hero;
+  if(nx){ const m=mins(nx.reserved_time)-nm, pc=Math.max(4,Math.min(100,100-(m/60)*100));
+    hero='<div class="hero"><div class="prog"><i style="width:'+pc+'%"></i></div><div class="l">다음 시험</div><div class="row"><span class="tm">'+esc(nx.reserved_time)+'</span><span class="cd">'+untilTxt(m)+'</span></div>'
+      +'<div class="nm">'+esc(nx.student_name)+'</div><div class="sb">'+esc([schoolLine(nx),typeOf(nx),showBr?brName(nx.branch_id):''].filter(Boolean).join(' · '))+'</div>'
+      +'<button class="btn p go" data-go="'+esc(nx.id)+'">채점하기</button></div>';
+  } else hero='<div class="empty">'+(rows.length?'오늘 남은 시험이 없어요':'오늘은 레벨테스트 예약이 없어요')+'</div>';
+  const list=rows.length?'<div class="tl">'+rows.map(r=>{
+      const off=r.status==='noshow'||r.status==='parent_only', done=isDone(r);
+      const cls=done?'done':off?'off':(nx&&nx.id===r.id?'nx':'');
+      const right=off?'<span class="st">'+(r.status==='noshow'?'노쇼':'학부모 상담')+'</span>'
+        :done?'<button class="btn v" data-go="'+esc(r.id)+'">성적표</button>'
+        :(r.status==='attended'?'<span class="st" style="color:var(--b)">채점 전</span>':'')+'<button class="btn" data-go="'+esc(r.id)+'">채점</button>';
+      return '<div class="it '+cls+'"><span class="d"></span><span class="tm">'+esc(r.reserved_time||'')+'</span><span class="w"><span class="nm">'+esc(r.student_name)+'</span><span class="sc">'+esc(schoolLine(r)+(showBr?' · '+brName(r.branch_id):''))+'</span></span>'+right+'</div>';
+    }).join('')+'</div>':'';
+  const upd=lastAt?pad(lastAt.getHours())+':'+pad(lastAt.getMinutes())+' 업데이트':'';
+  const foot='<div class="pf"><span>'+(loadErr?'<span class="err">'+esc(loadErr)+'</span>':'내일 '+tomorrowN+'명 예약')+'</span><span><a id="rf">'+upd+'</a> · <a id="home">홈페이지 열기</a></span></div>';
+  $('pn').innerHTML=head+hero+list+foot;
+  const bs=$('brSel'); if(bs) bs.onchange=()=>{ pickBr=bs.value; ls.set(LS_BR,pickBr); load(); };
+  $('rf').onclick=load; $('home').onclick=()=>JW.open(SITE);
+  $('pn').querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>openScore(b.dataset.go));
+  layout();
+}
+function drawLogin(msg){
+  $('pn').innerHTML='<div class="lg"><div class="ph"><div class="ic">'+CLOCK+'</div><div><div class="t1">레벨테스트 위젯</div><div class="t2">정상어학원 통합관리</div></div></div>'
+    +'<h1>로그인</h1><p>통합관리 계정으로 한 번만 로그인하면 이 컴퓨터에서 계속 기억해요</p>'
+    +'<input id="lid" placeholder="아이디" autocomplete="username"><input id="lpw" type="password" placeholder="비밀번호" autocomplete="current-password">'
+    +'<button class="btn p" id="lbtn">로그인</button><div class="e" id="lerr">'+esc(msg||'')+'</div></div>';
+  $('lpw').addEventListener('keydown',e=>{ if(e.key==='Enter') login(); });
+  $('lid').addEventListener('keydown',e=>{ if(e.key==='Enter') $('lpw').focus(); });
+  $('lbtn').onclick=login;
+  openPanel();
+}
+async function login(){
+  const u=$('lid').value.trim(), p=$('lpw').value;
+  if(!u||!p){ $('lerr').textContent='아이디와 비밀번호를 입력하세요'; return; }
+  $('lbtn').disabled=true; $('lbtn').textContent='확인 중…';
+  try{
+    const row=await api('rpc/jls_login',{method:'POST',headers:Object.assign({'Content-Type':'application/json'},H),body:JSON.stringify({p_login:u,p_password:p})});
+    if(!row||!row.id){ $('lbtn').disabled=false; $('lbtn').textContent='로그인'; $('lerr').textContent='아이디 또는 비밀번호가 올바르지 않습니다'; return; }
+    ses={userId:row.id,username:row.username,role:row.role,branchId:row.branch_id};   // 비밀번호는 저장하지 않는다
+    ls.set(LS,ses); branches=[]; await load(); closePanelSoon();
+  }catch(e){ $('lbtn').disabled=false; $('lbtn').textContent='로그인'; $('lerr').textContent='서버에 연결하지 못했어요. 인터넷을 확인해 주세요'; }
+}
+function logout(){ if(!confirm('이 컴퓨터에서 위젯 로그인을 해제할까요?')) return; ls.del(LS); ses=null; rows=[]; hideToast(); draw(); }
+
+/* ===== 알림 ===== 시험 10분 전에 한 번. '5분 뒤 알림'은 5분 뒤 다시, ×는 그 시험은 다시 안 띄움(오늘만 기억) */
+let toastId=null, snooze={};
+function alerted(){ const a=ls.get(LS_AL,{}); const t=ymd(new Date()); return a.d===t?a:{d:t,ids:[]}; }
+function markAlerted(id){ const a=alerted(); if(a.ids.indexOf(String(id))<0) a.ids.push(String(id)); ls.set(LS_AL,a); }
+function checkAlarm(){
+  if(!ses) return;
+  const nm=nowMin(), a=alerted(), t=Date.now();
+  if(toastId){ const r=rows.find(x=>String(x.id)===String(toastId)); if(!r||isDone(r)||r.status==='attended'||mins(r.reserved_time)<nm-15){ hideToast(); } else { drawToast(r); return; } }
+  const r=active().find(r=>{ const m=mins(r.reserved_time); if(m==null||isDone(r)||r.status==='attended') return false;
+    const left=m-nm; if(left>ALERT_MIN||left<-5) return false;
+    if(snooze[r.id]) return t>=snooze[r.id];
+    return a.ids.indexOf(String(r.id))<0; });
+  if(r){ delete snooze[r.id]; showToast(r); }
+}
+function drawToast(r){
+  const left=Math.max(0,mins(r.reserved_time)-nowMin()), C=176, off=C*(1-Math.min(1,left/ALERT_MIN));
+  $('ts').innerHTML='<div class="th"><div class="ic">'+CLOCK+'</div>레벨테스트<button class="x" id="tx" title="닫기">×</button></div>'
+    +'<div class="tb2"><div class="ring"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="28" fill="none" stroke="rgba(29,27,36,.08)" stroke-width="5"/><circle cx="32" cy="32" r="28" fill="none" stroke="#6b5fb5" stroke-width="5" stroke-linecap="round" stroke-dasharray="'+C+'" stroke-dashoffset="'+off+'"/></svg>'
+    +'<div class="v"><b>'+(left||'지금')+'</b><span>'+(left?'분 뒤':'시작')+'</span></div></div>'
+    +'<div class="tw"><div class="t">'+esc(r.reserved_time)+' 시작</div><div class="n">'+esc(r.student_name)+(typeOf(r)?'<span class="pill">'+typeOf(r)+'</span>':'')+'</div>'
+    +'<div class="s">'+esc([schoolLine(r)+(r.grade?'학년':''),brName(r.branch_id)?brName(r.branch_id)+'분원':''].filter(Boolean).join(' · '))+'</div></div></div>'
+    +'<div class="tbtn"><button class="btn g" id="tz">5분 뒤 알림</button><button class="btn p" id="tg">채점하기</button></div>';
+  $('tx').onclick=()=>{ hideToast(); };
+  $('tz').onclick=()=>{ snooze[r.id]=Date.now()+5*60000; hideToast(true); };
+  $('tg').onclick=()=>{ openScore(r.id); hideToast(); };
+}
+function showToast(r){ toastId=r.id; markAlerted(r.id); drawToast(r); requestAnimationFrame(()=>$('ts').classList.add('on')); chime(); }
+function hideToast(){ toastId=null; $('ts').classList.remove('on'); }
+/* 알림 소리 — 작고 짧은 두 음. 파일 없이 브라우저가 만든다 */
+function chime(){ try{ const A=new (window.AudioContext||window.webkitAudioContext)(); [[880,0],[1320,.16]].forEach(([f,t0])=>{ const o=A.createOscillator(), g=A.createGain(); o.type='sine'; o.frequency.value=f; g.gain.setValueAtTime(0,A.currentTime+t0); g.gain.linearRampToValueAtTime(.12,A.currentTime+t0+.02); g.gain.exponentialRampToValueAtTime(.0001,A.currentTime+t0+.5); o.connect(g).connect(A.destination); o.start(A.currentTime+t0); o.stop(A.currentTime+t0+.55); }); setTimeout(()=>A.close(),1200); }catch(e){} }
+
+const CLOCK='<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>';
+
+/* ===== 마우스 ===== 투명한 곳은 클릭이 뒤 창으로 빠지게, 손잡이·패널·알림 위에서만 클릭을 받는다 */
+let lastHit=null;
+function setHit(on){ if(on!==lastHit){ lastHit=on; JW.hit(on); } }
+document.addEventListener('mousemove',e=>{ const el=document.elementFromPoint(e.clientX,e.clientY); const h=el&&el.closest('.hit');
+  setHit(!!h || (!ses&&pnOpen));
+  if(h&&(h.id==='hd'||h.id==='pn')) openPanel(); else if(pnOpen) closePanelSoon(); });
+document.addEventListener('mouseleave',()=>{ setHit(!ses&&pnOpen); if(pnOpen) closePanelSoon(); });
+
+/* ===== 시작 ===== */
+JW.on('pos',p=>{ pos=p||'right'; layout(); });
+JW.on('refresh',()=>load());
+JW.on('logout',()=>logout());
+JW.on('peek',()=>{ openPanel(); setTimeout(()=>{ if(lastHit===false||lastHit===null) closePanelSoon(); },4000); });
+window.addEventListener('resize',layout);
+(async()=>{ try{ pos=await JW.pos()||'right'; }catch(e){}
+  draw(); if(ses) load();
+  setInterval(load,2*60*1000);                                         // 2분마다 새로 읽기
+  let day=ymd(new Date());
+  setInterval(()=>{ const d=ymd(new Date()); if(d!==day){ day=d; load(); } else { if(!pnOpen||document.activeElement.tagName!=='SELECT') draw(); checkAlarm(); } },20*1000);
+})();
+</script>
+</body>
+</html>
