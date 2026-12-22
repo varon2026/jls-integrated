@@ -3534,7 +3534,7 @@ async function bgLinkOpen(d){
   var br=currentBranch,amt=Number(d.amt)||0,r=Object.assign({},finSemRange(d.sem)||{});
   /* 학기 시작 전에 미리 받은 교재비도 있어서(서수원 가을 — 8/27~28) 학기 시작 3주 전부터 찾는다 */
   if(r.from){var f=new Date(r.from);f.setDate(f.getDate()-21);r.from=f.toISOString().slice(0,10);}
-  var q='select=id,tx_datetime,deposit,counterpart,summary,memo,skip_reason&branch=eq.'+encodeURIComponent(br)+'&deposit=gt.0&order=tx_datetime.desc';
+  var q='select=id,tx_datetime,deposit,counterpart,summary,memo,skip_reason,skip_amount&branch=eq.'+encodeURIComponent(br)+'&deposit=gt.0&order=tx_datetime.desc';
   if(r.from) q+='&tx_datetime=gte.'+r.from.replace(/-/g,'.');
   if(r.to) q+='&tx_datetime=lte.'+r.to.replace(/-/g,'.')+'%2099';
   var txs,used;
@@ -3544,7 +3544,7 @@ async function bgLinkOpen(d){
   }catch(e){toast('계좌 내역을 못 불러왔어요: '+e.message,false);return;}
   if(!Array.isArray(txs)) txs=[];
   var usedAmt={};(used||[]).forEach(function(u){usedAmt[u.bank_tx_id]=(usedAmt[u.bank_tx_id]||0)+Number(u.paid_amount||0);});
-  var list=txs.filter(function(t){return !bkBankOut(t);}).map(function(t){
+  var list=bkBankAdj(txs).map(function(t){
     var left=Number(t.deposit||0)-(usedAmt[t.id]||0);
     return {id:t.id,date:_bgTxDate(t.tx_datetime),cp:t.counterpart||'',dep:Number(t.deposit||0),left:left,
       hit:_bgNameHit(d.name,t.counterpart||''),same:left===amt};
@@ -3854,12 +3854,12 @@ async function bankGate(items){
   var loT=_bgShift(lo,-BANK_GATE_DAYS).replace(/-/g,'.'),hiT=_bgShift(hi,BANK_GATE_DAYS+1).replace(/-/g,'.');
   var txs=[],lastUp='';
   try{
-    txs=await sbGetAll('bk_bank_transactions','select=id,tx_datetime,deposit,counterpart,summary,memo,skip_reason&branch=eq.'+encodeURIComponent(br)+'&deposit=gt.0&tx_datetime=gte.'+encodeURIComponent(loT)+'&tx_datetime=lt.'+encodeURIComponent(hiT)+'&order=tx_datetime.asc');
+    txs=await sbGetAll('bk_bank_transactions','select=id,tx_datetime,deposit,counterpart,summary,memo,skip_reason,skip_amount&branch=eq.'+encodeURIComponent(br)+'&deposit=gt.0&tx_datetime=gte.'+encodeURIComponent(loT)+'&tx_datetime=lt.'+encodeURIComponent(hiT)+'&order=tx_datetime.asc');
     var lu=await sbGet('bk_bank_transactions','select=tx_datetime&branch=eq.'+encodeURIComponent(br)+'&tx_datetime=like.20*&order=tx_datetime.desc&limit=1');
     lastUp=Array.isArray(lu)&&lu[0]?_bgTxDate(lu[0].tx_datetime):'';
   }catch(e){toast('계좌 내역을 못 불러왔어요: '+e.message,false);return null;}
   if(!Array.isArray(txs)) txs=[];
-  txs=txs.filter(function(r){return !bkBankOut(r);});
+  txs=bkBankAdj(txs);
   var used={};
   if(txs.length){
     var ids=txs.map(function(t){return t.id;});
@@ -6113,21 +6113,21 @@ function finBankRange(sem){
   return sem?finSemRange(sem):null;
 }
 async function finLoadBank(br,range){
-  var q='select=id,tx_datetime,counterpart,deposit,summary,memo,skip_reason&branch=eq.'+encodeURIComponent(br)+'&deposit=gt.0&tx_datetime=like.20*&order=tx_datetime.desc';
+  var q='select=id,tx_datetime,counterpart,deposit,summary,memo,skip_reason,skip_amount&branch=eq.'+encodeURIComponent(br)+'&deposit=gt.0&tx_datetime=like.20*&order=tx_datetime.desc';
   if(range&&range.from) q+='&tx_datetime=gte.'+range.from.replace(/-/g,'.');
   if(range&&range.to) q+='&tx_datetime=lte.'+range.to.replace(/-/g,'.')+'%2099';
-  try{var d=await sbGetAll('bk_bank_transactions',q);return Array.isArray(d)?d.filter(function(r){return !bkBankOut(r);}):d;}catch(e){console.warn('통장 입금 조회 실패',e);return null;}
+  try{var d=await sbGetAll('bk_bank_transactions',q);return Array.isArray(d)?bkBankAdj(d):d;}catch(e){console.warn('통장 입금 조회 실패',e);return null;}
 }
 function _finMD(d){d=String(d||'').replace(/\./g,'-');return d.slice(5,7).replace(/^0/,'')+'/'+d.slice(8,10).replace(/^0/,'');}
-async function bankSkipMark(id){
+async function bankSkipMark(id,part){
   var why=prompt('학생 입금이 아닌 이유를 적어 주세요\n(통장 입금액·차이에서 빠지고, 통장 내역에는 그대로 남아요)','잘못 입금 — 다른 계좌로 돌려줌');
   if(why==null) return; why=why.trim()||'학생 입금 아님';
-  try{await sbPatch('bk_bank_transactions','id=eq.'+id,{skip_reason:why});}catch(e){alert('저장 실패: '+(e.message||e));return;}
+  try{await sbPatch('bk_bank_transactions','id=eq.'+id,{skip_reason:why,skip_amount:part||null});}catch(e){alert('저장 실패: '+(e.message||e));return;}
   await loadFinanceSummary(); await showBankDiff();
 }
 async function bankSkipUndo(id){
   if(!confirm('다시 학생 입금으로 셀까요?')) return;
-  try{await sbPatch('bk_bank_transactions','id=eq.'+id,{skip_reason:null});}catch(e){alert('저장 실패: '+(e.message||e));return;}
+  try{await sbPatch('bk_bank_transactions','id=eq.'+id,{skip_reason:null,skip_amount:null});}catch(e){alert('저장 실패: '+(e.message||e));return;}
   await loadFinanceSummary(); await showBankDiff();
 }
 async function showBankDiff(){
@@ -6166,7 +6166,7 @@ async function showBankDiff(){
     var rowsB=onlyBank.map(function(x){return tr(_finMD(x.t.tx_datetime)+' '+escapeHtml(x.t.counterpart||'(이름 없음)')+wdHint(x),x.left.toLocaleString()+(x.left!==Number(x.t.deposit)?' <span style="color:#999;font-size:11px">(입금 '+Number(x.t.deposit).toLocaleString()+')</span>':'')+(mine?' <button class="btn btn-g btn-sm" style="margin-left:6px;padding:2px 8px;font-size:11.5px" onclick="bankSkipMark('+x.t.id+')">학생 입금 아님</button>':''));}).join('');
     var skipped=[];
     try{
-      var r1=fb.range||{};var sq='select=id,tx_datetime,counterpart,deposit,skip_reason&branch=eq.'+encodeURIComponent(br)+'&skip_reason=not.is.null&order=tx_datetime.desc';
+      var r1=fb.range||{};var sq='select=id,tx_datetime,counterpart,deposit,skip_reason,skip_amount&branch=eq.'+encodeURIComponent(br)+'&skip_reason=not.is.null&order=tx_datetime.desc';
       if(r1.from) sq+='&tx_datetime=gte.'+r1.from.replace(/-/g,'.');
       if(r1.to) sq+='&tx_datetime=lte.'+r1.to.replace(/-/g,'.')+'%2099';
       skipped=await sbGetAll('bk_bank_transactions',sq)||[];
@@ -6210,7 +6210,9 @@ async function showBankDiff(){
         var diff=g.b-g.p;
         var bankTxt=g.banks.map(function(x){return _finMD(x.t.tx_datetime)+' '+escapeHtml(x.t.counterpart||'(이름 없음)')+wdHint(x);}).join('<br>')||'<span style="color:#aaa">없음</span>';
         var payTxt=g.pays.length?g.pays.map(function(q){return Number(q.paid_amount||0).toLocaleString();}).join(' + '):'<span style="color:#aaa">없음</span>';
-        var btn=(mine&&!g.pays.length&&g.banks.length===1)?' <button class="btn btn-g btn-sm" style="margin-left:4px;padding:2px 8px;font-size:11.5px" onclick="bankSkipMark('+g.banks[0].t.id+')">학생 입금 아님</button>':'';
+        /* 입금 일부가 이미 다른 학생 교재비로 쓰였으면 남은 금액만 뺀다(안정훈.세훈 24,500 중 8,500) */
+        var _b0=g.banks[0],_part=_b0&&_b0.left<Number(_b0.t.deposit)?_b0.left:0;
+        var btn=(mine&&!g.pays.length&&g.banks.length===1&&!_b0.t._skipPart)?' <button class="btn btn-g btn-sm" style="margin-left:4px;padding:2px 8px;font-size:11.5px" onclick="bankSkipMark('+_b0.t.id+','+_part+')">'+(_part?_part.toLocaleString()+'원만 학생 입금 아님':'학생 입금 아님')+'</button>':'';
         return '<tr><td style="'+td+';font-weight:600">'+(g.name?escapeHtml(g.name):'<span style="color:#aaa;font-weight:400">처리 없음</span>')+(g.pays.length?'<div style="font-size:11.5px;color:#999;font-weight:400">'+g.pays.map(function(q){return _finMD(q.paid_date);}).join(', ')+' 처리</div>':'')+'</td>'
           +'<td style="'+td+'">'+bankTxt+'</td>'
           +'<td style="'+td+';text-align:right">'+(g.banks.length?g.b.toLocaleString():'-')+'</td>'
@@ -6224,8 +6226,8 @@ async function showBankDiff(){
       +pairTable
       +((fb.other&&fb.other.length)?'<div style="margin-top:14px;background:#f7f7fa;border-radius:12px;padding:14px 16px"><div style="display:flex;justify-content:space-between;font-weight:700;font-size:14px;margin-bottom:8px"><span>다른 학기 교재비로 처리된 입금 <span style="font-weight:400;color:#7a7a8a;font-size:12px">이 기간에 들어왔지만 다른 학기 납입이라 차이에서 뺐어요</span></span><span>'+fb.other.length+'건 · '+fb.other.reduce(function(a,p){return a+Number(p.paid_amount||0);},0).toLocaleString()+'원</span></div><table style="width:100%;border-collapse:collapse;font-size:13px">'
         +fb.other.map(function(p){return tr(_finMD(p._tx.tx_datetime)+' '+escapeHtml(p._tx.counterpart||'')+' <span style="color:#7a7a8a;font-size:12px">→ '+escapeHtml(nm[p.student_id]||p.student_name||p.student_id||'-')+' · '+escapeHtml(p.semester||'학기 없음')+'</span>',Number(p.paid_amount||0).toLocaleString());}).join('')+'</table></div>':'')
-      +(skipped.length?'<div style="margin-top:14px;background:#f7f7fa;border-radius:12px;padding:14px 16px"><div style="display:flex;justify-content:space-between;font-weight:700;font-size:14px;margin-bottom:8px"><span>학생 입금 아님으로 뺀 입금</span><span>'+skipped.length+'건 · '+skipped.reduce(function(a,t){return a+Number(t.deposit||0);},0).toLocaleString()+'원</span></div><table style="width:100%;border-collapse:collapse;font-size:13px">'
-        +skipped.map(function(t){return tr(_finMD(t.tx_datetime)+' '+escapeHtml(t.counterpart||'')+' <span style="color:#7a7a8a;font-size:12px">'+escapeHtml(t.skip_reason)+'</span>',Number(t.deposit||0).toLocaleString()+(mine?' <button class="btn btn-g btn-sm" style="margin-left:6px;padding:2px 8px;font-size:11.5px" onclick="bankSkipUndo('+t.id+')">되돌리기</button>':''));}).join('')+'</table></div>':'')
+      +(skipped.length?'<div style="margin-top:14px;background:#f7f7fa;border-radius:12px;padding:14px 16px"><div style="display:flex;justify-content:space-between;font-weight:700;font-size:14px;margin-bottom:8px"><span>학생 입금 아님으로 뺀 입금</span><span>'+skipped.length+'건 · '+skipped.reduce(function(a,t){return a+(Number(t.skip_amount)>0?Number(t.skip_amount):Number(t.deposit||0));},0).toLocaleString()+'원</span></div><table style="width:100%;border-collapse:collapse;font-size:13px">'
+        +skipped.map(function(t){var sa=Number(t.skip_amount)>0?Number(t.skip_amount):Number(t.deposit||0);return tr(_finMD(t.tx_datetime)+' '+escapeHtml(t.counterpart||'')+' <span style="color:#7a7a8a;font-size:12px">'+escapeHtml(t.skip_reason)+(sa<Number(t.deposit)?' (입금 '+Number(t.deposit).toLocaleString()+'원 중)':'')+'</span>',sa.toLocaleString()+(mine?' <button class="btn btn-g btn-sm" style="margin-left:6px;padding:2px 8px;font-size:11.5px" onclick="bankSkipUndo('+t.id+')">되돌리기</button>':''));}).join('')+'</table></div>':'')
       +((fb.outside&&fb.outside.length)?'<div style="margin-top:14px;background:#f7f7fa;border-radius:12px;padding:14px 16px"><div style="display:flex;justify-content:space-between;font-weight:700;font-size:14px;margin-bottom:8px"><span>기간 밖에 들어온 이번 학기 교재비 <span style="font-weight:400;color:#7a7a8a;font-size:12px">통장 기간 밖 입금이라 차이에서 뺐어요</span></span><span>'+fb.outside.length+'건 · '+fb.outside.reduce(function(a,p){return a+Number(p.paid_amount||0);},0).toLocaleString()+'원</span></div><div style="max-height:240px;overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:13px">'
         +fb.outside.slice().sort(function(x,y){return String(x._tx.tx_datetime||'').localeCompare(String(y._tx.tx_datetime||''));}).map(function(p){return tr((p._tx.tx_datetime?_finMD(p._tx.tx_datetime)+' ':'')+escapeHtml(p._tx.counterpart||'')+' <span style="color:#7a7a8a;font-size:12px">→ '+escapeHtml(nm[p.student_id]||p.student_name||p.student_id||'-')+'</span>',Number(p.paid_amount||0).toLocaleString());}).join('')+'</table></div></div>':'')
       +'<div style="margin-top:14px;text-align:center;font-size:13.5px;color:#555;background:#fbf6ef;border-radius:10px;padding:10px">'+sumB.toLocaleString()+' − '+sumP.toLocaleString()+' = <b>'+(sumB-sumP).toLocaleString()+'원</b></div>'
@@ -6672,7 +6674,15 @@ function showFinanceDetail(type){
    이미 저장된 줄은 지우지 않고 목록·통장 입금액·입금 짝 후보에서만 뺀다(bkBankSkip). */
 /* 사람이 '학생 입금 아님'으로 뺀 줄(skip_reason, 2026-12-22) — 잘못 들어와 다른 계좌로 돌려준 돈(서수원 9/21 한서연·안정훈 8,500원).
    통장 내역 목록에는 그대로 두고, 통장 입금액·차이·입금처리 짝 후보에서만 뺀다. */
-function bkBankOut(r){return bkBankSkip(r)||!!(r&&r.skip_reason);}
+function bkBankOut(r){return bkBankSkip(r)||!!(r&&r.skip_reason&&!(Number(r.skip_amount)>0&&Number(r.skip_amount)<Number(r.deposit)));}
+/* 입금 일부만 학생 입금이 아닌 경우(서수원 9/21 '안정훈.세훈' 24,500원 = 안세훈 교재비 16,000 + 잘못 입금 8,500).
+   skip_amount 만큼 입금액을 줄여서 쓴다(2026-12-22). 예전엔 줄 전체를 빼서 안세훈 처리 16,000원이 '통장 없음'이 됐다. */
+function bkBankAdj(rows){
+  return (rows||[]).filter(function(r){return !bkBankOut(r);}).map(function(r){
+    if(r.skip_reason&&Number(r.skip_amount)>0){r=Object.assign({},r,{deposit:Number(r.deposit)-Number(r.skip_amount),_skipPart:Number(r.skip_amount)});}
+    return r;
+  });
+}
 function bkBankSkip(r){
   if(!r)return false;
   var sm=String(r.summary||''),t=String(r.counterpart||'')+' '+String(r.memo||'');
