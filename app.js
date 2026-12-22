@@ -4595,9 +4595,37 @@ async function ltResCalc(rid){
   const areas=ltSecsOf(exam,true,key.length).map(s=>({n:s[0],ok:objective.results.filter(x=>x.no>=s[1]&&x.no<=s[2]&&x.correct).length,max:s[2]-s[1]+1}));
   const sess={memberCode:r.student_code||'',name:r.student_name||'',school:r.school||'',grade:r.grade||'',testDate:day,examName:exam,
     totalScore:total,assignedLevel:level,objective,grammar:{results:[],totalCorrect:0,totalCount:0,totalScore:0},rubrics:{speaking,writing},dataVersion:'v2'};
-  return {ok:true,total,auto,level,opts,objective,areas,blank,wc,wtype:pk.wtype,sess,answered:ua.filter(Boolean).length,n:key.length,
+  const bands=ltBands((w.eval('CHESS_LEVEL_TABLE_V2')||{})[String(exam).toUpperCase()]);
+  return {ok:true,total,auto,level,opts,objective,areas,blank,wc,wtype:pk.wtype,sess,bands,answered:ua.filter(Boolean).length,n:key.length,
     wrong:objective.results.filter(x=>!x.correct&&String(x.user||'').trim()!=='').map(x=>({no:x.no,user:x.user,answer:x.answer}))};
 }
+/* 레벨 구간 팝업(2026-12-22 남동탄 김유정 비엠님 요청, 대장이 시안 A 선택).
+   레벨은 11/2 에 DSA1·DSA2 를 DSA 하나로 합쳐 보여주는데(chess.js CHESS_LEVEL_TABLE_V2 — 커트라인은 그대로),
+   반을 정할 때 '같은 LSA 라도 1단계 쪽인지 2단계 쪽인지'를 표를 다시 열지 않고 보고 싶다고 해서,
+   같은 이름이 두 번 나오는 구간을 1·2 로 다시 나눠 보여준다. 배정 레벨 값은 안 바꾼다(보여주기만). */
+function ltBands(t){
+  if(!Array.isArray(t)||!t.length) return null;
+  const cnt={}; t.forEach(x=>{ cnt[x[1]]=(cnt[x[1]]||0)+1; }); const seen={};
+  return t.map((x,i)=>{ seen[x[1]]=(seen[x[1]]||0)+1; return {lv:cnt[x[1]]>1?x[1]+seen[x[1]]:x[1], min:x[0], max:t[i+1]?t[i+1][0]-1:100}; });
+}
+function ltBandIdx(bands,s){ let k=0; bands.forEach((x,i)=>{ if(s>=x.min) k=i; }); return k; }
+function ltBandPop(rid){
+  const c=_ltRes[rid]; if(!c||!c.bands) return; ltBandClose();
+  const B=c.bands, s=Number(c.total)||0, k=ltBandIdx(B,s), cur=B[k], nx=B[k+1], pv=B[k-1], W=x=>Math.max(0,(x.max-x.min+1))+'%';
+  const tone=(x,i)=>i===k?'on':(x.lv==='미배정'?'n':(i<k?'a':'b'));
+  const pos=Math.min(100,Math.max(0,s));
+  const h=`<div class="lbp-bg" onclick="ltBandClose()"></div><div class="lbp" role="dialog">
+    <div class="lbp-t">${esc(c.sess.examName)} 시험지 레벨 구간<a onclick="ltBandClose()">닫기</a></div>
+    <div class="lbp-d">본사 배정기준표 커트라인 · 같은 레벨 안에서 1 / 2 단계로 나뉨</div>
+    <div class="lbp-mk" style="left:${pos}%"><b>${esc(String(c.total))}점</b></div>
+    <div class="lbp-bar">${B.map((x,i)=>`<div class="${tone(x,i)}" style="width:${W(x)}">${x.max-x.min>=7?esc(x.lv):''}</div>`).join('')}</div>
+    <div class="lbp-ax"><span style="left:0;transform:none">0</span>${B.slice(1).map(x=>`<span style="left:${x.min}%">${x.min}</span>`).join('')}<span style="left:100%;transform:translateX(-100%)">100</span></div>
+    <table class="lbp-tb">${B.map((x,i)=>`<tr class="${i===k?'on':''}"><td>${esc(x.lv)}${i===k?' · 지금':''}</td><td>${i===B.length-1?x.min+'점 ~':x.min+' ~ '+x.max+'점'}</td></tr>`).join('')}</table>
+    <div class="lbp-gap">${nx?`<div>위 구간(${esc(nx.lv)})까지<b>${nx.min-s}점 모자람</b></div>`:'<div>가장 위 구간<b>위 구간 없음</b></div>'}${pv?`<div>아래 구간(${esc(pv.lv)}) 경계에서<b>${s-cur.min?(s-cur.min)+'점 위':'경계 점수 그대로'}</b></div>`:''}</div></div>`;
+  const d=document.createElement('div'); d.id='ltBandPop'; d.innerHTML=h; document.body.appendChild(d);
+}
+function ltBandClose(){ const e=document.getElementById('ltBandPop'); if(e) e.remove(); }
+document.addEventListener('keydown',e=>{ if(e.key==='Escape') ltBandClose(); });
 function ltResLvl(rid,v){ const c=_ltRes[rid]; if(!c||!c.ok) return; c.level=v; c.sess.assignedLevel=v; const d=ltDraft(rid); d.interview.lvo={auto:c.auto,lv:v}; ltDraftSave(rid); const e=document.getElementById('ltrLv'); if(e) e.textContent=v; const s=document.getElementById('ltrAuto'); if(s) s.textContent=v===c.auto?'자동 배정됨':'직접 변경함 (자동: '+c.auto+')'; }
 function ltResultHtml(rid,pk){
   let c=_ltRes[rid];
@@ -4610,7 +4638,7 @@ function ltResultHtml(rid,pk){
   return `<div class="lsr-kp">
     <div><small>총점</small><b>${c.total}<i>/ 100</i></b></div>
     <div class="lv"><small>배정 레벨 · <span id="ltrAuto">${c.level===c.auto?'자동 배정됨':'직접 변경함 (자동: '+esc(c.auto)+')'}</span></small><b id="ltrLv">${esc(c.level)}</b><br>
-      <select class="lse-sel" onchange="ltResLvl('${rid}',this.value)">${c.opts.map(o=>`<option ${o===c.level?'selected':''}>${esc(o)}</option>`).join('')}</select></div>
+      <select class="lse-sel" onchange="ltResLvl('${rid}',this.value)">${c.opts.map(o=>`<option ${o===c.level?'selected':''}>${esc(o)}</option>`).join('')}</select>${c.bands?`<div class="lsr-sub"><span>세부 ${esc(c.bands[ltBandIdx(c.bands,Number(c.total)||0)].lv)}</span><a onclick="ltBandPop('${rid}')">레벨 구간 보기</a></div>`:''}</div>
     <div><small>객관식</small><b>${c.objective.totalCorrect}<i>/ ${c.n}</i></b></div>
     <div><small>Writing${c.wtype?' (Type'+c.wtype+')':''}</small>${wc&&wc.marked?`<b>A ${wc.A}<i>B ${wc.B} · C ${wc.C}</i></b>`:'<b style="color:#b9b6c8">미입력</b>'}</div></div>
   <div class="lsr-two">
