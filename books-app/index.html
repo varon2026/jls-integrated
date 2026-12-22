@@ -6173,12 +6173,55 @@ async function showBankDiff(){
     }catch(e){}
     var rowsP=onlyPay.map(function(p){return tr(_finMD(p.paid_date)+' '+escapeHtml(nm[p.student_id]||p.student_name||p.student_id||'-'),Number(p.paid_amount||0).toLocaleString());}).join('');
     var pre=fb.range&&fb.range.from&&fb.range.from<BANK_GATE_FROM;
+    /* 학생 한 줄에 '통장 / 처리 / 차이'로 묶는다(2026-12-22 대장: 두 칸으로 나뉘어 같은 학생이 양쪽에 떠서 이해가 안 됨).
+       금액이 달라 짝을 못 붙인 입금과 처리를 이름(한글만, 형제는 성+이름)·날짜(±7일)로 같은 줄에 모은다.
+       못 묶은 것은 혼자 한 줄. 계산은 위 sumB·sumP 와 같아서 합계는 그대로다. */
+    var _hg=function(x){return String(x||'').replace(/[^가-힣]/g,'');};
+    var _dd=function(a,b){return Math.abs((new Date(String(a).slice(0,10).replace(/\./g,'-'))-new Date(String(b).slice(0,10).replace(/\./g,'-')))/864e5);};
+    var groups=[],gBy={};
+    onlyPay.forEach(function(p){var k=p.student_id||p.student_name||('p'+p.id);if(!gBy[k]){gBy[k]={name:nm[p.student_id]||p.student_name||p.student_id||'-',pays:[],banks:[]};groups.push(gBy[k]);}gBy[k].pays.push(p);});
+    var bankLeft=onlyBank.slice();
+    groups.forEach(function(g){
+      var n=_hg(g.name);if(n.length<2) return;
+      bankLeft=bankLeft.filter(function(x){
+        var c=_hg(x.t.counterpart);
+        var hit=c.indexOf(n)>=0||(n.length>=3&&c.indexOf(n.slice(1))>=0&&c.indexOf(n[0])>=0);
+        if(hit&&g.pays.some(function(p){return _dd(p.paid_date,x.t.tx_datetime)<=7;})){g.banks.push(x);return false;}
+        return true;
+      });
+    });
+    bankLeft.forEach(function(x){groups.push({name:'',pays:[],banks:[x]});});
+    groups.forEach(function(g){
+      g.b=g.banks.reduce(function(a,x){return a+x.left;},0);
+      g.p=g.pays.reduce(function(a,q){return a+Number(q.paid_amount||0);},0);
+      g.d=(g.banks[0]?String(g.banks[0].t.tx_datetime):String(g.pays[0].paid_date)).slice(0,10).replace(/\./g,'-');
+      var amts=g.pays.map(function(q){return Number(q.paid_amount||0);});
+      if(!g.pays.length) g.why='입금처리 안 됨 — 입금처리하거나, 잘못 들어온 돈이면 학생 입금 아님으로 빼기';
+      else if(!g.banks.length) g.why='통장에 없음 — 통장 파일이 빠진 날이거나 이름을 다르게 보낸 입금(납입내역 계좌 연결)';
+      else if(g.pays.length>1&&amts.every(function(a){return a===g.b;})) g.why='같은 입금을 '+g.pays.length+'번 처리 — 한 줄 취소';
+      else if(g.p>g.b) g.why='처리가 통장보다 '+(g.p-g.b).toLocaleString()+'원 많음 — 덜 받았으면 처리 금액 고치기';
+      else g.why='통장이 처리보다 '+(g.b-g.p).toLocaleString()+'원 많음 — 더 받은 돈인지 확인';
+    });
+    groups.sort(function(a,b){return b.d.localeCompare(a.d);});
+    var td='padding:9px 8px;border-top:1px solid #ececf2;vertical-align:top';
+    var pairTable='<div style="background:#f7f7fa;border-radius:12px;padding:6px 10px"><table style="width:100%;border-collapse:collapse;font-size:13px">'
+      +'<thead><tr style="color:#7a7a8a;font-size:12px"><th style="text-align:left;padding:8px">학생</th><th style="text-align:left;padding:8px">통장 입금</th><th style="text-align:right;padding:8px">통장</th><th style="text-align:right;padding:8px">처리</th><th style="text-align:right;padding:8px">차이</th><th style="text-align:left;padding:8px">할 일</th></tr></thead><tbody>'
+      +(groups.length?groups.map(function(g){
+        var diff=g.b-g.p;
+        var bankTxt=g.banks.map(function(x){return _finMD(x.t.tx_datetime)+' '+escapeHtml(x.t.counterpart||'(이름 없음)')+wdHint(x);}).join('<br>')||'<span style="color:#aaa">없음</span>';
+        var payTxt=g.pays.length?g.pays.map(function(q){return Number(q.paid_amount||0).toLocaleString();}).join(' + '):'<span style="color:#aaa">없음</span>';
+        var btn=(mine&&!g.pays.length&&g.banks.length===1)?' <button class="btn btn-g btn-sm" style="margin-left:4px;padding:2px 8px;font-size:11.5px" onclick="bankSkipMark('+g.banks[0].t.id+')">학생 입금 아님</button>':'';
+        return '<tr><td style="'+td+';font-weight:600">'+(g.name?escapeHtml(g.name):'<span style="color:#aaa;font-weight:400">처리 없음</span>')+(g.pays.length?'<div style="font-size:11.5px;color:#999;font-weight:400">'+g.pays.map(function(q){return _finMD(q.paid_date);}).join(', ')+' 처리</div>':'')+'</td>'
+          +'<td style="'+td+'">'+bankTxt+'</td>'
+          +'<td style="'+td+';text-align:right">'+(g.banks.length?g.b.toLocaleString():'-')+'</td>'
+          +'<td style="'+td+';text-align:right">'+payTxt+'</td>'
+          +'<td style="'+td+';text-align:right;font-weight:700;color:'+(diff<0?'#c0392b':'#2f7d5b')+'">'+(diff>0?'+':'')+diff.toLocaleString()+'</td>'
+          +'<td style="'+td+';color:#555;font-size:12.5px">'+g.why+btn+'</td></tr>';
+      }).join(''):'<tr><td colspan="6" style="padding:12px 8px;color:#999">없어요 — 통장과 처리가 다 맞아요</td></tr>')
+      +'</tbody></table></div>';
     el.innerHTML='<div class="card"><div style="display:flex;justify-content:space-between;align-items:baseline"><div class="card-title" style="margin:0">차이 내역</div><button class="btn btn-g btn-sm" onclick="closeFinanceDetail()">닫기</button></div>'
-      +'<div style="font-size:12.5px;color:#7a7a8a;margin:4px 0 14px">짝이 맞은 입금은 빼고, 서로 짝이 없는 것만 보여줘요.'+(pre?' 11/30 전 입금은 이름·금액·날짜가 딱 맞는 것만 짝을 붙여 둬서, 이름을 다르게 적은 입금은 양쪽에 같이 나올 수 있어요.':'')+'</div>'
-      +'<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">'
-      +box('통장에만 있는 입금',onlyBank.length,sumB,rowsB)
-      +box('계좌 확인 안 된 입금처리',onlyPay.length,sumP,rowsP)
-      +'</div>'
+      +'<div style="font-size:12.5px;color:#7a7a8a;margin:4px 0 14px">통장 입금과 입금처리 금액이 안 맞는 것만 학생 한 줄씩 보여줘요. 맞는 건 안 보여요.'+'</div>'
+      +pairTable
       +((fb.other&&fb.other.length)?'<div style="margin-top:14px;background:#f7f7fa;border-radius:12px;padding:14px 16px"><div style="display:flex;justify-content:space-between;font-weight:700;font-size:14px;margin-bottom:8px"><span>다른 학기 교재비로 처리된 입금 <span style="font-weight:400;color:#7a7a8a;font-size:12px">이 기간에 들어왔지만 다른 학기 납입이라 차이에서 뺐어요</span></span><span>'+fb.other.length+'건 · '+fb.other.reduce(function(a,p){return a+Number(p.paid_amount||0);},0).toLocaleString()+'원</span></div><table style="width:100%;border-collapse:collapse;font-size:13px">'
         +fb.other.map(function(p){return tr(_finMD(p._tx.tx_datetime)+' '+escapeHtml(p._tx.counterpart||'')+' <span style="color:#7a7a8a;font-size:12px">→ '+escapeHtml(nm[p.student_id]||p.student_name||p.student_id||'-')+' · '+escapeHtml(p.semester||'학기 없음')+'</span>',Number(p.paid_amount||0).toLocaleString());}).join('')+'</table></div>':'')
       +(skipped.length?'<div style="margin-top:14px;background:#f7f7fa;border-radius:12px;padding:14px 16px"><div style="display:flex;justify-content:space-between;font-weight:700;font-size:14px;margin-bottom:8px"><span>학생 입금 아님으로 뺀 입금</span><span>'+skipped.length+'건 · '+skipped.reduce(function(a,t){return a+Number(t.deposit||0);},0).toLocaleString()+'원</span></div><table style="width:100%;border-collapse:collapse;font-size:13px">'
