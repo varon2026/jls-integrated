@@ -3510,10 +3510,13 @@ async function loadUnpaid(){
   }catch(e){console.error(e);el.innerHTML='<div class="empty">불러오기 실패</div>';}
 }
 /* 납입내역 입금 칩 옆 표시: 26-27겨울(11/30)부터 계좌 입금과 붙었는지 */
+/* 2026-12-22: 11/30 전 입금처리에도 계좌 짝을 붙여서(전 분원) 날짜와 상관없이 보여 준다.
+   예전엔 11/30 이후 입금만 칩이 떠서 가을 학생 이름을 눌러도 통장 입금이 안 보였다(대장 지적).
+   '계좌 확인' 칩 옆에는 붙은 통장 입금(날짜·입금자명·금액)을 이름을 눌러 펼칠 때 불러와 적는다(_bgFillTx). */
 function _bgChip(h){
-  if(!h||(h.date||'')<BANK_GATE_FROM) return '';
+  if(!h) return '';
   if(_isCarry(h.memo)) return ' <span style="font-size:10.5px;padding:1px 7px;border-radius:999px;background:#eef1f5;color:#555">과납 이월</span>';
-  if(h.bank) return ' <span style="font-size:10.5px;padding:1px 7px;border-radius:999px;background:#eaf4ec;color:#3a7d4b">계좌 확인</span>';
+  if(h.bank) return ' <span style="font-size:10.5px;padding:1px 7px;border-radius:999px;background:#eaf4ec;color:#3a7d4b">계좌 확인</span><span class="bg-tx" data-tx="'+h.bank+'" style="font-size:11px;color:#7a7a8a;margin-left:4px"></span>';
   if(h.cash) return ' <span style="font-size:10.5px;padding:1px 7px;border-radius:999px;background:#eef1f5;color:#555">현금·카드</span>';
   return ' <span style="font-size:10.5px;padding:1px 7px;border-radius:999px;background:#fdf1ec;color:#a2492b">계좌 없음</span>';
 }
@@ -3524,12 +3527,13 @@ function _bgChip(h){
    겨울학기(26-27) 이후 학기 입금만 버튼이 뜬다. */
 function _bgLinkBtn(h,name){
   if(!h||!h.id||h.bank||h.cash||_isCarry(h.memo)) return '';
-  var r=finSemRange(h.semester); if(!(r&&r.from>=BANK_GATE_FROM)) return '';
   if(currentBranch!==h.branch) return '';
   return ' <button class="btn btn-s btn-sm" style="padding:1px 8px;font-size:10.5px;margin-left:4px" data-pid="'+h.id+'" data-amt="'+h.amount+'" data-date="'+escapeHtml(h.date||'')+'" data-name="'+escapeHtml(name||h.name||'')+'" data-sem="'+escapeHtml(h.semester||'')+'" onclick="bgLinkOpen(this.dataset)">계좌 연결</button>';
 }
 async function bgLinkOpen(d){
-  var br=currentBranch,amt=Number(d.amt)||0,r=finSemRange(d.sem)||{};
+  var br=currentBranch,amt=Number(d.amt)||0,r=Object.assign({},finSemRange(d.sem)||{});
+  /* 학기 시작 전에 미리 받은 교재비도 있어서(서수원 가을 — 8/27~28) 학기 시작 3주 전부터 찾는다 */
+  if(r.from){var f=new Date(r.from);f.setDate(f.getDate()-21);r.from=f.toISOString().slice(0,10);}
   var q='select=id,tx_datetime,deposit,counterpart,summary,memo,skip_reason&branch=eq.'+encodeURIComponent(br)+'&deposit=gt.0&order=tx_datetime.desc';
   if(r.from) q+='&tx_datetime=gte.'+r.from.replace(/-/g,'.');
   if(r.to) q+='&tx_datetime=lte.'+r.to.replace(/-/g,'.')+'%2099';
@@ -3574,7 +3578,17 @@ async function bgLinkPick(i){
 }
 function togglePayHistory(gid){
   var row=document.getElementById('hist-'+gid);
-  if(row) row.style.display=row.style.display==='none'?'':'none';
+  if(row){row.style.display=row.style.display==='none'?'':'none'; if(row.style.display!=='none') _bgFillTx(row);}
+}
+var _bgTxCache={};
+async function _bgFillTx(row){
+  var els=[].slice.call(row.querySelectorAll('.bg-tx')).filter(function(e){return !e.textContent;});
+  if(!els.length) return;
+  var ids=Array.from(new Set(els.map(function(e){return e.dataset.tx;}))).filter(function(id){return !_bgTxCache[id];});
+  if(ids.length){
+    try{(await sbGetAll('bk_bank_transactions','select=id,tx_datetime,counterpart,deposit&id=in.('+ids.join(',')+')')||[]).forEach(function(t){_bgTxCache[t.id]=t;});}catch(e){console.warn('통장 입금 조회 실패',e);}
+  }
+  els.forEach(function(e){var t=_bgTxCache[e.dataset.tx];if(t) e.textContent='통장 '+_finMD(t.tx_datetime)+' '+(t.counterpart||'')+' '+Number(t.deposit||0).toLocaleString()+'원';});
 }
 
 // ── 입금 대기 큐 ──
