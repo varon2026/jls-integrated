@@ -6974,6 +6974,12 @@ async function boot(){
      예전엔 로그인 화면이 뜨기도 전에 users 표(비밀번호 포함)를 통째로 내려받았다. */
   initSupabase();
   loadSession();
+  /* 바탕화면 위젯(widget/)에서 학생의 [채점] 을 누르면 index.html?lt=예약id 로 온다(2026-12-22 운영자: 홈페이지를 안 열고 위젯 버튼으로 바로 채점 화면).
+     위젯은 그 컴퓨터에 계정을 기억해 두니(비밀번호는 아님), 이 탭에 로그인이 없으면 위젯의 계정으로 들어간다.
+     위젯에서 온 주소(?lt=)일 때만 이렇게 한다 — 그냥 홈페이지를 열면 예전처럼 로그인 화면. */
+  const _wq=new URLSearchParams(location.search), _wlt=_wq.get('lt');
+  if(_wlt){ try{ history.replaceState(null,'',location.pathname+location.hash); }catch(e){} }
+  if(_wlt && !session){ try{ const w=JSON.parse(localStorage.getItem('jls_widget_session_v1')); if(w&&w.userId) setSession({userId:w.userId,username:w.username,role:w.role,branchId:w.branchId,teacherName:w.teacherName||null}); }catch(e){} }
   if(!session){ $('loading').classList.add('hide'); showLogin(); return; }
   try{
     await loadDB();
@@ -6982,8 +6988,17 @@ async function boot(){
     console.error(e); return;
   }
   $('loading').classList.add('hide');
-  if(db.users.some(u=>u.id===session.userId)) enterApp();
+  if(db.users.some(u=>u.id===session.userId)){ enterApp(); if(_wlt) ltWidgetJump(_wlt); }
   else { clearSession(); showLogin(); }
+}
+/* 위젯에서 누른 학생 → 신규 › 레벨테스트 의 그 학생 채점 화면(채점이 끝났으면 성적표). TEST 예약의 '채점하기'와 같은 ltGoScore 를 쓴다. */
+async function ltWidgetJump(rid){
+  if(!groupVisible('wonmu')){ toast('이 계정은 레벨테스트 화면을 볼 수 없어요','err'); return; }
+  await ensureReservations();
+  const r=reservations.find(x=>String(x.id)===String(rid));
+  state.view='wonmu'; wonmuState.group='wonmu'; wonmuState.view='leveltest'; buildSidebar(); render();
+  if(!r){ toast('그 예약을 찾지 못했어요','err'); return; }
+  ltGoScore(r.id);
 }
 window.nav=nav; window.setPermLv=setPermLv; window.applyPreset=applyPreset; window.doSavePerm=doSavePerm; window.state=state; window.render=render;
 window.wonmuGo=wonmuGo; window.ltSetPeriod=ltSetPeriod; window.ltSetFilter=ltSetFilter; window.ltSetListBranch=ltSetListBranch; window.ltSetPage=ltSetPage; window.ltSetSearch=ltSetSearch; window.toggleDelLog=toggleDelLog; window.openBranchCalendar=openBranchCalendar; window.triggerExcelUpload=triggerExcelUpload;
