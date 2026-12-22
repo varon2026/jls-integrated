@@ -530,6 +530,10 @@ function bkBranchCode(branchId){
 function bkSemester(semId){
   const m=String(semId||'').match(/sem_(\d+)_(\w+)/); if(!m) return null;
   const yy=String(m[1]).slice(2), s={spring:'봄',summer:'여름',fall:'가을',winter:'겨울'}[m[2]];
+  /* 겨울은 해를 걸친다 — 교재관리 학기 이름은 '26-27년겨울'(2026-12-10, books.js bkSemLabel 과 같게).
+     예전엔 여기만 '26년겨울'로 만들어서 학사관리에서 신규생을 저장할 때마다 교재 명단에 옛 이름 학기가 새로 생겼고,
+     교재관리 재무 화면 학기 필터에 '26년겨울'이 떠서 고르면 판매·입금처리가 전부 0으로 나왔다(2026-12-22). */
+  if(m[2]==='winter') return yy+'-'+String(Number(m[1])+1).slice(2)+'년겨울';
   return s?(yy+'년'+s):null;
 }
 function bkDivision(grade, className){
