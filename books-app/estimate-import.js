@@ -299,7 +299,7 @@ function estRender(){
     var st,cls='';
     if(!b){st='<b style="color:#c0455a">못 찾음</b>';cls='background:#fdecef';miss+=r.on?1:0;}
     else if(r.dup){st='<b style="color:#b7791f">이미 입고</b>';cls='background:#fff8e1';}
-    else if((b['매입단가']||0)!==r.price){st='<b style="color:#b7791f">단가 다름</b><div style="font-size:11px;color:#b7791f">DB '+estFmt(b['매입단가'])+'원</div>';cls='background:#fff8e1';warn++;}
+    else if((b['매입단가']||0)!==r.price&&bkCost()){st='<b style="color:#b7791f">단가 다름</b><div style="font-size:11px;color:#b7791f">DB '+estFmt(b['매입단가'])+'원</div>';cls='background:#fff8e1';warn++;}
     else st='<b style="color:#2f8f5b">맞음</b>';
     if(r.note&&b&&!r.dup){cls='background:#fff8e1';}
     var amt=(r.qty||0)*(r.price||0);
@@ -316,7 +316,8 @@ function estRender(){
   var tax=EST.vat?Math.round(sup*0.1):0;
   /* 가격이 바뀐 교재 알림 — 견적서 단가가 DB 매입단가와 다르면 맨 위에 모아서 보여준다(운영자 요청).
      갱신 버튼은 엄윤경 계정에만(정가·단가 수정 권한과 같다). 안 눌러도 입고는 견적서 단가로 들어간다. */
-  var chg=EST.rows.filter(function(r){var b=r.barcode?estBook(r.barcode):null;return b&&r.on&&!r.dup&&(b['매입단가']||0)!==r.price;});
+  /* DB 매입단가 비교는 bkCost() 계정만(2026-12-22) — 견적서에 적힌 단가는 분원도 종이로 갖고 있어 그대로 둔다 */
+  var chg=!bkCost()?[]:EST.rows.filter(function(r){var b=r.barcode?estBook(r.barcode):null;return b&&r.on&&!r.dup&&(b['매입단가']||0)!==r.price;});
   var canUp=false;try{canUp=sessionStorage.getItem('jls_books_reg_override')==='1';}catch(e){}
   var chgBox=chg.length?'<div style="background:#fff3d6;border:1px solid #f0c96b;border-radius:12px;padding:12px 16px;margin-bottom:12px">'
     +'<div style="font-weight:800;color:#8a5a00;margin-bottom:6px">가격이 바뀐 교재 '+chg.length+'권</div>'
@@ -345,7 +346,8 @@ function estRender(){
    +'<button class="btn btn-p" id="est-go" '+((EST.bad||miss||!cnt||EST.busy)?'disabled style="opacity:.5"':'')+' onclick="estImport()">'+cnt+'줄 입고하기</button></div></div></div>';
 }
 async function estUpdatePrices(){
-  var chg=EST.rows.filter(function(r){var b=r.barcode?estBook(r.barcode):null;return b&&r.on&&!r.dup&&(b['매입단가']||0)!==r.price;});
+  /* DB 매입단가 비교는 bkCost() 계정만(2026-12-22) — 견적서에 적힌 단가는 분원도 종이로 갖고 있어 그대로 둔다 */
+  var chg=!bkCost()?[]:EST.rows.filter(function(r){var b=r.barcode?estBook(r.barcode):null;return b&&r.on&&!r.dup&&(b['매입단가']||0)!==r.price;});
   if(!chg.length)return;
   if(!confirm(chg.length+'권의 매입단가를 견적서 단가로 바꿉니다.\n이미 입고한 기록은 그대로예요. 계속할까요?'))return;
   try{
@@ -366,7 +368,7 @@ async function estUpdatePrices(){
 function estPick(i,bc){
   var r=EST.rows[i];r.barcode=bc;r.dup=false;
   var b=bc?estBook(bc):null;
-  if(b) r.price=b['매입단가']||r.pdfUnit; /* 바꾼 교재는 DB 매입단가로 */
+  if(b) r.price=bkCost()?(b['매입단가']||r.pdfUnit):(r.price||b['매입단가']); /* 바꾼 교재는 DB 매입단가로 — 단가를 못 보는 계정은 견적서에 적힌 값을 그대로 둔다 */
   estRender();
 }
 function estClose(){var ov=document.getElementById('est-ov');if(ov) ov.remove();}

@@ -412,6 +412,9 @@ function renderBooks(c){
        (app.js의 canUnlockPast()·canSwitchBranch()와 같은 특례 판정 방식). */
     if(session.username==='엄윤경') sessionStorage.setItem('jls_books_reg_override','1');
     else sessionStorage.removeItem('jls_books_reg_override');
+    /* 교재 매입 단가는 본사 + 엄윤경·한다슬만(2026-12-22) — books-app 의 bkCost() 가 본다 */
+    if(session.role==='admin'||['엄윤경','한다슬'].includes(session.username)) sessionStorage.setItem('jls_books_cost','1');
+    else sessionStorage.removeItem('jls_books_cost');
   }catch(e){}
   /* 허브 미리보기(hub-morph.js)에서 탭을 골라 들어오면 그 탭으로 연다 — 한 번 쓰고 비운다 */
   const _tab = window.BOOKS_START_TAB || ''; window.BOOKS_START_TAB = '';

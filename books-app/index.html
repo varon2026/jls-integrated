@@ -904,7 +904,7 @@ tbody tr:hover{background:rgba(139,110,232,.05)!important;}
       <div class="fg"><label class="fl">출판사</label><input type="text" id="book-publisher"></div>
       <div class="fg"><label class="fl">매입 업체</label><input type="text" id="book-vendor" placeholder="예: A업체, 자체제작"></div>
       <div class="fg"><label class="fl">정가 = 학생 청구액 (원) *</label><input type="text" id="book-price" inputmode="numeric" placeholder="학생에게 받을 금액" oninput="this.value=this.value.replace(/[^0-9]/g,'');formatNumberInput(this)" onblur="formatNumberInput(this)" onfocus="this.value=this.value.replace(/,/g,'')"></div>
-        <div class="fg"><label class="fl">매입단가 (입고 원가)</label><input type="text" id="book-purchase-price" inputmode="numeric" placeholder="예: 8,000" oninput="this.value=this.value.replace(/[^0-9]/g,'');formatNumberInput(this)" onblur="formatNumberInput(this)" onfocus="this.value=this.value.replace(/,/g,'')"></div>
+        <div class="fg" id="book-purchase-fg"><label class="fl">매입단가 (입고 원가)</label><input type="text" id="book-purchase-price" inputmode="numeric" placeholder="예: 8,000" oninput="this.value=this.value.replace(/[^0-9]/g,'');formatNumberInput(this)" onblur="formatNumberInput(this)" onfocus="this.value=this.value.replace(/,/g,'')"></div>
       <div class="fg"><label class="fl">비고</label><input type="text" id="book-note"></div>
       <div class="fg" style="justify-content:flex-end"><button class="btn btn-p" onclick="doAddBook()">교재 등록</button></div>
     </div>
@@ -1344,6 +1344,12 @@ async function loadBranchSettingsFromDB(){
 }
 
 function isAdmin(){return currentBranch==='varon';}
+/* 교재 매입 단가(원가)와 그로 계산되는 금액(입고·분원이동·반품의 단가·합계, 매입 총액, 순이익)은
+   바론(본사 varon 계정)과 엄윤경·한다슬 계정만 본다(2026-12-22 운영자 요청). 두 사람은 분원 계정이라
+   통합관리(books.js)가 세션에 'jls_books_cost' 표시를 심어 준다. 출고(학생 판매가 = 정가)는 누구나 본다.
+   ⚠️ 화면에서만 숨긴다 — 웹 키로 표를 직접 읽으면 보인다(다른 표와 같은 수준, CLAUDE.md §8). */
+function bkCost(){if(currentBranch==='varon')return true;try{return sessionStorage.getItem('jls_books_cost')==='1';}catch(e){return false;}}
+function bkHideAmt(type){return !bkCost()&&['출고','출고취소','폐기'].indexOf(type)<0;}
 function doLogin(){
   var code=document.getElementById('login-input').value.trim();
   if(!BRANCHES[code]){document.getElementById('login-err').textContent='분원 코드가 올바르지 않습니다.';return;}
@@ -2187,6 +2193,7 @@ function showTab(id,tabEl){
     var pc=document.getElementById('price-edit-card');if(pc) pc.style.display=isMain?'':'none';
     var vc=document.getElementById('vendor-edit-card');if(vc) vc.style.display=isMain?'':'none';
     var bc=document.getElementById('book-register-card');if(bc) bc.style.display=isMain?'':'none';
+    var pf=document.getElementById('book-purchase-fg');if(pf) pf.style.display=bkCost()?'':'none';
     // 바코드 탭은 모든 분원에서 표시
   }
   if(id==='finance'){loadFinanceSummary();}
@@ -3041,7 +3048,7 @@ async function loadSalesHistory(){
         +'<td style="max-width:160px;word-break:keep-all"><b>'+r['교재명']+'</b></td>'
         +'<td style="white-space:nowrap"><span class="badge '+typeColor+'">'+({'입고':'입','출고':'출','반품':'반','분원출고':'분출','분원입고':'분입'}[r['유형']]||r['유형'])+'</span></td>'
         +'<td style="white-space:nowrap">'+r['수량']+'</td>'
-        +'<td class="mono" style="white-space:nowrap"><b>'+Number(r['합계']).toLocaleString()+'원</b></td>'
+        +'<td class="mono" style="white-space:nowrap"><b>'+(bkHideAmt(r['유형'])?'-':Number(r['합계']).toLocaleString()+'원')+'</b></td>'
         +'<td style="white-space:nowrap">'+studentCell+'</td>'
         +'<td style="white-space:nowrap">'+(r['학기']||'-')+'</td>'
         +'<td style="white-space:nowrap">'+(r['반']||'-')+'</td>'
@@ -4225,8 +4232,8 @@ async function loadHistory(){
             +'<td style="max-width:180px;word-break:keep-all"><b>'+escapeHtml(r.book_name||'')+'</b></td>'
             +'<td style="white-space:nowrap"><span class="badge '+typeColor+'">'+({'입고':'입','출고':'출','반품':'반','분원출고':'분출','분원입고':'분입'}[r.type]||r.type||'')+'</span></td>'
             +'<td style="white-space:nowrap">'+escapeHtml(String(r.qty||1))+'</td>'
-            +'<td class="mono" style="font-size:11px;white-space:nowrap">'+(r.unit_price?Number(r.unit_price).toLocaleString()+'원':'-')+'</td>'
-            +'<td class="mono" style="white-space:nowrap"><b>'+Number(r.total||0).toLocaleString()+'원</b></td>'
+            +'<td class="mono" style="font-size:11px;white-space:nowrap">'+(r.unit_price&&!bkHideAmt(r.type)?Number(r.unit_price).toLocaleString()+'원':'-')+'</td>'
+            +'<td class="mono" style="white-space:nowrap"><b>'+(bkHideAmt(r.type)?'-':Number(r.total||0).toLocaleString()+'원')+'</b></td>'
             +'<td style="white-space:nowrap">'+escapeHtml(studentCell)+'</td>'
             +'<td style="white-space:nowrap;text-align:center">'+pb+'</td>'
             +'<td style="white-space:nowrap">'+(r.semester||'-')+'</td>'
@@ -5607,7 +5614,7 @@ async function downloadHistoryListExcel(){
     var rows=[['분원','교재명','바코드','유형','수량','단가','합계','학생/분원','입금상태','학기','반','날짜','메모']];
     _histData.forEach(function(r){
       var brName=(BRANCHES[r.branch||'']||{}).name||r.branch||'';
-      rows.push([brName,r.book_name||'',r.barcode||'',r.type||'',r.qty||0,r.unit_price||0,r.total||0,r.student_name||r.branch||'',r.pay_status||'',r.semester||'',r.class_name||'',r.sale_date||'',r.memo||'']);
+      rows.push([brName,r.book_name||'',r.barcode||'',r.type||'',r.qty||0,bkHideAmt(r.type)?'':(r.unit_price||0),bkHideAmt(r.type)?'':(r.total||0),r.student_name||r.branch||'',r.pay_status||'',r.semester||'',r.class_name||'',r.sale_date||'',r.memo||'']);
     });
     var ws=XLSX.utils.aoa_to_sheet(rows);
     var wb=XLSX.utils.book_new();
@@ -6308,7 +6315,7 @@ async function loadFinanceSummary(){
           +'<div class="sn" style="color:var(--warn);font-size:26px">'+Math.max(0,unpaid).toLocaleString()+'</div>'
           +'<div class="ss">원 / '+(window._financeUnpaidCount||0)+'명 미납</div>'
         +'</div>'
-        +'<div class="scard" style="cursor:pointer;border:2px solid #9e7400" data-type="purchase" onclick="showFinanceDetail(this.dataset.type)" title="클릭하여 교재별 매입">'
+        +(bkCost()?''+'<div class="scard" style="cursor:pointer;border:2px solid #9e7400" data-type="purchase" onclick="showFinanceDetail(this.dataset.type)" title="클릭하여 교재별 매입">'
           +'<div class="sl">업체 매입 총액</div>'
           +'<div class="sn" style="color:#9e7400;font-size:26px">'+b.purchaseTotal.toLocaleString()+'</div>'
           +'<div class="ss">원</div>'
@@ -6322,7 +6329,7 @@ async function loadFinanceSummary(){
           +'<div class="sl">순이익 추정</div>'
           +'<div class="sn" style="color:'+(profit>=0?'var(--accent2)':'var(--warn)')+';font-size:26px">'+profit.toLocaleString()+'</div>'
           +'<div class="ss">원</div>'
-        +'</div>';
+        +'</div>':''); // 매입·반품·순이익은 매입 단가가 드러나서 bkCost() 계정만
     }
   }catch(e){console.error(e);if(sum) sum.innerHTML='<div class="empty">불러오기 실패</div>';}
 }
@@ -6453,6 +6460,7 @@ function showFinanceDetail(type){
         +'</tr>';}).join('')
       +'</tbody></table></div></div>';
   } else if(type==='purchase'){
+    if(!bkCost())return;
     var pitems=Object.entries(b.purchaseDetail||{}).sort(function(a,bv){
       var av2=typeof a[1]==='object'?a[1].amount:a[1];
       var bv2=typeof bv[1]==='object'?bv[1].amount:bv[1];
