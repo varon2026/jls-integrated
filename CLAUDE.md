@@ -1017,6 +1017,10 @@ python3 -I tools/at_report_make.py 성적.xlsx --title "2026 겨울학기 AT시�
 - **`이전 시험지`** = 새 시험지 분원(`LT_NEW_TEST_BRANCHES`, `chess.js` `NEW_TEST_BRANCH_IDS` 와 같아야 함)인데 결과의 `dataVersion` 이 `v2` 가 아닌 CHESS 결과(`ltIsOldPaper`). 서수원은 12/10 에 바꿔서 그 전 결과가 전부 걸리고, 아직 옛 시험지인 장안은 안 걸립니다. 이 학생은 `다시 채점` 이 비활성(성적표만 열림).
 - 가짜 데이터로 목록 모양·판정만 확인했고 실제 화면·채점 화면 미리 채움은 아직 못 봤습니다.
 
+### 시험지 → Writing 유형 자동 선택 (2026-12-22)
+
+CHESS 시험지를 고르면 Writing 유형이 자동으로 정해진다(`app.js` `LT_WTYPE_OF` · `ltPickSet` · `ltPick`): D1=Type1 · D2,D3=Type2 · D4,L1=Type3 · L2,L3=Type4 · L4=Type5(운영자가 준 Writing 시험지 파일 이름 기준). 그래서 Writing 칸 옆 시험지·답지 캡슐도 바로 붙는다. 드롭다운은 남아 있어 바꿀 수 있고, 시험지를 다시 고르면 그 시험지 유형으로 다시 맞춘다. 예전에 시험지만 골라 둔 학생도 화면에선 시험지대로 채워 보인다. I1 은 표에 없어 손으로 고른다. 함수만 node 로 확인, 실제 화면은 아직.
+
 ### 성적 입력 목록의 시험지·답지 캡슐 (2026-12-17)
 
 `성적 입력 · 성적표` 목록에서 시험지가 정해진 줄(고른 시험지 또는 채점 끝난 시험지)의 시험지 칸 옆에 `시험지`·`답지`, Writing 유형이 정해진 줄은 Writing 칸 옆에도 `시험지`·`답지`가 붙는다(`app.js` `ltCapsHtml`·`ltPaperUrl`·`ltAnswerUrl`, 스타일 `.lts-cap`). 둘 다 새 탭.

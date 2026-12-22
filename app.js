@@ -4297,6 +4297,7 @@ function ltScoreList(){
 const LT_NEW_TEST_BRANCHES=['br_22jcktj','br_unjeong1','br_unjeong2','br_namdt','br_seosuwon','br_suwon','br_jangan'];   // leveltest/chess.js NEW_TEST_BRANCH_IDS 와 같아야 함
 const LT_CHESS_EXAMS=['I1','D1','D2','D3','D4','L1','L2','L3','L4'];
 const LT_WTYPE={1:'단어 쓰기',2:'문장 배열',3:'질문에 답하기',4:'문단 쓰기',5:'에세이 쓰기'};
+const LT_WTYPE_OF={D1:1,D2:2,D3:2,D4:3,L1:3,L2:4,L3:4,L4:5};   // 시험지 → Writing 유형 (Writing Type1(D1) … Type5(L4) 파일 이름 기준)
 /* 예전 시험지로 채점할 예약(2026-12-21 운영자) — 장안이 12/21 장성은을 예전 시험지로 시험 봐서 그 학생만 예전 버전으로 채점.
    여기 들어간 예약은 목록·입력 화면에서 '예전 시험지 분원'처럼 다루고, 채점 화면은 ?paper=v1 로 연다. 다 채점하면 빼도 된다. */
 const LT_OLD_PAPER_RIDS=['e053b815-711e-4494-9ce7-b5704063e416'];
@@ -4328,7 +4329,7 @@ function ltDraft(rid){
   const d=ltDrafts[rid]; if(!d.interview) d.interview={}; if(!d.interview.speaking) d.interview.speaking={}; if(!d.interview.answers) d.interview.answers={}; if(!d.interview.wgrades) d.interview.wgrades={}; if(!d.interview.vocab) d.interview.vocab={}; if(!d.interview.trans) d.interview.trans={};
   return d;
 }
-function ltPick(rid){ const d=ltDrafts[rid]; return {exam:(d&&d.exam_key)||'', wtype:(d&&d.wtype)?String(d.wtype):''}; }
+function ltPick(rid){ const d=ltDrafts[rid], ex=(d&&d.exam_key)||''; return {exam:ex, wtype:(d&&d.wtype)?String(d.wtype):(LT_WTYPE_OF[ex]?String(LT_WTYPE_OF[ex]):'')}; }   // 예전에 시험지만 고르고 유형을 안 고른 학생도 시험지대로 채워 보인다
 let _ltDraftTimer={};
 function ltDraftSave(rid){
   if(!ltDraftOk) return;
@@ -4342,7 +4343,9 @@ function ltDraftSave(rid){
 }
 function ltPickSet(rid,k,v){
   const d=ltDraft(rid);
-  if(k==='exam'){ d.exam_key=v; if(LT_CHESS_EXAMS.indexOf(v)<0){ d.wtype=null; } }
+  /* 시험지를 고르면 Writing 유형을 자동으로 맞춘다(2026-12-22 운영자: D1=Type1 · D2,D3=Type2 · D4,L1=Type3 · L2,L3=Type4 · L4=Type5).
+     예전엔 매번 손으로 골라야 해서 빠뜨리거나 틀리게 골랐다. 드롭다운은 그대로 둬서 바꿀 수는 있다. I1 은 표에 없어서 안 건드린다. */
+  if(k==='exam'){ d.exam_key=v; if(LT_CHESS_EXAMS.indexOf(v)<0){ d.wtype=null; } else if(LT_WTYPE_OF[v]) d.wtype=LT_WTYPE_OF[v]; }
   else d.wtype=v?parseInt(v,10):null;
   ltDraftSave(rid); ltsRefresh();
 }
