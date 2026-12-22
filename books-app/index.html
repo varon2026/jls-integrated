@@ -3785,11 +3785,12 @@ async function bankGate(items){
   var loT=_bgShift(lo,-BANK_GATE_DAYS).replace(/-/g,'.'),hiT=_bgShift(hi,BANK_GATE_DAYS+1).replace(/-/g,'.');
   var txs=[],lastUp='';
   try{
-    txs=await sbGetAll('bk_bank_transactions','select=id,tx_datetime,deposit,counterpart,summary&branch=eq.'+encodeURIComponent(br)+'&deposit=gt.0&tx_datetime=gte.'+encodeURIComponent(loT)+'&tx_datetime=lt.'+encodeURIComponent(hiT)+'&order=tx_datetime.asc');
+    txs=await sbGetAll('bk_bank_transactions','select=id,tx_datetime,deposit,counterpart,summary,memo&branch=eq.'+encodeURIComponent(br)+'&deposit=gt.0&tx_datetime=gte.'+encodeURIComponent(loT)+'&tx_datetime=lt.'+encodeURIComponent(hiT)+'&order=tx_datetime.asc');
     var lu=await sbGet('bk_bank_transactions','select=tx_datetime&branch=eq.'+encodeURIComponent(br)+'&tx_datetime=like.20*&order=tx_datetime.desc&limit=1');
     lastUp=Array.isArray(lu)&&lu[0]?_bgTxDate(lu[0].tx_datetime):'';
   }catch(e){toast('계좌 내역을 못 불러왔어요: '+e.message,false);return null;}
   if(!Array.isArray(txs)) txs=[];
+  txs=txs.filter(function(r){return !bkBankSkip(r);});
   var used={};
   if(txs.length){
     var ids=txs.map(function(t){return t.id;});
@@ -6043,10 +6044,10 @@ function finBankRange(sem){
   return sem?finSemRange(sem):null;
 }
 async function finLoadBank(br,range){
-  var q='select=id,tx_datetime,counterpart,deposit&branch=eq.'+encodeURIComponent(br)+'&deposit=gt.0&tx_datetime=like.20*&order=tx_datetime.desc';
+  var q='select=id,tx_datetime,counterpart,deposit,summary,memo&branch=eq.'+encodeURIComponent(br)+'&deposit=gt.0&tx_datetime=like.20*&order=tx_datetime.desc';
   if(range&&range.from) q+='&tx_datetime=gte.'+range.from.replace(/-/g,'.');
   if(range&&range.to) q+='&tx_datetime=lte.'+range.to.replace(/-/g,'.')+'%2099';
-  try{return await sbGetAll('bk_bank_transactions',q);}catch(e){console.warn('통장 입금 조회 실패',e);return null;}
+  try{var d=await sbGetAll('bk_bank_transactions',q);return Array.isArray(d)?d.filter(function(r){return !bkBankSkip(r);}):d;}catch(e){console.warn('통장 입금 조회 실패',e);return null;}
 }
 function _finMD(d){d=String(d||'').replace(/\./g,'-');return d.slice(5,7).replace(/^0/,'')+'/'+d.slice(8,10).replace(/^0/,'');}
 async function showBankDiff(){
@@ -6483,6 +6484,15 @@ function showFinanceDetail(type){
 
 
 // 통장 파일 업로드
+/* 통장 내역에서 학생 입금이 아닌 줄 — 은행 결산이자와 KB자금모으기(분원 통장 → 바론 통장 자금 이동)는
+   빼고 올린다(2026-12-22 조부장님 요청: 진짜 학생 입금 내역만). 잘못 들어온 돈을 돌려준 작은 출금 같은 건
+   그대로 둔다. '자금모으기' 네 글자로 본다 — 입금자명에 '모으'가 든 학생 입금(양시은 11월 모으)이 있어서 넓게 잡으면 안 됨.
+   이미 저장된 줄은 지우지 않고 목록·통장 입금액·입금 짝 후보에서만 뺀다(bkBankSkip). */
+function bkBankSkip(r){
+  if(!r)return false;
+  var sm=String(r.summary||''),t=String(r.counterpart||'')+' '+String(r.memo||'');
+  return /결산이자/.test(sm)||/^이자세금/.test(String(r.counterpart||''))||/자금모으기/.test(t+' '+sm);
+}
 function handleBankUpload(file){
   if(!file) return;
   var ext=file.name.split('.').pop().toLowerCase();
@@ -6532,8 +6542,10 @@ async function _uploadBankRows(rows,filename){
       tx_type:String(r[8]||'').trim()
     };
   }).filter(Boolean);
+  var bankSkipped=records.filter(bkBankSkip);
+  records=records.filter(function(r){return !bkBankSkip(r);});
 
-  if(!records.length){statusEl.innerHTML='<div class="empty">유효한 행이 없습니다.</div>';return;}
+  if(!records.length){statusEl.innerHTML='<div class="empty">유효한 행이 없습니다.'+(bankSkipped.length?' (이자·자금모으기 '+bankSkipped.length+'건 제외)':'')+'</div>';return;}
   statusEl.innerHTML='<div class="loading"><div class="spinner"></div><br>중복 확인 중...</div>';
 
   // DB에서 기존 데이터 조회 후 JS에서 중복 제거 → 신규만 INSERT
@@ -6557,7 +6569,7 @@ async function _uploadBankRows(rows,filename){
 
     if(!toInsert.length){
       statusEl.innerHTML='<div style="padding:12px;border-radius:8px;background:#f6f3fc;border:1px solid var(--yellow);font-size:13px">'
-        +'신규 내역 없음 · <b>'+skipped+'건 모두 중복</b></div>';
+        +'신규 내역 없음 · <b>'+skipped+'건 모두 중복</b>'+(bankSkipped.length?' · 이자·자금모으기 '+bankSkipped.length+'건 제외':'')+'</div>';
       return;
     }
 
@@ -6578,6 +6590,7 @@ async function _uploadBankRows(rows,filename){
 
     statusEl.innerHTML='<div style="padding:12px;border-radius:8px;background:#e8f8f0;border:1px solid var(--accent2);font-size:13px">'
       +'업로드 완료 · <b>'+saved+'건 새로 저장</b>'+(skipped?' · '+skipped+'건 중복 건너뜀':'')
+      +(bankSkipped.length?' · 이자·자금모으기 '+bankSkipped.length+'건 제외('+bankSkipped.map(function(r){return (r.deposit?'+':'-')+Number(r.deposit||r.withdraw).toLocaleString();}).slice(0,6).join(', ')+(bankSkipped.length>6?' …':'')+')':'')
       +'</div>';
     document.getElementById('bank-drop-zone').innerHTML=''
       +'<div style="font-size:14px;font-weight:700">'+filename+'</div>'
@@ -6611,6 +6624,7 @@ async function loadBankHistory(){
     } else {
       data=await sbGet('bk_bank_transactions',params+'&limit=900');
     }
+    data=(data||[]).filter(function(r){return !bkBankSkip(r);});
     if(!data.length){el.innerHTML='<div class="empty">조회 결과가 없습니다</div>';return;}
     var totalDeposit=data.reduce(function(s,r){return s+Number(r.deposit||0);},0);
     var totalWithdraw=data.reduce(function(s,r){return s+Number(r.withdraw||0);},0);
