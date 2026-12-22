@@ -109,11 +109,14 @@ function immAuto(c){
     if(c.lk && typeof tbItems==='function'){
       const it=tbItems(SYL.brId,SYL.semId,c.lk).items.filter(i=>i.a==='몰입'&&!i.none);
       if(!it.length) r=IMM_REG;
+      else if(it.length>1) r='';   /* 몰입교재가 둘(A1 = 한끝영 Basic + Intermediate)이면 어느 반이 어느 책인지 몰라 사람이 고른다 */
       else {
         const k=immKey(it[0].n), L=IMM.data.books[c.t];
         const ex=L.filter(b=>immKey(b.name)===k);
         const pre=L.filter(b=>immKey(b.name).indexOf(k)===0);
-        r=ex.length===1?ex[0].id:(!ex.length&&pre.length===1?pre[0].id:'');
+        /* 교재리스트 이름이 '한끝영 Basic · 품사와 문장 성분' 처럼 권까지 붙어(2026-12-22) 우리 목록 이름보다 길어졌다 — 반대쪽 앞부분 일치도 본다 */
+        const rev=L.filter(b=>k.indexOf(immKey(b.name))===0);
+        r=ex.length===1?ex[0].id:(!ex.length&&pre.length===1?pre[0].id:(!ex.length&&!pre.length&&rev.length===1?rev[0].id:''));
       }
     }
   }catch(e){ r=''; }
