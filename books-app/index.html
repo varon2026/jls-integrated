@@ -6248,11 +6248,13 @@ async function showBankDiff(){
       g.p=g.pays.reduce(function(a,q){return a+Number(q.paid_amount||0);},0);
       g.d=(g.banks[0]?String(g.banks[0].t.tx_datetime):String(g.pays[0].paid_date)).slice(0,10).replace(/\./g,'-');
       var amts=g.pays.map(function(q){return Number(q.paid_amount||0);});
-      if(!g.pays.length) g.why='입금처리 안 됨 — 입금처리하거나, 잘못 들어온 돈이면 학생 입금 아님으로 빼기';
-      else if(!g.banks.length) g.why='통장에 없음 — 통장 파일이 빠진 날이거나 이름을 다르게 보낸 입금(납입내역 계좌 연결)';
-      else if(g.pays.length>1&&amts.every(function(a){return a===g.b;})) g.why='같은 입금을 '+g.pays.length+'번 처리 — 한 줄 취소';
-      else if(g.p>g.b) g.why='처리가 통장보다 '+(g.p-g.b).toLocaleString()+'원 많음 — 덜 받았으면 처리 금액 고치기';
-      else g.why='통장이 처리보다 '+(g.b-g.p).toLocaleString()+'원 많음 — 더 받은 돈인지 확인';
+      /* 문구는 실제 금액으로 '통장엔 얼마, 납입내역엔 얼마' + 줄 바꿔 할 일(2026-12-23 대장: '처리가 통장보다 많음'은 한 번에 안 읽힘) */
+      var W=function(n){return n.toLocaleString()+'원';},A='<br><span style="color:#6b5fb5">→ ';
+      if(!g.pays.length) g.why='통장에 '+W(g.b)+' 들어왔는데 납입내역에 안 적었어요'+A+'누구 돈인지 찾아서 입금처리 (잘못 들어온 돈이면 학생 입금 아님)</span>';
+      else if(!g.banks.length) g.why='납입내역엔 '+W(g.p)+' 적었는데 통장엔 들어온 게 없어요'+A+'다른 이름으로 들어왔는지 확인 (납입내역 계좌 연결)</span>';
+      else if(g.pays.length>1&&amts.every(function(a){return a===g.b;})) g.why='통장엔 한 번('+W(g.b)+') 들어왔는데 납입내역엔 '+g.pays.length+'번 적었어요'+A+'한 줄 지우기</span>';
+      else if(g.p>g.b) g.why='통장엔 '+W(g.b)+' 들어왔는데 납입내역엔 '+W(g.p)+'으로 적었어요'+A+W(g.p-g.b)+'을 안 받았으면 '+W(g.b)+'으로 고치기</span>';
+      else g.why='통장엔 '+W(g.b)+' 들어왔는데 납입내역엔 '+W(g.p)+'만 적었어요'+A+'나머지 '+W(g.b-g.p)+' 입금처리</span>';
     });
     groups.sort(function(a,b){return b.d.localeCompare(a.d);});
     var td='padding:9px 8px;border-top:1px solid #ececf2;vertical-align:top';
@@ -6274,7 +6276,7 @@ async function showBankDiff(){
       }).join(''):'<tr><td colspan="6" style="padding:12px 8px;color:#999">없어요 — 통장과 처리가 다 맞아요</td></tr>')
       +'</tbody></table></div>';
     el.innerHTML='<div class="card"><div style="display:flex;justify-content:space-between;align-items:baseline"><div class="card-title" style="margin:0">차이 내역</div><button class="btn btn-g btn-sm" onclick="closeFinanceDetail()">닫기</button></div>'
-      +'<div style="font-size:12.5px;color:#7a7a8a;margin:4px 0 14px">통장 입금과 입금처리 금액이 안 맞는 것만 학생 한 줄씩 보여줘요. 맞는 건 안 보여요.'+'</div>'
+      +'<div style="font-size:12.5px;color:#7a7a8a;margin:4px 0 14px">통장에 들어온 돈과 납입내역에 적은 돈이 다른 학생만 보여줘요.'+'</div>'
       +pairTable
       +((fb.other&&fb.other.length)?'<div style="margin-top:14px;background:#f7f7fa;border-radius:12px;padding:14px 16px"><div style="display:flex;justify-content:space-between;font-weight:700;font-size:14px;margin-bottom:8px"><span>다른 학기 교재비로 처리된 입금 <span style="font-weight:400;color:#7a7a8a;font-size:12px">이 기간에 들어왔지만 다른 학기 납입이라 차이에서 뺐어요</span></span><span>'+fb.other.length+'건 · '+fb.other.reduce(function(a,p){return a+Number(p.paid_amount||0);},0).toLocaleString()+'원</span></div><table style="width:100%;border-collapse:collapse;font-size:13px">'
         +fb.other.map(function(p){return tr(_finMD(p._tx.tx_datetime)+' '+escapeHtml(p._tx.counterpart||'')+' <span style="color:#7a7a8a;font-size:12px">→ '+escapeHtml(nm[p.student_id]||p.student_name||p.student_id||'-')+' · '+escapeHtml(p.semester||'학기 없음')+'</span>',Number(p.paid_amount||0).toLocaleString());}).join('')+'</table></div>':'')
@@ -6908,6 +6910,6 @@ window.addEventListener('load',init);
 </script>
 <script src="estimate-import.js?v=4"></script>
 <script src="price-check.js?v=15"></script>
-<script src="mogo.js?v=2"></script>
+<script src="mogo.js?v=3"></script>
 </body>
 </html>

@@ -176,12 +176,12 @@ async function finRenderCards(o){
   var m2;
   if(bt==null) m2='<div class="msg minus2"><b>통장 내역을 못 불러왔어요</b><br>계좌 내역을 올렸는지 확인하세요</div>';
   else if(!nB&&!nP) m2='<div class="msg ok2"><b>다 맞음</b><br>통장과 납입내역이 딱 맞아요</div>';
-  else m2='<div class="msg bad2"><b>'+(nB+nP)+'건</b> 확인 필요<br>납입내역에서 입금처리하거나 금액을 고쳐야 해요</div>';
+  else m2='<div class="msg bad2"><b>'+(nB+nP)+'건</b> 확인 필요</div>';
   var mx2=Math.max(sB,sP,1);
   var notes=[];if(bk.span) notes.push(bk.span+' 통장 '+(bk.count||0)+'건 기준');
   var c2='<div class="fc"><div class="k">통장과 납입내역 비교</div>'
-    +_mgRow('통장엔 들어왔는데 납입내역에서 입금처리 안 한 돈 <small>('+nB+'건)</small>',sB,mx2)
-    +_mgRow('납입내역에서 입금처리했는데 통장엔 안 들어온 돈 <small>('+nP+'건)</small>',sP,mx2,'#b9b0e6')
+    +_mgRow('입금처리 안 한 돈 <small>통장엔 있음 · '+nB+'건</small>',sB,mx2)
+    +_mgRow('통장에 없는 돈 <small>입금처리는 함 · '+nP+'건</small>',sP,mx2,'#b9b0e6')
     +m2+'<div class="note">'+notes.join(' · ')+'</div>'
     +(bt==null?'':'<button class="lk" onclick="showBankDiff()">어느 학생인지 보기 ›</button>')+'</div>';
 
