@@ -35,6 +35,8 @@ function _mogoCss(){
    +'.c1it{padding:10px 0 2px;border-top:1px solid #f2f2f5;margin-top:6px}.c1h{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;color:#3a3a3c}'
    +'.c1dot{display:inline-block;width:8px;height:8px;border-radius:4px;margin-right:7px}.c1v{font-variant-numeric:tabular-nums;font-weight:600}.c1v small{color:#9a9aa0;font-weight:400;font-size:11.5px}'
    +'.c1mini{height:5px;border-radius:3px;background:#f0f0f3;margin-top:6px;overflow:hidden}.c1mini i{display:block;height:100%;border-radius:3px}'
+   +'.c1sub{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:#8e8e93;margin-top:8px;font-variant-numeric:tabular-nums}.c1sub .dif{color:#b4632a;white-space:nowrap}.c1sub .okk{color:#5b9a74;white-space:nowrap}'
+   +'.c1warn{font-size:12px;color:#a5561c;margin-top:10px;line-height:1.5}'
    +'.c1left{font-size:11.5px;text-align:right;margin-top:4px}.c1left.bad{color:#b4632a}.c1left.ok{color:#5b9a74}'
    +'.mg-tb{width:100%;border-collapse:collapse;font-size:13px}.mg-tb th{font-size:12px;color:#8e8e93;font-weight:600;padding:8px 6px;border-bottom:1px solid #ececf0;text-align:center}'
    +'.mg-tb td{padding:8px 6px;border-bottom:1px solid #f3f3f5;text-align:center;font-variant-numeric:tabular-nums}.mg-tb tr.off td{color:#b0b0b5}'
@@ -161,26 +163,6 @@ async function finRenderCards(o){
   if(window._financeData&&window._financeData.salesDetail) Object.keys(window._financeData.salesDetail).forEach(function(n){if(bkIsMogo(n)) delete window._financeData.salesDetail[n];});
   var bookMis=Math.max(0,bookSales-bookPaid);
 
-  /* 1. 학생에게 판매한 모든 것 (2026-12-23 대장 확정 시안): 입금 합계 + 교재비·모의고사비·가방·태깅카드.
-     그 학기에 판 적이 없는 항목은 줄을 안 띄운다. 태깅카드 = 버스카드 재발급(5,000원) 교재로 출고한 것 */
-  catSale.mogo=mogoSales;catPaid.mogo=mogoPaid;
-  var CAT=[['book','교재비','#8fc7a6'],['mogo','모의고사비','#b3a8e2'],['bag','가방','#efbf93'],['tag','태깅카드','#8db8e0']];
-  var allS=0,allP=0;CAT.forEach(function(c){allS+=catSale[c[0]];allP+=catPaid[c[0]];});
-  var allL=Math.max(0,allS-allP),nOwe=Object.keys(owe).length;
-  var c1='<div class="fc"><div class="k">학생에게 판매한 모든 것</div>'
-    +'<div class="c1top"><div><div class="rl">입금받은 금액</div><div class="rn">'+allP.toLocaleString()+'</div></div>'
-    +'<div class="c1of">판매 '+allS.toLocaleString()+'<br>남은 '+allL.toLocaleString()+'</div></div>'
-    +'<div class="c1bar">'+CAT.map(function(c){var v=catPaid[c[0]];return v>0&&allS>0?'<i style="width:'+(v/allS*100)+'%;background:'+c[2]+'"></i>':'';}).join('')+'</div>'
-    +CAT.filter(function(c){return catSale[c[0]]>0;}).map(function(c){
-      var S=catSale[c[0]],P=catPaid[c[0]],L=Math.max(0,S-P);
-      return '<div class="c1it"><div class="c1h"><span><span class="c1dot" style="background:'+c[2]+'"></span>'+c[1]+'</span><span class="c1v">'+P.toLocaleString()+' <small>/ '+S.toLocaleString()+'</small></span></div>'
-        +'<div class="c1mini"><i style="width:'+Math.min(100,P/S*100)+'%;background:'+c[2]+'"></i></div>'
-        +'<div class="c1left '+(L?'bad':'ok')+'">'+(L?'남은 '+_mgWon(L):'다 받음')+'</div></div>';
-    }).join('')
-    +(allL>0?'<div class="msg bad2"><b>'+_mgWon(allL)+'</b> 아직 못 받음<br>'+nOwe+'명이 아직 안 냈어요</div>'
-       :'<div class="msg ok2"><b>다 받음</b><br>판매한 것을 다 받았어요</div>')
-    +'<button class="lk" onclick="showFinanceDetail(\'unpaid\')">못 낸 학생 보기 ›</button></div>';
-
   /* 2. 통장과 납입내역 비교 (2026-12-23 대장: 통장 합계·처리 합계 두 숫자는 거의 같아서 같은 걸 두 번 보여 준다 —
      안 맞는 두 가지만 보여준다). 계산은 '처리 안 된 입금 보기'(showBankDiff)와 같다:
      ① 통장 입금 중 아직 어느 입금처리에도 안 쓰인 금액 ② 통장 입금에 연결 안 된 입금처리(과납 이월 제외). */
@@ -194,6 +176,44 @@ async function finRenderCards(o){
     }catch(e){console.warn('통장 비교 계산 실패',e);}
     (fb.pmts||pmts).forEach(function(p){if(!p.bank_tx_id&&!(typeof _isCarry==='function'&&_isCarry(p.memo))){sP+=Number(p.paid_amount||0);nP++;}});
   }
+  /* 1. 학생에게 판매한 모든 것 (2026-12-23 대장 확정 시안 v3): 맨 위 큰 숫자 = 통장에 실제로 들어온 돈.
+     예전엔 납입내역에서 입금처리한 합계였는데, 대장: "실제 통장으로 들어온 돈이 정확해야 한다".
+     · 항목별(교재비·모의고사비·가방·태깅카드) = 통장 입금과 연결된 입금처리만 나눈 것(과납 이월은 예전 통장 돈이라 넣음)
+     · 통장엔 들어왔는데 아직 입금처리 안 한 돈은 항목을 알 수 없어 회색 줄로 따로(= 2번 카드 위 줄)
+     · 통장 입금받은 금액 = 항목별 합 + 처리 안 한 돈. 통장 기간이 학기와 달라 다른 학기 교재비로 처리된 입금은 빼고 센다
+     · 작은 줄 = 납입내역 처리 금액(예전 큰 숫자)과 차이. 통장 내역을 못 불러오면 예전처럼 처리 금액으로 */
+  var bankOk=bt!=null,cB={book:0,bag:0,tag:0},cBS={book:0,bag:0,tag:0},bMogo=0,oweB={};
+  Object.keys(G).forEach(function(k){
+    var x=G[k],pb=bankOk?x.pays.filter(function(p){return p.bank_tx_id||(typeof _isCarry==='function'&&_isCarry(p.memo));}):x.pays;
+    var s=mogoSplit(x.M,x.B,pb);bMogo+=s.mogo;
+    var rest=s.book;['book','bag','tag'].forEach(function(c){var v=(x.C&&x.C[c])||0;if(!v)return;var pd=Math.min(v,rest);rest-=pd;cBS[c]+=v;cB[c]+=pd;});
+    if(x.B>s.book||x.M>s.mogo) oweB[x.id||x.name]=1;
+  });
+  cB.mogo=bMogo;cBS.mogo=mogoSales;
+  var CAT=[['book','교재비','#8fc7a6'],['mogo','모의고사비','#b3a8e2'],['bag','가방','#efbf93'],['tag','태깅카드','#8db8e0']];
+  var allS=0,allB=0,allP=0;CAT.forEach(function(c){allS+=cBS[c[0]];allB+=cB[c[0]];});
+  allP=bookPaid+mogoPaid;
+  var top=bankOk?allB+sB:allP,allL=Math.max(0,allS-allB),nOwe=Object.keys(oweB).length,dif=top-allP;
+  var c1='<div class="fc"><div class="k">학생에게 판매한 모든 것</div>'
+    +'<div class="c1top"><div><div class="rl">'+(bankOk?'통장 입금받은 금액':'입금받은 금액')+'</div><div class="rn">'+top.toLocaleString()+'</div></div>'
+    +'<div class="c1of">판매 '+allS.toLocaleString()+'<br>남은 '+allL.toLocaleString()+'</div></div>'
+    +(bankOk?'<div class="c1sub"><span>납입내역 처리 '+allP.toLocaleString()+'</span>'+(dif?'<span class="dif">차이 '+(dif>0?'+':'')+dif.toLocaleString()+'</span>':'<span class="okk">통장과 같음</span>')+'</div>'
+      :'<div class="c1sub"><span>통장 내역을 못 불러와 납입내역 처리 금액으로 보여요</span></div>')
+    +'<div class="c1bar">'+CAT.map(function(c){var v=cB[c[0]];return v>0&&allS>0?'<i style="width:'+(v/allS*100)+'%;background:'+c[2]+'"></i>':'';}).join('')
+      +(sB>0&&allS>0?'<i style="width:'+(sB/allS*100)+'%;background:#cfcdd8"></i>':'')+'</div>'
+    +CAT.filter(function(c){return cBS[c[0]]>0;}).map(function(c){
+      var S=cBS[c[0]],P=cB[c[0]],L=Math.max(0,S-P);
+      return '<div class="c1it"><div class="c1h"><span><span class="c1dot" style="background:'+c[2]+'"></span>'+c[1]+'</span><span class="c1v">'+P.toLocaleString()+' <small>/ '+S.toLocaleString()+'</small></span></div>'
+        +'<div class="c1mini"><i style="width:'+Math.min(100,P/S*100)+'%;background:'+c[2]+'"></i></div>'
+        +'<div class="c1left '+(L?'bad':'ok')+'">'+(L?'남은 '+_mgWon(L):'다 받음')+'</div></div>';
+    }).join('')
+    +(sB>0?'<div class="c1it"><div class="c1h" style="color:#77758a"><span><span class="c1dot" style="background:#cfcdd8"></span>통장엔 있는데 처리 안 한 돈</span><span class="c1v">'+sB.toLocaleString()+'</span></div>'
+      +'<div class="c1left" style="color:#9a9aa0">누구 돈인지 입금처리하면 위 항목으로 들어가요</div></div>':'')
+    +(bankOk&&sP>0?'<div class="c1warn">입금처리는 했는데 통장에 없는 돈 '+_mgWon(sP)+' · 2번 카드에서 확인</div>':'')
+    +(allL>0?'<div class="msg bad2"><b>'+_mgWon(allL)+'</b> 아직 못 받음<br>'+nOwe+'명이 아직 안 냈어요</div>'
+       :'<div class="msg ok2"><b>다 받음</b><br>판매한 것을 다 받았어요</div>')
+    +'<button class="lk" onclick="showFinanceDetail(\'unpaid\')">못 낸 학생 보기 ›</button></div>';
+
   var m2;
   if(bt==null) m2='<div class="msg minus2"><b>통장 내역을 못 불러왔어요</b><br>계좌 내역을 올렸는지 확인하세요</div>';
   else if(!nB&&!nP) m2='<div class="msg ok2"><b>다 맞음</b><br>통장과 납입내역이 딱 맞아요</div>';
