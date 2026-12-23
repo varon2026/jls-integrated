@@ -229,7 +229,7 @@ async function finRenderCards(o){
       +_mgRow('업체에 낸 교재 매입비',bookBuy,mx4,'#e3b58f')
       +(profit>=0?'<div class="msg ok2"><b>'+_mgWon(profit)+'</b> 남음<br>받은 교재비가 매입비보다 많아요</div>'
          :'<div class="msg minus2"><b>'+_mgWon(-profit)+'</b> 모자람<br>매입비가 받은 교재비보다 많아요</div>')
-      +'<div class="note">반품 '+_mgWon(ret)+' 포함 · 바론·엄윤경·한다슬만</div>'
+      +'<div class="note">반품 '+_mgWon(ret)+' 포함</div>'
       +'<button class="lk" onclick="showFinanceDetail(\'sales\')">교재별 보기 ›</button></div>';
   }
   window._mogoCtx={branch:br,sem:o.sem};

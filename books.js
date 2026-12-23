@@ -395,6 +395,16 @@ function renderBkPayBody(rows, isAdmin){
   return h;
 }
 
+/* 엄윤경 계정의 분원 전환을 총무 전체화면(교재·운영비·거래업체) 위 막대에도 둔다(2026-12-23 대장).
+   전체화면이 위쪽 학기·분원 막대를 덮어서 다른 분원으로 가려면 총무 홈 → 대시보드까지 나가야 했다.
+   바꾸면 setOpBranch(app.js)가 지금 화면을 다시 그려 iframe 이 새 분원 코드로 다시 열린다. */
+function opBrFsSelect(){
+  if(typeof canSwitchBranch!=='function'||!canSwitchBranch()) return '';
+  const home=opHomeBranchId();
+  const list=(db.branches||[]).slice().sort((a,b)=>String(a.name).localeCompare(String(b.name),'ko'));
+  return `<select class="bk-fs-br${session.branchId!==home?' away':''}" onchange="setOpBranch(this.value)" title="분원 바꾸기">${list.map(b=>`<option value="${b.id}"${b.id===session.branchId?' selected':''}>${esc(b.name)}${b.id===home?' (내 분원)':''}</option>`).join('')}</select>`;
+}
+
 /* ===== 교재 앱 전체화면 임베드 ===== */
 function renderBooks(c){
   const code = booksBranchCode();
@@ -420,7 +430,7 @@ function renderBooks(c){
   const _tab = window.BOOKS_START_TAB || ''; window.BOOKS_START_TAB = '';
   c.innerHTML = `<div class="bk-fs">
       <div class="bk-fs-bar">
-        <button class="bk-fs-back" onclick="chongmuGo('hub')">‹ 총무 홈</button>
+        <button class="bk-fs-back" onclick="chongmuGo('hub')">‹ 총무 홈</button>${opBrFsSelect()}
         <span class="bk-fs-title">교재 재고관리 · ${esc(session.role==='admin'?'전체':(BOOKS_NAME(code)||'분원'))}</span>
         <a class="bk-fs-open" href="${BOOKS_APP_URL}" target="_blank" rel="noopener">새 탭으로 열기 ↗</a>
       </div>
@@ -588,7 +598,7 @@ function renderExpense(c){
   try{ sessionStorage.setItem('jls_expense_user', JSON.stringify(u)); }catch(e){}   // 자동로그인용 주입
   c.innerHTML = `<div class="bk-fs">
       <div class="bk-fs-bar">
-        <button class="bk-fs-back" onclick="chongmuGo('hub')">‹ 총무 홈</button>
+        <button class="bk-fs-back" onclick="chongmuGo('hub')">‹ 총무 홈</button>${opBrFsSelect()}
         <span class="bk-fs-title">운영비 관리${session.role==='admin'?' · 전체':''}</span>
         <a class="bk-fs-open" href="${EXPENSE_APP_URL}" target="_blank" rel="noopener">새 탭으로 열기 ↗</a>
       </div>
@@ -631,7 +641,7 @@ function refreshVendorSummary(){ loadVendorSummary(true); render(); }
 function renderVendorApp(c){
   c.innerHTML = `<div class="bk-fs">
       <div class="bk-fs-bar">
-        <button class="bk-fs-back" onclick="chongmuGo('hub')">‹ 총무 홈</button>
+        <button class="bk-fs-back" onclick="chongmuGo('hub')">‹ 총무 홈</button>${opBrFsSelect()}
         <span class="bk-fs-title">거래업체 관리</span>
         <a class="bk-fs-open" href="${VENDOR_APP_URL}" target="_blank" rel="noopener">새 탭으로 열기 ↗</a>
       </div>
