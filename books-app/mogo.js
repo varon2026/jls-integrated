@@ -30,6 +30,12 @@ function _mogoCss(){
    +'.fc .note{font-size:11.5px;color:#8e8e93;line-height:1.5;margin-top:10px}'
    +'.fc .lk{margin-top:auto;padding-top:12px;font-size:12.5px;color:#6b5fb5;font-weight:600;cursor:pointer;background:none;border:0;text-align:left;font-family:inherit}'
    +'.fc .lk:hover{text-decoration:underline}'
+   +'.c1top{display:flex;justify-content:space-between;align-items:flex-end;margin-top:14px}.c1top .rn{font-size:22px}.c1of{font-size:12px;color:#9a9aa0;text-align:right;line-height:1.5;font-variant-numeric:tabular-nums}'
+   +'.c1bar{height:9px;border-radius:5px;background:#f0f0f3;margin:8px 0 6px;overflow:hidden;display:flex}.c1bar i{display:block;height:100%}'
+   +'.c1it{padding:10px 0 2px;border-top:1px solid #f2f2f5;margin-top:6px}.c1h{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;color:#3a3a3c}'
+   +'.c1dot{display:inline-block;width:8px;height:8px;border-radius:4px;margin-right:7px}.c1v{font-variant-numeric:tabular-nums;font-weight:600}.c1v small{color:#9a9aa0;font-weight:400;font-size:11.5px}'
+   +'.c1mini{height:5px;border-radius:3px;background:#f0f0f3;margin-top:6px;overflow:hidden}.c1mini i{display:block;height:100%;border-radius:3px}'
+   +'.c1left{font-size:11.5px;text-align:right;margin-top:4px}.c1left.bad{color:#b4632a}.c1left.ok{color:#5b9a74}'
    +'.mg-tb{width:100%;border-collapse:collapse;font-size:13px}.mg-tb th{font-size:12px;color:#8e8e93;font-weight:600;padding:8px 6px;border-bottom:1px solid #ececf0;text-align:center}'
    +'.mg-tb td{padding:8px 6px;border-bottom:1px solid #f3f3f5;text-align:center;font-variant-numeric:tabular-nums}.mg-tb tr.off td{color:#b0b0b5}'
    +'.mg-st{font-size:12px;font-weight:600;padding:2px 9px;border-radius:999px}.mg-s1{background:#eef7f1;color:#2f7a4c}.mg-s2{background:#fff4ea;color:#9a4f1c}.mg-s3{background:#f2f2f5;color:#8e8e93}.mg-s4{background:#f1effa;color:#5a4fa3}'
@@ -39,6 +45,7 @@ function _mogoCss(){
 }
 function _mgBar(v,max,color){var p=max>0?Math.max(0,Math.min(100,Math.round(v/max*100))):0;return '<div class="bar2"><i style="width:'+p+'%'+(color?';background:'+color:'')+'"></i></div>';}
 function _mgRow(label,v,max,color){return '<div class="r2"><div class="rl">'+label+'</div><div class="rn">'+Number(v||0).toLocaleString()+'</div>'+_mgBar(v,max,color)+'</div>';}
+function _mgCat(n){n=String(n||'');return /가방/.test(n)?'bag':/태깅|버스\s*카드/.test(n)?'tag':'book';}
 function _mgWon(n){return Number(n||0).toLocaleString()+'원';}
 
 /* 학생·학기마다 낸 돈을 모의고사비/교재비로 나눈다(맨 위 설명). M=모의고사 청구, B=교재 청구, pays=그 학생·학기 납입 */
@@ -132,15 +139,18 @@ async function finRenderCards(o){
     var mg=bkIsMogo(r.book_name);
     if(r.type==='출고'){
       var x=g(key(r.student_id,r.student_name,r.semester),r.student_name,r.student_id);
-      if(mg){x.M+=Number(r.total||0);x.mN++;mogoSales+=Number(r.total||0);}else{x.B+=Number(r.total||0);bookSales+=Number(r.total||0);}
+      if(mg){x.M+=Number(r.total||0);x.mN++;mogoSales+=Number(r.total||0);}else{x.B+=Number(r.total||0);bookSales+=Number(r.total||0);var c=_mgCat(r.book_name);x.C=x.C||{};x.C[c]=(x.C[c]||0)+Number(r.total||0);}
     } else if(r.type==='입고'||r.type==='분원입고'){if(mg){mogoIn+=Number(r.total||0);mogoInN+=Number(r.qty||0);}else bookBuy+=Number(r.total||0);}
     else if(r.type==='분원출고'){if(mg){mogoIn-=Number(r.total||0);mogoInN-=Number(r.qty||0);}else bookBuy-=Number(r.total||0);}
   });
   pmts.forEach(function(p){if(p.branch&&p.branch!==br) return;g(key(p.student_id,p.student_name,p.semester),p.student_name,p.student_id).pays.push(p);});
-  var bookPaid=0,mogoPaid=0,unpaid=[],mUnpaid=[];
+  var bookPaid=0,mogoPaid=0,unpaid=[],mUnpaid=[],catSale={book:0,bag:0,tag:0},catPaid={book:0,bag:0,tag:0},owe={};
   Object.keys(G).forEach(function(k){
     var x=G[k],s=mogoSplit(x.M,x.B,x.pays);
     bookPaid+=s.book;mogoPaid+=s.mogo;
+    /* 교재·가방·태깅카드는 한 덩어리로 받으니, 받은 돈을 교재 → 가방 → 태깅카드 순서로 채운다(나눠 낸 기록이 없음) */
+    var rest=s.book;['book','bag','tag'].forEach(function(c){var v=(x.C&&x.C[c])||0;if(!v)return;var pd=Math.min(v,rest);rest-=pd;catSale[c]+=v;catPaid[c]+=pd;});
+    if(x.B>s.book||x.M>s.mogo) owe[x.id||x.name]=1;
     if(x.B>s.book) unpaid.push({id:x.id,name:x.name,total:x.B,paid:s.book,balance:x.B-s.book});
     if(x.M>s.mogo) mUnpaid.push(x);
   });
@@ -151,13 +161,24 @@ async function finRenderCards(o){
   if(window._financeData&&window._financeData.salesDetail) Object.keys(window._financeData.salesDetail).forEach(function(n){if(bkIsMogo(n)) delete window._financeData.salesDetail[n];});
   var bookMis=Math.max(0,bookSales-bookPaid);
 
-  /* 1. 학생에게 받을 교재비 */
-  var c1='<div class="fc"><div class="k">학생에게 받을 교재비</div>'
-    +_mgRow('학생에게 판 교재비 <small>(출고 금액)</small>',bookSales,Math.max(bookSales,bookPaid))
-    +_mgRow('학생에게 받은 교재비 <small>(입금액)</small>',bookPaid,Math.max(bookSales,bookPaid),'#b9b0e6')
-    +(bookMis>0?'<div class="msg bad2"><b>'+_mgWon(bookMis)+'</b> 아직 못 받음<br>'+window._financeUnpaidCount+'명이 아직 안 냈어요</div>'
-       :'<div class="msg ok2"><b>다 받음</b><br>교재비를 낸 학생이 다 냈어요</div>')
-    +'<div class="note">모의고사비는 빼고 계산</div>'
+  /* 1. 학생에게 판매한 모든 것 (2026-12-23 대장 확정 시안): 입금 합계 + 교재비·모의고사비·가방·태깅카드.
+     그 학기에 판 적이 없는 항목은 줄을 안 띄운다. 태깅카드 = 버스카드 재발급(5,000원) 교재로 출고한 것 */
+  catSale.mogo=mogoSales;catPaid.mogo=mogoPaid;
+  var CAT=[['book','교재비','#8fc7a6'],['mogo','모의고사비','#b3a8e2'],['bag','가방','#efbf93'],['tag','태깅카드','#8db8e0']];
+  var allS=0,allP=0;CAT.forEach(function(c){allS+=catSale[c[0]];allP+=catPaid[c[0]];});
+  var allL=Math.max(0,allS-allP),nOwe=Object.keys(owe).length;
+  var c1='<div class="fc"><div class="k">학생에게 판매한 모든 것</div>'
+    +'<div class="c1top"><div><div class="rl">입금받은 금액</div><div class="rn">'+allP.toLocaleString()+'</div></div>'
+    +'<div class="c1of">판매 '+allS.toLocaleString()+'<br>남은 '+allL.toLocaleString()+'</div></div>'
+    +'<div class="c1bar">'+CAT.map(function(c){var v=catPaid[c[0]];return v>0&&allS>0?'<i style="width:'+(v/allS*100)+'%;background:'+c[2]+'"></i>':'';}).join('')+'</div>'
+    +CAT.filter(function(c){return catSale[c[0]]>0;}).map(function(c){
+      var S=catSale[c[0]],P=catPaid[c[0]],L=Math.max(0,S-P);
+      return '<div class="c1it"><div class="c1h"><span><span class="c1dot" style="background:'+c[2]+'"></span>'+c[1]+'</span><span class="c1v">'+P.toLocaleString()+' <small>/ '+S.toLocaleString()+'</small></span></div>'
+        +'<div class="c1mini"><i style="width:'+Math.min(100,P/S*100)+'%;background:'+c[2]+'"></i></div>'
+        +'<div class="c1left '+(L?'bad':'ok')+'">'+(L?'남은 '+_mgWon(L):'다 받음')+'</div></div>';
+    }).join('')
+    +(allL>0?'<div class="msg bad2"><b>'+_mgWon(allL)+'</b> 아직 못 받음<br>'+nOwe+'명이 아직 안 냈어요</div>'
+       :'<div class="msg ok2"><b>다 받음</b><br>판매한 것을 다 받았어요</div>')
     +'<button class="lk" onclick="showFinanceDetail(\'unpaid\')">못 낸 학생 보기 ›</button></div>';
 
   /* 2. 통장과 납입내역 비교 (2026-12-23 대장: 통장 합계·처리 합계 두 숫자는 거의 같아서 같은 걸 두 번 보여 준다 —
