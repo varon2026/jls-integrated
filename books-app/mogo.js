@@ -160,23 +160,30 @@ async function finRenderCards(o){
     +'<div class="note">모의고사비는 빼고 계산</div>'
     +'<button class="lk" onclick="showFinanceDetail(\'unpaid\')">못 낸 학생 보기 ›</button></div>';
 
-  /* 2. 통장과 납입내역 비교 — 통장은 교재비·모의고사비 모두, 처리도 모두 */
-  var bk=o.bank||{},bt=bk.total,pr=bk.compared,df=bk.diff;
+  /* 2. 통장과 납입내역 비교 (2026-12-23 대장: 통장 합계·처리 합계 두 숫자는 거의 같아서 같은 걸 두 번 보여 준다 —
+     안 맞는 두 가지만 보여준다). 계산은 '처리 안 된 입금 보기'(showBankDiff)와 같다:
+     ① 통장 입금 중 아직 어느 입금처리에도 안 쓰인 금액 ② 통장 입금에 연결 안 된 입금처리(과납 이월 제외). */
+  var bk=o.bank||{},bt=bk.total,fb=window._finBank||{};
+  var sB=0,nB=0,sP=0,nP=0;
+  if(bt!=null){
+    try{
+      var lk=await sbGetAll('bk_payments','select=bank_tx_id,paid_amount&branch=eq.'+encodeURIComponent(br)+'&bank_tx_id=not.is.null');
+      var used={};(lk||[]).forEach(function(p){used[p.bank_tx_id]=(used[p.bank_tx_id]||0)+Number(p.paid_amount||0);});
+      (fb.txs||[]).forEach(function(t){var l=Number(t.deposit||0)-(used[t.id]||0);if(l>0){sB+=l;nB++;}});
+    }catch(e){console.warn('통장 비교 계산 실패',e);}
+    (fb.pmts||pmts).forEach(function(p){if(!p.bank_tx_id&&!(typeof _isCarry==='function'&&_isCarry(p.memo))){sP+=Number(p.paid_amount||0);nP++;}});
+  }
   var m2;
   if(bt==null) m2='<div class="msg minus2"><b>통장 내역을 못 불러왔어요</b><br>계좌 내역을 올렸는지 확인하세요</div>';
-  else if(df===0) m2='<div class="msg ok2"><b>다 맞음</b><br>통장에 들어온 돈을 전부 입금처리했어요</div>';
-  else if(df>0) m2='<div class="msg bad2"><b>'+_mgWon(df)+'</b> 입금처리 안 됨<br>통장엔 입금됐는데 납입내역 탭에서 입금처리 안 함</div>';
-  else m2='<div class="msg minus2"><b>'+_mgWon(-df)+'</b> 통장에 없음<br>통장에 안 들어왔는데 입금처리를 했어요</div>';
-  var mx2=Math.max(bt||0,pr||0);
-  var notes=[];if(bk.span) notes.push(bk.span+' 통장 '+(bk.count||0)+'건');
-  if(bk.other) notes.push('다른 학기 납입 '+_mgWon(bk.other)+' 제외');
-  if(bk.out) notes.push('기간 밖 입금 '+_mgWon(bk.out)+' 제외');
-  if(bk.carry) notes.push('과납 이월 '+_mgWon(bk.carry)+' 제외');
+  else if(!nB&&!nP) m2='<div class="msg ok2"><b>다 맞음</b><br>통장과 납입내역이 딱 맞아요</div>';
+  else m2='<div class="msg bad2"><b>'+(nB+nP)+'건</b> 확인 필요<br>납입내역에서 입금처리하거나 금액을 고쳐야 해요</div>';
+  var mx2=Math.max(sB,sP,1);
+  var notes=[];if(bk.span) notes.push(bk.span+' 통장 '+(bk.count||0)+'건 기준');
   var c2='<div class="fc"><div class="k">통장과 납입내역 비교</div>'
-    +_mgRow('통장에 들어온 돈 <small>(교재비+모의고사비 전부)</small>',bt||0,mx2)
-    +_mgRow('입금처리한 돈 <small>(납입내역 탭에서 처리한 금액)</small>',pr||0,mx2,'#b9b0e6')
+    +_mgRow('통장엔 들어왔는데 납입내역에서 입금처리 안 한 돈 <small>('+nB+'건)</small>',sB,mx2)
+    +_mgRow('납입내역에서 입금처리했는데 통장엔 안 들어온 돈 <small>('+nP+'건)</small>',sP,mx2,'#b9b0e6')
     +m2+'<div class="note">'+notes.join(' · ')+'</div>'
-    +(bt==null?'':'<button class="lk" onclick="showBankDiff()">처리 안 된 입금 보기 ›</button>')+'</div>';
+    +(bt==null?'':'<button class="lk" onclick="showBankDiff()">어느 학생인지 보기 ›</button>')+'</div>';
 
   /* 3. 모의고사비 */
   var mMis=Math.max(0,mogoSales-mogoPaid),left=mogoPaid-mogoIn,mN=Math.round(mogoSales/MOGO_PRICE);
