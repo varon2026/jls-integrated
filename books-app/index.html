@@ -3545,9 +3545,11 @@ function _bgChip(h){
    통장 입금을 골라 붙인다. 고른 입금 날짜와 처리 날짜가 다르면 처리 날짜도 입금 날짜로 바꾼다.
    겨울학기(26-27) 이후 학기 입금만 버튼이 뜬다. */
 function _bgLinkBtn(h,name){
-  if(!h||!h.id||h.bank||h.cash||_isCarry(h.memo)) return '';
+  if(!h||!h.id||h.cash||_isCarry(h.memo)) return '';
   if(currentBranch!==h.branch) return '';
-  return ' <button class="btn btn-s btn-sm" style="padding:1px 8px;font-size:10.5px;margin-left:4px" data-pid="'+h.id+'" data-amt="'+h.amount+'" data-date="'+escapeHtml(h.date||'')+'" data-name="'+escapeHtml(name||h.name||'')+'" data-sem="'+escapeHtml(h.semester||'')+'" onclick="bgLinkOpen(this.dataset)">계좌 연결</button>';
+  /* 2026-12-23: 이미 붙은 통장 입금이 틀렸을 때(운정2 한결 — 다른 학생 '구한결/다율초4' 21,600원 입금에 붙음)
+     고칠 방법이 없었다. 붙은 줄에도 '계좌 변경'을 띄워 다른 입금으로 바꾸거나 연결을 끊게 한다. */
+  return ' <button class="btn btn-s btn-sm" style="padding:1px 8px;font-size:10.5px;margin-left:4px" data-pid="'+h.id+'" data-amt="'+h.amount+'" data-date="'+escapeHtml(h.date||'')+'" data-name="'+escapeHtml(name||h.name||'')+'" data-sem="'+escapeHtml(h.semester||'')+'" data-cur="'+escapeHtml(h.bank||'')+'" onclick="bgLinkOpen(this.dataset)">'+(h.bank?'계좌 변경':'계좌 연결')+'</button>';
 }
 async function bgLinkOpen(d){
   var br=currentBranch,amt=Number(d.amt)||0,r=Object.assign({},finSemRange(d.sem)||{});
@@ -3563,36 +3565,67 @@ async function bgLinkOpen(d){
   }catch(e){toast('계좌 내역을 못 불러왔어요: '+e.message,false);return;}
   if(!Array.isArray(txs)) txs=[];
   var usedAmt={};(used||[]).forEach(function(u){usedAmt[u.bank_tx_id]=(usedAmt[u.bank_tx_id]||0)+Number(u.paid_amount||0);});
-  var list=bkBankAdj(txs).map(function(t){
+  /* 계좌 변경: 지금 붙은 입금에서 이 처리액은 빼고 남은 금액을 센다(다시 고를 수 있게), 지금 입금은 목록에서 뺀다 */
+  var cur=d.cur?Number(d.cur):null;
+  if(cur&&usedAmt[cur]) usedAmt[cur]-=amt;
+  var list=bkBankAdj(txs).filter(function(t){return t.id!==cur;}).map(function(t){
     var left=Number(t.deposit||0)-(usedAmt[t.id]||0);
     return {id:t.id,date:_bgTxDate(t.tx_datetime),cp:t.counterpart||'',dep:Number(t.deposit||0),left:left,
       hit:_bgNameHit(d.name,t.counterpart||''),same:left===amt};
-  }).filter(function(t){return t.left>=amt&&amt>0;});
-  list.sort(function(a,b){return (b.hit*2+b.same)-(a.hit*2+a.same)||(a.date<b.date?1:-1);});
-  window._bgLink={pid:d.pid,date:d.date,list:list};
+  }).filter(function(t){return t.left>0&&amt>0&&(t.left>=amt||t.hit);});
+  /* 2026-12-23 대장: 실제 입금액과 출고(처리)액이 다른 경우도 풀 수 있어야 한다.
+     · 입금이 적으면(이름이 맞는 입금만): 고를 때 처리액을 입금액으로 줄이고 나머지는 미납으로 남긴다.
+     · 입금이 많으면: 남는 돈은 통장에 그대로 두고(다른 납입이 쓸 수 있게) '과납·출고 누락 확인'으로 알려 준다. */
+  list.forEach(function(t){t.short=t.left<amt;t.extra=t.left>amt?t.left-amt:0;});
+  list.sort(function(a,b){return (b.hit*2+b.same)-(a.hit*2+a.same)||(a.short-b.short)||(a.date<b.date?1:-1);});
+  window._bgLink={pid:d.pid,date:d.date,list:list,cur:cur,amt:amt};
   var rows=list.length?list.map(function(t,i){
-    return '<tr style="cursor:pointer;'+(t.hit?'background:#f3f8f4':'')+'" onclick="bgLinkPick('+i+')"><td>'+t.date+'</td><td>'+escapeHtml(t.cp)+(t.hit?' <span style="font-size:10.5px;color:#3a7d4b">이름 일치</span>':'')+'</td><td style="text-align:right">'+t.dep.toLocaleString()+'</td><td style="text-align:right">'+t.left.toLocaleString()+'</td></tr>';
-  }).join(''):'<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:16px">붙일 수 있는 통장 입금이 없어요 (남은 금액이 '+amt.toLocaleString()+'원 이상인 입금)</td></tr>';
+    return '<tr style="cursor:pointer;'+(t.hit?'background:#f3f8f4':'')+'" onclick="bgLinkPick('+i+')"><td>'+t.date+'</td><td>'+escapeHtml(t.cp)+(t.hit?' <span style="font-size:10.5px;color:#3a7d4b">이름 일치</span>':'')+'</td><td style="text-align:right">'+t.dep.toLocaleString()+'</td><td style="text-align:right">'+t.left.toLocaleString()
+      +(t.short?'<div style="font-size:10.5px;color:#a2492b">'+(amt-t.left).toLocaleString()+'원 모자람 → 미납</div>':t.extra?'<div style="font-size:10.5px;color:#8a6a1f">'+t.extra.toLocaleString()+'원 남음 · 과납·출고 누락 확인</div>':'')+'</td></tr>';
+  }).join(''):'<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:16px">붙일 수 있는 통장 입금이 없어요 (남은 금액이 '+amt.toLocaleString()+'원 이상이거나 이름이 맞는 입금)</td></tr>';
   var ov=document.createElement('div');ov.id='bg-link-ov';
   ov.style.cssText='position:fixed;inset:0;background:rgba(20,20,30,.35);z-index:9999;display:flex;align-items:center;justify-content:center';
   ov.onclick=function(e){if(e.target===ov)ov.remove();};
   ov.innerHTML='<div style="background:#fff;border-radius:14px;padding:20px 22px;width:min(640px,94vw);max-height:80vh;display:flex;flex-direction:column">'
-    +'<div style="font-size:16px;font-weight:700;margin-bottom:4px">계좌 연결 · '+escapeHtml(d.name||'')+'</div>'
+    +'<div style="font-size:16px;font-weight:700;margin-bottom:4px">'+(cur?'계좌 변경':'계좌 연결')+' · '+escapeHtml(d.name||'')+'</div>'
+    +(cur?'<div style="font-size:12.5px;margin-bottom:8px;padding:8px 10px;background:#f6f6f8;border-radius:8px">지금 붙은 입금: <span class="bg-tx" data-tx="'+cur+'"></span> <button class="btn btn-d btn-sm" style="padding:1px 8px;font-size:11px;margin-left:6px" onclick="bgLinkCut()">연결 끊기</button></div>':'')
     +'<div style="font-size:12.5px;color:#6e6e73;margin-bottom:12px">처리한 입금 '+(d.date||'-')+' · '+amt.toLocaleString()+'원 — 붙일 통장 입금을 누르세요. 날짜가 다르면 처리 날짜도 입금 날짜로 바뀝니다.</div>'
     +'<div style="overflow:auto"><table style="width:100%;font-size:13px"><thead><tr><th>입금일</th><th>입금자</th><th style="text-align:right">입금액</th><th style="text-align:right">남은 금액</th></tr></thead><tbody>'+rows+'</tbody></table></div>'
     +'<div style="text-align:right;margin-top:12px"><button class="btn btn-s" onclick="document.getElementById(\'bg-link-ov\').remove()">닫기</button></div></div>';
   document.body.appendChild(ov);
+  if(cur) _bgFillTx(ov);
 }
 async function bgLinkPick(i){
   var L=window._bgLink;if(!L)return;var t=L.list[i];if(!t)return;
   var body={bank_tx_id:t.id};
-  var msg=t.date+' '+t.cp+' '+t.dep.toLocaleString()+'원 입금을 붙일까요?';
+  var msg=t.date+' '+t.cp+' '+t.dep.toLocaleString()+'원 입금을 붙일까요?'+(L.cur?'\n(지금 붙은 입금은 떨어집니다)':'');
   if(t.date&&t.date!==L.date){body.paid_date=t.date;msg+='\n처리 날짜도 '+(L.date||'-')+' → '+t.date+' 로 바뀝니다.';}
+  if(t.short){body.paid_amount=t.left;msg+='\n입금이 '+(L.amt-t.left).toLocaleString()+'원 적어서 처리액을 '+L.amt.toLocaleString()+' → '+t.left.toLocaleString()+'원으로 줄입니다(나머지는 미납).';}
+  if(t.extra) msg+='\n입금이 '+t.extra.toLocaleString()+'원 더 많습니다. 남는 돈은 통장에 남겨 둡니다 — 과납인지 출고 입력이 빠졌는지 확인하세요.';
   if(!confirm(msg))return;
-  try{await sbPatch('bk_payments','id=eq.'+encodeURIComponent(L.pid),body);}
+  try{await sbPatch('bk_payments','id=eq.'+encodeURIComponent(L.pid),body);
+    if(t.short) await _bgRestatus(L.pid);}
   catch(e){toast('저장 실패: '+e.message,false);return;}
   var ov=document.getElementById('bg-link-ov');if(ov)ov.remove();
   toast('계좌 입금을 붙였어요.');
+  if(typeof loadUnpaid==='function') loadUnpaid();
+}
+/* 처리액을 바꾼 뒤 그 학생·학기 출고의 납부 상태를 다시 맞춘다(_bgCarryOut 과 같은 계산) */
+async function _bgRestatus(pid){
+  var p=(await sbGet('bk_payments','select=student_id,semester,branch&id=eq.'+encodeURIComponent(pid)))[0];
+  if(!p||!p.student_id) return;
+  var q='&student_id=eq.'+encodeURIComponent(p.student_id)+(p.semester?'&semester=eq.'+encodeURIComponent(p.semester):'&semester=is.null')+'&branch=eq.'+encodeURIComponent(p.branch);
+  var sl=await sbGet('bk_sales_history','select=total&type=eq.출고'+q),pm=await sbGet('bk_payments','select=paid_amount'+q);
+  var ts=sl.reduce(function(a,r){return a+Number(r.total||0);},0),tp=pm.reduce(function(a,r){return a+Number(r.paid_amount||0);},0);
+  await sbPatch('bk_sales_history','type=eq.'+encodeURIComponent('출고')+q,{pay_status:tp>ts?'과납':tp===ts?'완납':tp>0?'부분납':'미납'});
+}
+async function bgLinkCut(){
+  var L=window._bgLink;if(!L||!L.cur)return;
+  if(!confirm('지금 붙은 통장 입금과의 연결을 끊을까요?\n입금처리는 그대로 남고 \'계좌 없음\'으로 바뀝니다.'))return;
+  try{await sbPatch('bk_payments','id=eq.'+encodeURIComponent(L.pid),{bank_tx_id:null});}
+  catch(e){toast('저장 실패: '+e.message,false);return;}
+  var ov=document.getElementById('bg-link-ov');if(ov)ov.remove();
+  toast('연결을 끊었어요.');
   if(typeof loadUnpaid==='function') loadUnpaid();
 }
 function togglePayHistory(gid){
