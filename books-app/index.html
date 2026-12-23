@@ -6290,6 +6290,7 @@ async function loadFinanceSummary(){
   var sum=document.getElementById('finance-summary');
   var detail=document.getElementById('finance-detail');
   if(detail) detail.style.display='none';
+  if(sum) sum.className='sgrid';
   if(sum) sum.innerHTML='<div class="scard"><div class="sl">로딩중</div><div class="sn" style="font-size:24px;color:var(--muted)">...</div></div>';
 
   // 학기 필터 초기화
@@ -6312,6 +6313,10 @@ async function loadFinanceSummary(){
   if(uploadSec) uploadSec.style.display=isAdmin()?'none':'';
 
   try{
+    /* 모의고사비 자동 청구 — 분원 계정이 '지금 학기'를 볼 때만(mogo.js). 지난 학기는 응시 학생 창의 버튼으로. */
+    if(!isAdmin()&&selectedSem&&typeof mogoAutoCharge==='function'&&typeof pcCurSem==='function'&&selectedSem===pcCurSem()){
+      try{await mogoAutoCharge(currentBranch,selectedSem,true);}catch(e){console.warn('모의고사비 자동 청구 실패',e);}
+    }
     var branchList=isAdmin()?Object.keys(BRANCHES).filter(function(k){return k!=='varon'&&k!=='testjls';}):[currentBranch];
 
     // sales_history 전체 조회
@@ -6450,7 +6455,7 @@ async function loadFinanceSummary(){
           +'<div>순이익 <b style="color:'+(profit>=0?'var(--accent2)':'var(--warn)')+'">'+profit.toLocaleString()+'원</b></div>'
           +'</div></div>';
       }).join('');
-      if(sum){sum.style.gridTemplateColumns='';sum.innerHTML=totalCard+cards;}
+      if(sum){sum.className='sgrid';sum.style.gridTemplateColumns='';sum.innerHTML=totalCard+cards;}
     } else {
       // 일반 분원: 클릭 가능한 요약 카드
       var b=byBranch[currentBranch]||{salesTotal:0,purchaseTotal:0,returnTotal:0,paidTotal:0,salesDetail:{},purchaseDetail:{},unpaidStudents:{}};
@@ -6534,39 +6539,9 @@ async function loadFinanceSummary(){
           +'<div class="ss">원'+(_bDiff==null?'':_bDiff===0?' · 일치':' · 눌러서 내역 보기')+(_otherSum?' · 다른 학기 교재비 '+_otherSum.toLocaleString()+'원 제외':'')+(_outSum?' · 기간 밖 입금 '+_outSum.toLocaleString()+'원 제외':'')+(_carry?' · 과납 이월 '+_carry.toLocaleString()+'원 제외':'')+'</div>'
         +'</div>';
 
-      if(sum) sum.style.gridTemplateColumns='repeat(4,minmax(0,1fr))'; // 카드 8장을 4장씩 두 줄로(시안)
-      if(sum) sum.innerHTML=
-        '<div class="scard" style="cursor:pointer;border:2px solid var(--accent)" data-type="sales" onclick="showFinanceDetail(this.dataset.type)" title="클릭하여 교재별 상세">'
-          +'<div class="sl">학생 판매 총액</div>'
-          +'<div class="sn" style="color:var(--accent);font-size:26px">'+b.salesTotal.toLocaleString()+'</div>'
-          +'<div class="ss">원</div>'
-        +'</div>'
-        +'<div class="scard">'
-          +'<div class="sl">입금처리액 <span style="font-size:11px;background:#f1eefc;color:#6b5fb5;border-radius:999px;padding:1px 8px;margin-left:2px">납입내역</span></div>'
-          +'<div class="sn" style="color:var(--accent2);font-size:26px">'+b.paidTotal.toLocaleString()+'</div>'
-          +'<div class="ss">원 · 납입내역에서 처리한 합계</div>'
-        +'</div>'
-        +bankCards
-        +'<div class="scard" style="cursor:pointer;border:2px solid var(--warn)" data-type="unpaid" onclick="showFinanceDetail(this.dataset.type)" title="클릭하여 미수금 인원">'
-          +'<div class="sl">미수금</div>'
-          +'<div class="sn" style="color:var(--warn);font-size:26px">'+Math.max(0,unpaid).toLocaleString()+'</div>'
-          +'<div class="ss">원 / '+(window._financeUnpaidCount||0)+'명 미납</div>'
-        +'</div>'
-        +(bkCost()?''+'<div class="scard" style="cursor:pointer;border:2px solid #9e7400" data-type="purchase" onclick="showFinanceDetail(this.dataset.type)" title="클릭하여 교재별 매입">'
-          +'<div class="sl">업체 매입 총액</div>'
-          +'<div class="sn" style="color:#9e7400;font-size:26px">'+b.purchaseTotal.toLocaleString()+'</div>'
-          +'<div class="ss">원</div>'
-        +'</div>'
-        +'<div class="scard">'
-          +'<div class="sl">반품 회수액</div>'
-          +'<div class="sn" style="color:var(--accent2);font-size:26px">'+b.returnTotal.toLocaleString()+'</div>'
-          +'<div class="ss">원</div>'
-        +'</div>'
-        +'<div class="scard">'
-          +'<div class="sl">순이익 추정</div>'
-          +'<div class="sn" style="color:'+(profit>=0?'var(--accent2)':'var(--warn)')+';font-size:26px">'+profit.toLocaleString()+'</div>'
-          +'<div class="ss">원</div>'
-        +'</div>':''); // 매입·반품·순이익은 매입 단가가 드러나서 bkCost() 계정만
+      /* 카드 4장(2026-12-23 대장 확정): 교재비 / 통장과 납입내역 / 모의고사비 / 교재로 남은 이익 — mogo.js 의 finRenderCards */
+      await finRenderCards({sum:sum,branch:currentBranch,sem:selectedSem,sales:sales,pmts:window._finBank.pmts,returnTotal:b.returnTotal,
+        bank:{total:bankTotal==null?null:bankTotal-_otherSum,compared:bankTotal==null?null:b.paidTotal-_carry-_outSum,diff:_bDiff,other:_otherSum,out:_outSum,carry:_carry,span:_bSpan,count:_btx?_btx.length:0}});
     }
   }catch(e){console.error(e);if(sum) sum.innerHTML='<div class="empty">불러오기 실패</div>';}
 }
@@ -6933,5 +6908,6 @@ window.addEventListener('load',init);
 </script>
 <script src="estimate-import.js?v=4"></script>
 <script src="price-check.js?v=15"></script>
+<script src="mogo.js?v=1"></script>
 </body>
 </html>
