@@ -305,7 +305,7 @@ function mogoDraw(){
     +(mine?'<button style="'+btn+g+'" onclick="mogoRemit('+notSent+')">본사 송금 기록</button>':'')
     +'<button style="'+btn+g+'" onclick="closeFinanceDetail()">닫기</button></span></div>'
     +'<div style="font-size:12px;color:#8e8e93;margin-bottom:10px">자동 대상: 이 학기에 수능맵 교재를 받았거나 HM반이거나 중2·중3. 안 보는 학생은 응시 안 함으로 빼면 다시 청구되지 않아요. 받은 돈은 [모의고사비] 메모·8,500원 입금부터 모의고사비로 셉니다.</div>'
-    +(missing.length?'<div style="background:#fff4ea;color:#9a4f1c;border-radius:10px;padding:8px 12px;font-size:12.5px;margin-bottom:10px">자동 대상인데 아직 청구 안 된 학생 '+missing.length+'명: '+missing.slice(0,12).map(function(x){return escapeHtml(x.name);}).join(', ')+(missing.length>12?' 외':'')+'</div>':'')
+    /* 아직 청구 안 된 학생 이름 상자는 뺐다(2026-12-23 대장: 헷갈림 — 버튼 글자의 인원수로 충분) */
     +'<div style="max-height:520px;overflow:auto"><table class="mg-tb"><thead><tr><th>이름</th><th>반</th><th>학년</th><th>왜 대상인지</th><th>청구</th><th>받음</th><th>상태</th><th></th></tr></thead><tbody>'
     +(tr||'<tr><td colspan="8" style="color:#8e8e93;padding:14px">없어요</td></tr>')+'</tbody></table></div>'
     +'<div style="margin-top:18px;display:flex;align-items:baseline;gap:10px"><b style="font-size:14px">정상 본사 송금</b><span style="font-size:12.5px;color:#8e8e93">보낸 '+buyN+'명분 '+_mgWon(buySum)+(notSent?' · 아직 안 보낸 '+notSent+'명분 '+_mgWon(notSent*MOGO_HQ):'')+'</span></div>'
