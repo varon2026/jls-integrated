@@ -1516,10 +1516,10 @@ async function call(action,payload){
       return {ok:true,data:cls};
     }
     if(action==='getStudentsBySemesterClass'){
-      var params='select=*&semester=eq.'+encodeURIComponent(payload.semester)+'&class_name=eq.'+encodeURIComponent(payload.classNum)+'&branch=eq.'+encodeURIComponent(currentBranch)+'&order=name';
+      var params='select=*&semester=eq.'+encodeURIComponent(payload.semester)+bkClsQ(payload.classNum)+'&branch=eq.'+encodeURIComponent(currentBranch)+'&order=name';
       if(payload.division) params+='&division=eq.'+encodeURIComponent(payload.division);
       var d=await sbGet('bk_students',params);
-      var hParams='select=*&semester=eq.'+encodeURIComponent(payload.semester)+'&class_name=eq.'+encodeURIComponent(payload.classNum)+'&branch=eq.'+encodeURIComponent(currentBranch)+'&order=name';
+      var hParams='select=*&semester=eq.'+encodeURIComponent(payload.semester)+bkClsQ(payload.classNum)+'&branch=eq.'+encodeURIComponent(currentBranch)+'&order=name';
       if(payload.division) hParams+='&division=eq.'+encodeURIComponent(payload.division);
       var dh=await sbGet('bk_students_history',hParams);
       // students_history는 여러 snapshot_at 시점이 있을 수 있으므로 student_id별 최신 1건만
@@ -1667,7 +1667,7 @@ async function call(action,payload){
       if(_unpaidBranch) params+='&branch=eq.'+encodeURIComponent(_unpaidBranch);
       else params+='&branch=not.in.(testjls,varon)';
       if(payload.semester) params+='&semester=eq.'+encodeURIComponent(payload.semester);
-      if(payload.classNum) params+='&class_name=eq.'+encodeURIComponent(payload.classNum);
+      if(payload.classNum) params+=bkClsQ(payload.classNum);
       if(payload.division) params+='&division=eq.'+encodeURIComponent(payload.division);
       var d=await sbGetAll('bk_sales_history',params);
       // payments 합산 (내역 포함)
@@ -1737,12 +1737,12 @@ async function call(action,payload){
       var unitPrice=payload.price!=null?Number(payload.price):await semListPrice(bc,payload.semester,book.price||0);
       /* 정가가 0인 교재를 단가 없이 출고하면 학생 전원이 0원으로 기록되고, 이미 찍힌 금액은 정가를 고쳐도 안 바뀐다 */
       if(payload.price==null&&!(unitPrice>0)) return {ok:false,msg:'이 교재는 정가가 0원이라 출고할 수 없어요. 교재 등록 > 정가 수정에서 정가를 먼저 넣거나, 출고 화면 단가 칸에 금액을 입력하세요.'};
-      var sts=await sbGet('bk_students','select=*&semester=eq.'+encodeURIComponent(payload.semester)+'&class_name=eq.'+encodeURIComponent(payload.classNum)+'&branch=eq.'+encodeURIComponent(currentBranch));
+      var sts=await sbGet('bk_students','select=*&semester=eq.'+encodeURIComponent(payload.semester)+bkClsQ(payload.classNum)+'&branch=eq.'+encodeURIComponent(currentBranch));
       /* 화면의 학생 목록(getStudentsBySemesterClass)은 지난 학기 기록(bk_students_history)까지 합쳐서 보여주는데,
          여기서는 현재 명단(bk_students)만 읽어서 '지난 학기 반 학생이 겨울 반으로 옮겨간' 경우 체크한 학생이
          하나도 안 잡혀 "선택된 학생이 없습니다"가 떴다(장안 26년가을 화목 1부 A1 — 학생이 이미 겨울 명단으로 이동).
          그래서 같은 방식으로 그 학기·반의 최근 기록을 같이 읽는다(현재 명단이 우선). */
-      var _bh=await sbGet('bk_students_history','select=*&semester=eq.'+encodeURIComponent(payload.semester)+'&class_name=eq.'+encodeURIComponent(payload.classNum)+'&branch=eq.'+encodeURIComponent(currentBranch));
+      var _bh=await sbGet('bk_students_history','select=*&semester=eq.'+encodeURIComponent(payload.semester)+bkClsQ(payload.classNum)+'&branch=eq.'+encodeURIComponent(currentBranch));
       var _bhL={};
       _bh.forEach(function(s){if(!_bhL[s.student_id]||new Date(s.snapshot_at)>new Date(_bhL[s.student_id].snapshot_at)) _bhL[s.student_id]=s;});
       var _have=new Set(sts.map(function(s){return s.student_id;}));
@@ -1763,7 +1763,7 @@ async function call(action,payload){
       if(dupNames.length) {
         // 중복 학생 있으면 제외하고 처리 (프론트에서 confirm은 이미 했으므로 여기선 그냥 제외)
       }
-      await sbPost('bk_sales_history',toProcess.map(function(s){return {barcode:bc,book_name:book.name,type:'출고',qty:1,unit_price:unitPrice,total:unitPrice,sale_date:new Date().toISOString().slice(0,10),student_id:s.student_id,student_name:s.name,semester:payload.semester,class_name:payload.classNum,pay_status:'미납',memo:payload.memo||null,branch:effectiveBranch(),division:s.division||null};}));
+      await sbPost('bk_sales_history',toProcess.map(function(s){return {barcode:bc,book_name:book.name,type:'출고',qty:1,unit_price:unitPrice,total:unitPrice,sale_date:new Date().toISOString().slice(0,10),student_id:s.student_id,student_name:s.name,semester:payload.semester,class_name:bkClsFirst(payload.classNum),pay_status:'미납',memo:payload.memo||null,branch:effectiveBranch(),division:s.division||null};}));
       var msg=toProcess.length+'명 출고 완료';
       if(dupNames.length) msg+=' ('+dupNames.join(', ')+' '+dupNames.length+'명 중복 제외)';
       return {ok:true,msg:msg};
@@ -2226,7 +2226,7 @@ function bindClassSearch(prefix){
 function syncClassSearchFromSelect(prefix){
   var select=document.getElementById(prefix+'-class');
   var input=document.getElementById(prefix+'-class-search');
-  if(select&&input) input.value=select.value?bkClassLabel(select.value):'';
+  if(select&&input) input.value=select.value?bkClassLabel(bkClsFirst(select.value)):'';
 }
 /* 반 이름을 화면에 '월수금 2부 · DSC1(1)' 꼴로 보여준다(저장·조회 값은 원래 이름 그대로).
    26년여름까지 출고 기록은 IMS 원래 이름([DSC1(1)]SM2/MWF/H)이고 가을부터는 '월수금 2부 · DSC1' 꼴이라,
@@ -2252,13 +2252,32 @@ function bkClassLabel(raw){
   return [day,bu].filter(Boolean).join(' ')+' · '+level+(grade?'_'+grade:'');
 }
 /* 드롭다운 글자만 바꾼다. 라벨이 겹치면(강의실만 다른 반) 원래 이름을 뒤에 붙여 구분한다. */
+/* 같은 반이 원래 이름([DSA1]WI1/MWF/M)과 '월수금 1부 · DSA1' 꼴 두 가지로 저장돼 있으면 드롭다운에 반이 두 번씩 떴다
+   (운정2 26-27겨울 — 명단 자동 등록은 원래 이름, 그 전에 출고·등록한 기록은 바뀐 이름, 2026-12-23).
+   이름표가 그 바뀐 이름과 같은 원래 이름이 딱 하나면 한 칸으로 합치고, 값에 두 이름을 '||' 로 같이 넣어 둘 다 조회한다(bkClsQ).
+   강의실만 다른 반이 둘이면(이름표가 겹침) 어느 반인지 몰라서 합치지 않는다. */
+var BK_CLS_SEP='||';
+function bkClsParts(v){return String(v||'').split(BK_CLS_SEP).filter(Boolean);}
+function bkClsFirst(v){return bkClsParts(v)[0]||'';}
+function bkClsQ(v){
+  var ps=bkClsParts(v);
+  if(ps.length<=1) return '&class_name=eq.'+encodeURIComponent(ps[0]||'');
+  return '&class_name=in.'+encodeURIComponent('('+ps.map(function(x){return '"'+x.replace(/\\/g,'\\\\').replace(/"/g,'\\"')+'"';}).join(',')+')');
+}
 function bkPrettyClassOptions(prefix){
   var select=document.getElementById(prefix+'-class');
   if(!select) return;
   var opts=Array.from(select.options).filter(function(o){return o.value;});
+  var raws=opts.filter(function(o){return o.value.charAt(0)==='[';});
+  opts.forEach(function(o){
+    if(o.value.charAt(0)==='['||o.value.indexOf(BK_CLS_SEP)>=0) return;
+    var hit=raws.filter(function(r){return bkClassLabel(bkClsFirst(r.value))===o.value;});
+    if(hit.length===1){hit[0].value=hit[0].value+BK_CLS_SEP+o.value;o.remove();}
+  });
+  opts=Array.from(select.options).filter(function(o){return o.value;});
   var cnt={};
-  opts.forEach(function(o){var l=bkClassLabel(o.value);cnt[l]=(cnt[l]||0)+1;});
-  opts.forEach(function(o){var l=bkClassLabel(o.value);o.textContent=cnt[l]>1?l+' ('+o.value+')':l;});
+  opts.forEach(function(o){var l=bkClassLabel(bkClsFirst(o.value));cnt[l]=(cnt[l]||0)+1;});
+  opts.forEach(function(o){var f=bkClsFirst(o.value),l=bkClassLabel(f);o.textContent=cnt[l]>1?l+' ('+f+')':l;});
   opts.sort(function(a,b){return a.textContent.localeCompare(b.textContent,'ko');}).forEach(function(o){select.appendChild(o);});
 }
 function setClassOptions(prefix){
@@ -3116,7 +3135,7 @@ function updateBulkCount(){
   var checked=[].filter.call(boxes,function(b){return b.checked;}).length;
   var cls=document.getElementById('bulk-class').value;
   var el=document.getElementById('bulk-preview');
-  if(el){ el.innerHTML=bulkAssigns.length?('<span style="color:var(--accent2);font-weight:700">'+escapeHtml(bkClassLabel(cls))+' 선택 '+checked+'명</span> / 전체 '+bulkAssigns.length+'명'):'학기와 반을 선택하면 인원이 표시됩니다.'; }
+  if(el){ el.innerHTML=bulkAssigns.length?('<span style="color:var(--accent2);font-weight:700">'+escapeHtml(bkClassLabel(bkClsFirst(cls)))+' 선택 '+checked+'명</span> / 전체 '+bulkAssigns.length+'명'):'학기와 반을 선택하면 인원이 표시됩니다.'; }
   var all=document.getElementById('bulk-chk-all');
   if(all) all.checked = boxes.length>0 && checked===boxes.length;
 }
@@ -3157,7 +3176,7 @@ async function doBulk(){
     }
   }catch(e){ /* 재고 확인 실패 시 진행 */ }
 
-  if(!confirm('['+semester+'] ['+bkClassLabel(classNum)+'] 선택 '+checkedIds.length+'명에게 출고합니다. 계속할까요?')) return;
+  if(!confirm('['+semester+'] ['+bkClassLabel(bkClsFirst(classNum))+'] 선택 '+checkedIds.length+'명에게 출고합니다. 계속할까요?')) return;
   try{var res=await call('bulkSales',{barcode:barcode,semester:semester,classNum:classNum,price:price?Number(price):null,memo:memo,studentIds:checkedIds});toast(res.msg,res.ok);}
   catch(e){toast('오류 발생',false);}
 }
