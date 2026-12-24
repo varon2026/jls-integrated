@@ -3897,6 +3897,18 @@ function _bgNameHit(name,cp){
      예전엔 이름만 봐서 정다솜 납입에 '이다솜3078' 입금이 이름 일치로 붙었다(2026-12-21 서수원). */
   return n.length>=3&&c.indexOf(n.slice(1))>=0&&c.indexOf(n.charAt(0))>=0;
 }
+/* 연락처를 숫자만 남겨 비교한다 — 교재 명단엔 앞 0 이 빠진 10자리(1028748141)도 섞여 있다. */
+function _bgPhone(v){var d=String(v||'').replace(/\D/g,'');if(d.length===10&&d.charAt(0)==='1') d='0'+d;return d.length>=9?d:'';}
+/* 성이 빠진 형제 합산 입금(2026-12-23 남동탄 '하별새봄8141' 34,800 = 김하별 12,000 + 김새봄 22,800).
+   _bgNameHit 은 성 글자가 없으면 이름 일치로 안 봐서 후보에 안 떴다. 그래서 입금자명에 이 학생 이름(성 뺀 두 글자)과
+   같은 연락처 형제의 이름(성 뺀 두 글자)이 '둘 다' 있을 때만 형제 합산으로 본다. 연락처가 다르면 안 본다 —
+   '다솜' 같은 흔한 이름이 다른 집 입금에 붙으면 안 되기 때문. 맞으면 형제 이름 목록을 돌려준다. */
+function _bgSibHit(name,cp,sibs){
+  var n=String(name||'').replace(/\s/g,''),c=String(cp||'').replace(/\s/g,'');
+  if(n.length<3||!c||!sibs||!sibs.length||c.indexOf(n.slice(1))<0) return null;
+  var hit=sibs.filter(function(x){var g=String(x.name||'').replace(/\s/g,'');return g.length>=3&&g!==n&&c.indexOf(g.slice(1))>=0;});
+  return hit.length?hit:null;
+}
 /* items: [{name,amt,pd}] → 각 항목에 {ok, txId, cash} 를 돌려준다. 사용자가 취소하면 null. */
 async function bankGate(items){
   var need=items.filter(function(it){return it.pd>=BANK_GATE_FROM;});
@@ -3938,12 +3950,23 @@ async function bankGate(items){
     }catch(e){credit={};}
   }
   function creditOf(it){return (credit[it.sid]||[]).filter(function(c){return c.sem!==(it.sem||'')&&c.sem;});}
+  // 형제(같은 연락처의 다른 학생) — 성이 빠진 합산 입금을 알아보는 데만 쓴다
+  var sibOf={},phoneOf={};
+  if(sids.length){
+    try{
+      var allSt=await sbGetAll('bk_students','select=student_id,name,contact&branch=eq.'+encodeURIComponent(br)+'&contact=not.is.null');
+      var byPh={};
+      allSt.forEach(function(x){var ph=_bgPhone(x.contact);if(!ph) return;(byPh[ph]=byPh[ph]||{})[x.student_id]=x.name;if(sids.indexOf(x.student_id)>=0) phoneOf[x.student_id]=ph;});
+      sids.forEach(function(id){var ph=phoneOf[id];if(!ph) return;var g=byPh[ph]||{};sibOf[id]=Object.keys(g).filter(function(k){return k!==id;}).map(function(k){return {sid:k,name:g[k]};});});
+    }catch(e){sibOf={};}
+  }
+  function nameHit(it,t){return _bgNameHit(it.name,t.counterpart)||!!_bgSibHit(it.name,t.counterpart,sibOf[it.sid]);}
   // 항목마다 후보: 입금일 ±3일, 남은 금액 = 입금액(정확히) 이거나, 이름이 맞고 남은 금액 ≥ 입금액(형제 합산 입금)
   var rows=items.map(function(it){
     if(it.pd<BANK_GATE_FROM) return {it:it,skip:true};
     var a=_bgShift(it.pd,-BANK_GATE_DAYS),b=_bgShift(it.pd,BANK_GATE_DAYS);
-    var c=txs.filter(function(t){var d=_bgTxDate(t.tx_datetime);if(d<a||d>b) return false;var l=left(t);var nh=_bgNameHit(it.name,t.counterpart);return l===it.amt||(nh&&l>0);})
-      .map(function(t){var d=_bgTxDate(t.tx_datetime);return {t:t,name:_bgNameHit(it.name,t.counterpart),exact:left(t)===it.amt,gap:Math.abs((new Date(d)-new Date(it.pd))/864e5)};})
+    var c=txs.filter(function(t){var d=_bgTxDate(t.tx_datetime);if(d<a||d>b) return false;var l=left(t);var nh=nameHit(it,t);return l===it.amt||(nh&&l>0);})
+      .map(function(t){var d=_bgTxDate(t.tx_datetime);var sb=_bgNameHit(it.name,t.counterpart)?null:_bgSibHit(it.name,t.counterpart,sibOf[it.sid]);return {t:t,name:nameHit(it,t),sib:sb,exact:left(t)===it.amt,gap:Math.abs((new Date(d)-new Date(it.pd))/864e5)};})
       .sort(function(x,y){return (y.name-x.name)||(y.exact-x.exact)||(x.gap-y.gap);});
     // 이름이 맞는 입금만 미리 골라 둔다. 금액만 같은 입금은 남의 돈일 수 있어서 사람이 직접 골라야 한다.
     var cr=it.sid?creditOf(it):[];
@@ -3983,7 +4006,8 @@ async function bankGate(items){
       var okN=0,badN=0;
       var body=rows.filter(function(r){return !r.skip;}).map(function(r,ix){
         var ri=rows.indexOf(r);
-        var head='<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><div><b style="font-size:14px">'+escapeHtml(r.it.name||'-')+'</b> <span style="font-size:12px;color:#6e6e73">'+r.it.pd.slice(5).replace('-','/')+'</span></div><div style="font-weight:700;font-size:14px">'+r.it.amt.toLocaleString()+'원</div></div>';
+        var _sc=(r.sel!=null&&r.sel!=='carry'&&!r.cash)?(r.cands||[]).find(function(c){return c.t.id===r.sel&&c.sib;}):null;
+        var head='<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><div><b style="font-size:14px">'+escapeHtml(r.it.name||'-')+'</b> <span style="font-size:12px;color:#6e6e73">'+r.it.pd.slice(5).replace('-','/')+'</span>'+(_sc?' <span style="font-size:11.5px;color:#6b5fb5;background:#efecfa;border-radius:6px;padding:2px 7px;margin-left:4px">형제 합산</span>':'')+'</div><div style="font-weight:700;font-size:14px">'+r.it.amt.toLocaleString()+'원</div></div>';
         var cashChk=''; // 현금·카드 통과는 뺐다(운영자: 교재비는 전부 계좌로 받음). pay_cash 칸만 남아 있다.
         var inner;
         if(r.cash){okN++;inner='<div style="font-size:12.5px;color:#3a7d4b;margin-top:8px">현금·카드 — 계좌 확인 없이 처리</div>';}
@@ -3992,11 +4016,18 @@ async function bankGate(items){
           var _cOpt=r.creditSum>0?'<option value="carry"'+(r.sel==='carry'?' selected':'')+'>과납분에서 차감 — 남은 과납 '+r.creditSum.toLocaleString()+'원 ('+r.credit.map(function(c){return c.sem+' '+c.amt.toLocaleString();}).join(', ')+')</option>':'';
           var opts=(r.sel==null?'<option value="" selected>'+((r.cands||[]).length?'이름이 맞는 입금이 없어요 — 맞는 입금을 직접 고르세요':'계좌에 맞는 입금이 없어요 — 과납분 차감이면 아래에서 고르세요')+'</option>':'')+r.cands.map(function(c){
             var l=left(c.t);
-            return '<option value="'+c.t.id+'"'+(c.t.id===r.sel?' selected':'')+'>'+escapeHtml((c.t.counterpart||'(이름 없음)')+' · '+fmtT(c.t)+' · '+Number(c.t.deposit).toLocaleString()+'원'+(l!==Number(c.t.deposit)?' (남은 '+l.toLocaleString()+')':'')+(c.name?' · 이름 일치':''))+'</option>';
+            return '<option value="'+c.t.id+'"'+(c.t.id===r.sel?' selected':'')+'>'+escapeHtml((c.t.counterpart||'(이름 없음)')+' · '+fmtT(c.t)+' · '+Number(c.t.deposit).toLocaleString()+'원'+(l!==Number(c.t.deposit)?' (남은 '+l.toLocaleString()+')':'')+(c.sib?' · 형제 합산':c.name?' · 이름 일치':''))+'</option>';
           }).join('')+_cOpt;
           var _short=r.sel!=null&&r.pay<r.it.amt;
           inner='<select data-sel="'+ri+'" style="width:100%;margin-top:8px;padding:9px 10px;border-radius:10px;font-size:13px;'+(r.sel!=null?'border:1px solid #8cc49a;background:#eaf4ec':'border:1px solid #e3b7a6;background:#fdf1ec;color:#a2492b')+'">'+opts+'</select>'
             +(r.sel==='carry'?'<div style="font-size:12.5px;color:#555;margin-top:6px">계좌 입금 없이 <b>'+r.carryFrom.map(function(c){return c.sem+' 과납 '+c.amt.toLocaleString()+'원';}).join(', ')+'</b>을 이번 교재비로 옮겨요.</div>':'')
+            +(_sc?(function(){
+                var ph=phoneOf[r.it.sid]||'',g=function(x){return String(x||'').replace(/\s/g,'').slice(1);};
+                var same=rows.filter(function(o){return !o.skip&&!o.cash&&o.sel===r.sel;});
+                var sum=same.reduce(function(a,o){return a+(o.pay||0);},0),dep=Number((_sc.t||{}).deposit||0);
+                return '<div style="font-size:12.5px;color:#555;margin-top:6px;line-height:1.55">입금자명에 '+escapeHtml([g(r.it.name)].concat(_sc.sib.map(function(x){return g(x.name);})).join('·'))+'이 같이 있고, 연락처가 같아요'+(ph?'(…'+ph.slice(-4)+')':'')+'.'
+                  +(same.length>1?'<br>'+dep.toLocaleString()+'원 '+(sum===dep?'=':'중')+' '+same.map(function(o){return escapeHtml(o.it.name)+' '+(o.pay||0).toLocaleString();}).join(' + '):'')+'</div>';
+              })():'')
             +(_short?'<div style="font-size:12.5px;color:#a2492b;margin-top:6px">'+(r.sel==='carry'?'남은 과납이 적어요':'입금액이 적어요')+' — <b>'+r.pay.toLocaleString()+'원만 처리</b>하고 <b>'+(r.it.amt-r.pay).toLocaleString()+'원은 미납</b>으로 남아요.</div>':'');
         } else {
           badN++;
@@ -4006,7 +4037,7 @@ async function bankGate(items){
           /* 이 학생 이름으로 들어온 입금이 있는데 금액만 다르면 그걸 먼저 알려 준다.
              예전엔 금액만 같은 남의 입금(이채윤 12,800)을 들어 '두 번 처리' 문구가 떴다 —
              실제로는 성민아5131 이 11,800원을 보내 1,000원 덜 낸 건이었다(2026-12-21 서수원). */
-          var _nm=txs.filter(function(t){var d=_bgTxDate(t.tx_datetime);return d>=_a&&d<=_b&&left(t)>0&&_bgNameHit(r.it.name,t.counterpart);});
+          var _nm=txs.filter(function(t){var d=_bgTxDate(t.tx_datetime);return d>=_a&&d<=_b&&left(t)>0&&nameHit(r.it,t);});
           inner='<div style="background:#fdf1ec;color:#a2492b;border-radius:10px;padding:10px 12px;font-size:12.5px;line-height:1.55;margin-top:8px">'
             +(_nm.length?'이 학생 이름으로 들어온 입금은 '+_nm.map(function(t){return '<b>'+escapeHtml(t.counterpart||'')+' '+fmtT(t)+' '+left(t).toLocaleString()+'원</b>';}).join(', ')+'이에요.<br>적은 금액('+r.it.amt.toLocaleString()+'원)과 달라요. 실제 입금액으로 고쳐서 처리하세요.'
             :_dup?'<b>'+escapeHtml(_dup.counterpart||'')+' '+fmtT(_dup)+' '+r.it.amt.toLocaleString()+'원</b> 입금은 이미 다른 납입에 처리돼 있어요.<br>같은 입금을 두 번 처리하는 건 아닌지 확인해 주세요.'
