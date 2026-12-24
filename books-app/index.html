@@ -4418,7 +4418,9 @@ async function loadHistory(){
             +'<td style="white-space:nowrap;text-align:center">'+pb+'</td>'
             +'<td style="white-space:nowrap">'+(r.semester||'-')+'</td>'
             +'<td class="mono" style="font-size:11px;white-space:nowrap">'+escapeHtml(r.sale_date||'')+'</td>'
-            +'<td style="font-size:11px;color:var(--muted);white-space:nowrap">'+escapeHtml(r.memo||'')+'</td>'
+            +(r.type==='분원출고'||r.type==='분원입고'
+              ?'<td style="font-size:11px;color:var(--muted);white-space:nowrap">'+escapeHtml(r.memo||'')+'</td>'
+              :'<td class="hist-memo" data-rid="'+r.id+'" title="눌러서 메모 수정" onclick="histMemoEdit(this)" style="font-size:11px;color:var(--muted);white-space:nowrap;cursor:text;min-width:120px">'+(escapeHtml(r.memo||'')||'<span style="color:#c9c3d9">메모 추가</span>')+'</td>')
             +'<td style="white-space:nowrap"><button class="btn btn-d btn-sm" data-rid="'+r.id+'" data-rname="'+escapeHtml(r.book_name||'')+'" data-rtype="'+escapeHtml(r.type||'')+'" data-paystatus="'+escapeHtml(r.pay_status||'')+'" onclick="deleteHistoryRow(this.dataset.rid,this.dataset.rname,this.dataset.rtype,this.dataset.paystatus,this)">삭제</button></td>'
             +'</tr>';
         }).join('')+'</tbody></table></div>':'<div class="empty">해당 이력 없음</div>';
@@ -4426,6 +4428,40 @@ async function loadHistory(){
   }catch(e){console.error(e);el.innerHTML='<div class="empty">조회 실패</div>';}
 }
 
+/* 이력 조회 메모 칸을 눌러 바로 고친다(2026-12-24 대장 요청 — 모의고사비 자동 청구 메모 등).
+   분원출고·분원입고는 메모에 '→분원' 꼴로 상대 분원이 들어 있어서 고치면 학생/분원 칸이 깨지므로 막아 둔다.
+   Enter·칸 밖 클릭 = 저장, Esc = 취소. 저장은 바뀐 줄을 돌려받아 0줄이면 실패로 알린다. */
+function histMemoEdit(td){
+  if(!td||td.querySelector('input')) return;
+  var id=td.dataset.rid;
+  var row=(_histData||[]).find(function(r){return String(r.id)===String(id);});
+  var old=row?(row.memo||''):'';
+  td.innerHTML='';
+  var inp=document.createElement('input');
+  inp.value=old;
+  inp.style.cssText='width:100%;min-width:220px;font-size:12px;padding:4px 8px;height:28px;border:1px solid #cfc6ea;border-radius:8px;outline:none';
+  td.appendChild(inp);inp.focus();inp.select();
+  var done=false;
+  function show(v){td.innerHTML=escapeHtml(v)||'<span style="color:#c9c3d9">메모 추가</span>';}
+  async function save(){
+    if(done) return;done=true;
+    var v=inp.value.trim();
+    if(v===old){show(old);return;}
+    try{
+      var h=Object.assign({},SB_HEADERS,{'Prefer':'return=representation'});
+      var res=await fetch(SB_URL+'/bk_sales_history?id=eq.'+encodeURIComponent(id),{method:'PATCH',headers:h,body:JSON.stringify({memo:v})});
+      var out=res.ok?await res.json():[];
+      if(!res.ok||!out.length){show(old);toast('메모 저장 실패',false);return;}
+      if(row) row.memo=v;
+      show(v);toast('메모 저장',true);
+    }catch(e){show(old);toast('오류 발생',false);}
+  }
+  inp.addEventListener('keydown',function(e){
+    if(e.key==='Enter'){e.preventDefault();save();}
+    else if(e.key==='Escape'){done=true;show(old);}
+  });
+  inp.addEventListener('blur',save);
+}
 async function deleteHistoryRow(id,bookName,type,payStatus,btn){
   if(!id) return;
   if(type==='출고'&&payStatus==='완납'){
