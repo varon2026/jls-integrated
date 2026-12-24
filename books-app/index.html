@@ -3483,6 +3483,7 @@ async function loadUnpaid(){
           historyRow='<tr id="hist-'+gid+'" style="display:none;background:#faf8fe">'
             +'<td colspan="12" style="padding:8px 14px;font-size:12px;color:var(--muted)">'
             +'<span style="font-weight:700;color:var(--accent);margin-right:8px">입금 내역</span>'+histHtml
+            +'<span class="bg-rf" data-nm="'+escapeHtml(g.name||'')+'"></span>'
             +'</td></tr>';
         }
 
@@ -3634,6 +3635,7 @@ function togglePayHistory(gid){
 }
 var _bgTxCache={};
 async function _bgFillTx(row){
+  _bgFillRefund(row);
   var els=[].slice.call(row.querySelectorAll('.bg-tx')).filter(function(e){return !e.textContent;});
   if(!els.length) return;
   var ids=Array.from(new Set(els.map(function(e){return e.dataset.tx;}))).filter(function(id){return !_bgTxCache[id];});
@@ -3641,6 +3643,31 @@ async function _bgFillTx(row){
     try{(await sbGetAll('bk_bank_transactions','select=id,tx_datetime,counterpart,deposit&id=in.('+ids.join(',')+')')||[]).forEach(function(t){_bgTxCache[t.id]=t;});}catch(e){console.warn('통장 입금 조회 실패',e);}
   }
   els.forEach(function(e){var t=_bgTxCache[e.dataset.tx];if(t) e.textContent='통장 '+_finMD(t.tx_datetime)+' '+(t.counterpart||'')+' '+Number(t.deposit||0).toLocaleString()+'원';});
+}
+
+/* 환불 내역(2026-12-24 대장): 더 낸 교재비를 돌려주면 통장에 출금만 남고 납입내역에는 흔적이 없어서,
+   '과납인데 완납'·'처리 안 한 돈' 이 왜 생겼는지 이름을 눌러도 알 수 없었다(운정2 11/27 최은재 등 8명).
+   그 분원 통장 출금 중 메모·받는 사람에 학생 이름과 '환불'이 같이 있는 것을 입금 칩 옆에 붙여 보여 준다.
+   이름만 보므로 동명이인 환불도 같이 뜰 수 있다(확인용 글자라 계산에는 안 쓴다). */
+var _bgRfCache={};
+async function _bgFillRefund(row){
+  var el=row.querySelector('.bg-rf');
+  if(!el||el.dataset.done) return;
+  el.dataset.done='1';
+  var nm=String(el.dataset.nm||'').replace(/\s/g,'');
+  if(nm.length<2||!currentBranch) return;
+  var key=currentBranch+'|'+nm;
+  if(!_bgRfCache[key]){
+    try{
+      var rs=await sbGetAll('bk_bank_transactions','select=id,tx_datetime,counterpart,memo,summary,withdraw&branch=eq.'+encodeURIComponent(currentBranch)+'&withdraw=gt.0&or=(memo.ilike.*'+encodeURIComponent(nm)+'*,counterpart.ilike.*'+encodeURIComponent(nm)+'*)&order=tx_datetime.asc');
+      _bgRfCache[key]=(rs||[]).filter(function(t){return /환불/.test((t.memo||'')+(t.summary||'')+(t.counterpart||''));});
+    }catch(e){console.warn('환불 조회 실패',e);_bgRfCache[key]=[];}
+  }
+  el.innerHTML=_bgRfCache[key].map(function(t){
+    var who=(t.counterpart||'')&&String(t.counterpart).indexOf(nm)<0?' · '+escapeHtml(t.counterpart)+' 계좌로':'';
+    return '<span style="display:inline-block;margin:2px 4px;padding:3px 8px;background:#fff4ec;border:1px solid #f0d3bf;border-radius:6px;font-size:11px;color:#9a4b26">'
+      +'환불 '+_finMD(t.tx_datetime)+' · <b>'+Number(t.withdraw||0).toLocaleString()+'원</b>'+who+(t.memo?' · '+escapeHtml(t.memo):'')+'</span>';
+  }).join('');
 }
 
 // ── 입금 대기 큐 ──
