@@ -6868,8 +6868,10 @@ async function _uploadBankRows(rows,filename){
 
   // DB에서 기존 데이터 조회 후 JS에서 중복 제거 → 신규만 INSERT
   try{
-    var existing=await sbGet('bk_bank_transactions',
-      'select=tx_datetime,counterpart,deposit,withdraw&branch=eq.'+encodeURIComponent(currentBranch)+'&limit=5000');
+    /* 기존 내역 전량 조회: sbGet 은 서버 1000행 제한에 걸려 일부만 와서, 이미 저장된 내역이 '신규'로 판정돼 중복 저장될 수 있었다 → sbGetAll(1000개씩 페이지) + id 순 정렬 */
+    var existing=await sbGetAll('bk_bank_transactions',
+      'select=tx_datetime,counterpart,deposit,withdraw&branch=eq.'+encodeURIComponent(currentBranch)+'&order=id');
+    if(!Array.isArray(existing)) throw new Error('기존 내역 조회 실패');
     // 기존 데이터 key set 생성 (줄바꿈 정규화 포함)
     var existingKeys=new Set(existing.map(function(e){
       return (String(e.tx_datetime||'').replace(/\s+/g,' ').trim())
