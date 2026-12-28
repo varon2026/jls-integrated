@@ -69,6 +69,7 @@ function pcCss(){
   '.pc-tt th.pc-nm{left:0;z-index:3;min-width:300px;text-align:left}.pc-tt td.pc-nm{position:sticky;left:0;background:#fff;z-index:1;font-weight:600;border-right:1px solid #eee}'+
   '.pc-tt td{padding:10px 12px;border-bottom:1px solid #f1f0f6;font-size:14px}.pc-tt tbody tr:hover td{background:#faf9fd}.pc-tt tbody tr:hover td.pc-nm{background:#faf9fd}'+
   '.pc-tt .pc-g{border-left:1px solid #e3e0f0}.pc-tt td.pc-g2,.pc-tt th.pc-g2{border-left:1px solid #e3e0f0}.pc-tt td.pc-g2{font-size:15px}'+
+  '.pc-tg td{background:#f0eef8;color:#4a4088;font-weight:700;font-size:13px;padding:8px 14px}.pc-tc td{color:#6b5fb5;font-weight:600;font-size:12.5px;padding:6px 14px;background:#faf9fd}.pc-old td{color:#a8a4b5}.pc-oldtag{font-size:11px;color:#8d889a;border:1px solid #ddd9e8;border-radius:5px;padding:0 5px;margin-left:4px}'+
   '.pc-dim{color:#d8d6e6;text-align:right}.pc-cur{background:#6b5fb5;color:#fff;border-radius:6px;padding:1px 6px;font-size:11px;font-weight:600;vertical-align:1px}'+
   '.pc-ed{cursor:pointer;font-weight:700;border-radius:6px;padding:1px 4px}.pc-ed:hover{background:#eceaf4}.pc-gray{color:#9a97b3}.pc-btn{width:auto;border:0;background:#6b5fb5;color:#fff;border-radius:10px;padding:8px 16px;font-size:14px;cursor:pointer}'+
   '@media(max-width:820px){.pc-cards{grid-template-columns:repeat(2,1fr)}}';
@@ -255,11 +256,38 @@ function pcTermBooks(){
   Object.keys(PC.frozen||{}).forEach(function(k){sold[k.split('|')[0]]=1;});
   var q=(PC.q||'').trim().toLowerCase();
   return Object.keys(PC.bookMap).map(function(k){return PC.bookMap[k];}).filter(function(b){
-    if(String(b.name||'').indexOf('[교사용]')===0)return false;
+    var n=String(b.name||'');
+    if(n.indexOf('[교사용]')===0)return false;
+    if(n.indexOf('ㅎ.')===0)return false; // 낱권(A·B) — 합본 한 줄만 보여준다. 재고 계산용이라 DB 이름은 그대로
     if(!(Number(b.price)>0||sold[b.barcode]))return false;
-    return !q||String(b.name||'').toLowerCase().indexOf(q)>=0;
-  }).sort(function(a,b){return String(a.name).localeCompare(String(b.name),'ko');});
+    return !q||n.toLowerCase().indexOf(q)>=0||pcTermName(b).toLowerCase().indexOf(q)>=0;
+  }).map(function(b){var c=pcTermCat(b.name);b._g=c[0];b._c=c[1];b._old=pcTermOld(b.name);return b;})
+  .sort(function(a,b){
+    return (PC_TG.indexOf(a._g)-PC_TG.indexOf(b._g))||(PC_TC.indexOf(a._c)-PC_TC.indexOf(b._c))||
+      pcTermName(a).replace(/\s/g,'').localeCompare(pcTermName(b).replace(/\s/g,''),'ko')||((a._old?1:0)-(b._old?1:0));
+  });
 }
+/* 학기별 정가표 정리(2026-12-28 조부장님 요청 — 같은 교재가 4~5줄씩 떠서 못 알아보겠다).
+   화면에서만 [초등]/[중등] → 종류로 묶고, 낱권(ㅎ.)은 숨기고, 지내수 예전 판(책책 없는 것·구버젼)은 '구버전' 흐린 줄로 둔다.
+   ⚠️ DB 이름은 안 바꾼다 — 'ㅎ.'·'책책'·'지내수 '·'포트폴리오' 글자로 재고 연동·입고 막기·견적서 입고가 교재를 알아본다.
+   초등/중등은 교재 종류로 나눈 것(T Map=초등, R Map·수능맵·한끝영·구문돼지·내신=중등)이라 실제 수강 학년과 다를 수 있다. */
+var PC_TG=['초등','중등','기타'],PC_TC=['문법','몰입','포트폴리오','스르륵','지내수 T Map','지내수 R Map','지내수 절대수능맵','내신','수능·고등','기타'];
+function pcTermCat(n){
+  var s=String(n||'').replace(/^ㅎ\./,'');
+  if(/Grammar Mentor|Vocabulary Mentor|Very Easy|제대로 영작문|Grammar Joy|GRAMMAR MAP/i.test(s))return ['초등','문법'];
+  if(/^(E ?\d\+?|Sight Word)/i.test(s))return ['초등','몰입'];
+  if(s.indexOf('포트폴리오')===0)return ['초등','포트폴리오'];
+  if(s.indexOf('스르륵')===0)return ['초등','스르륵'];
+  if(/T Map/.test(s))return ['초등','지내수 T Map'];
+  if(/R Map/.test(s))return ['중등','지내수 R Map'];
+  if(/수능맵/.test(s))return ['중등','지내수 절대수능맵'];
+  if(/한끝영|구문돼지/.test(s))return ['중등','몰입'];
+  if(/100발|백발|내신|알찬|적중/.test(s))return ['중등','내신'];
+  if(/531|이투스|EBS|리얼|시뮬|수능|모의고사/.test(s))return ['중등','수능·고등'];
+  return ['기타','기타'];
+}
+function pcTermOld(n){n=String(n||'');return /구버젼|구버전/.test(n)||(n.indexOf('지내수')===0&&n.indexOf('책책')<0&&/\(A\) ?\(B\)/.test(n));}
+function pcTermName(b){return String(b.name||'').replace(/ ?책책/,'').replace(/ ?\(구버[젼전]\)/,'').trim();}
 function pcTermSemsShown(){
   var all=pcTermSems();
   return PC.termAll?all:all.slice(-4); // 학기가 늘어도 화면이 계속 넓어지지 않게 기본은 최근 4학기만
@@ -277,8 +305,12 @@ function pcTermTable(sems,cur){
   var t='<div class="pc-panel pc-scroll" style="padding:0"><table class="pc-t pc-tt"><thead><tr><th rowspan="2" class="pc-nm">교재</th>'+
     sems.map(function(t){return '<th colspan="2" class="pc-g" style="text-align:center">'+t+(t===cur?' <span class="pc-cur">이번</span>':'')+'</th>';}).join('')+'</tr><tr>'+
     sems.map(function(){return '<th class="pc-g2 r">정가</th><th class="r pc-g3">단가</th>';}).join('')+'</tr></thead><tbody>';
+  var lg=null,lc=null,span=1+sems.length*2;
   t+=list.slice(0,200).map(function(b){
-    return '<tr><td class="pc-nm">'+esc(b.name)+'</td>'+
+    var hd='';
+    if(b._g!==lg){hd+='<tr class="pc-tg"><td colspan="'+span+'">['+b._g+']</td></tr>';lg=b._g;lc=null;}
+    if(b._c!==lc&&b._c!==b._g){hd+='<tr class="pc-tc"><td colspan="'+span+'">'+esc(b._c)+'</td></tr>';lc=b._c;}
+    return hd+'<tr'+(b._old?' class="pc-old"':'')+'><td class="pc-nm" title="'+esc(b.name)+'">'+esc(pcTermName(b))+(b._old?' <span class="pc-oldtag">구버전</span>':'')+'</td>'+
       sems.map(function(sm){
         var k=b.barcode+'|'+sm,lp=PC.frozen[k],isCur=sm===cur;
         var v=lp>0?lp:(isCur&&Number(b.price)>0?Number(b.price):0);
@@ -375,7 +407,7 @@ function pcXlTerm(wb){
   sems.forEach(function(t,i){var c0=2+i*2;ws.mergeCells(2,c0,2,c0+1);var c=ws.getCell(2,c0);pcXlHead(c);pcXlHead(ws.getCell(2,c0+1));c.value=t+(t===cur?' (이번)':'');
     pcXlHead(ws.getCell(3,c0));ws.getCell(3,c0).value='정가';pcXlHead(ws.getCell(3,c0+1));ws.getCell(3,c0+1).value='단가';});
   list.forEach(function(b,ri){
-    var row=ws.getRow(4+ri);pcXlTxt(row.getCell(1),b.name);
+    var row=ws.getRow(4+ri);pcXlTxt(row.getCell(1),'['+b._g+'] '+(b._c!==b._g?b._c+' · ':'')+pcTermName(b)+(b._old?' (구버전)':''));if(b._old)row.getCell(1).font={color:{argb:PC_XL.gray}};
     sems.forEach(function(sm,i){
       var k=b.barcode+'|'+sm,lp=PC.frozen&&PC.frozen[k],isCur=sm===cur;
       var v=lp>0?lp:(isCur&&Number(b.price)>0?Number(b.price):null);
