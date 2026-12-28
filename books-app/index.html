@@ -5308,7 +5308,7 @@ function renderMogoSms(){
   var acc=mogoAccountStr();
   var list=document.getElementById('sms-list');
   list.innerHTML='<div class="mg-info"><div class="t">모의고사 안내 정보<span>이 분원·학기에 기억해 둠 · 고치면 아래 문자가 바로 바뀜</span></div>'
-    +'<div class="mg-f">'+inp('month','시험 달','예: 2월')+inp('when','시험 일시','예: 2/10(수) 오후 6시')+inp('due','입금 마감일','예: 1/20(수)')+inp('report','성적표 수령','예: 3월말 예정')+'</div>'
+    +'<div class="mg-f">'+inp('month','시험 달','예: 2월')+inp('when','시험 일시','예: 2/10(수)')+inp('due','입금 마감일','예: 1/20(수)')+inp('report','성적표 수령','예: 3월말 예정')+'</div>'
     +(acc?'<div class="mg-acc">입금계좌 <b>'+escapeHtml(acc)+'</b> <span style="color:#9a9aa0">· 등록·설정의 우리 분원 계좌</span></div>'
          :'<div class="mg-warn">등록·설정에 우리 분원 입금계좌가 없어요. 계좌를 먼저 넣어야 문자를 만들 수 있어요.</div>')
     +'<div style="margin-top:10px"><button class="btn btn-g btn-sm" onclick="mogoTplEdit()">양식 수정</button></div>'
