@@ -11,7 +11,7 @@
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;background:transparent;user-select:none}
 body{font-family:"Rajdhani","Pretendard","Malgun Gothic",sans-serif;color:#7fe7ff;-webkit-font-smoothing:antialiased}
-:root{--c:#5fe0ff;--ink:#c8f6ff;--mid:#5fd3f0;--mute:#3f9fbd;--bg:rgba(3,18,30,.96);--line:rgba(95,224,255,.22)}
+:root{--c:#5fe0ff;--ink:#c8f6ff;--mid:#5fd3f0;--mute:#3f9fbd;--bg:#03121e;--line:rgba(95,224,255,.22)}
 button,input{font-family:inherit}
 /* 띠 */
 #pill{position:fixed;top:0;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:14px;padding:6px 18px 7px;background:var(--bg);border:1px solid rgba(95,224,255,.5);border-top:0;border-radius:0 0 14px 14px;font-size:14px;font-weight:500;letter-spacing:.5px;white-space:nowrap;transition:opacity .15s}
@@ -57,8 +57,8 @@ h4 .add:hover{color:#fff}
 /* 바로가기 */
 .scs{display:grid;grid-template-columns:1fr 1fr;gap:7px}
 .sc{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:9px;font-size:14px;color:var(--ink);cursor:pointer;font-weight:500;min-width:0}
-.sc img{width:18px;height:18px;flex:none}
-.sc .g{width:18px;height:18px;flex:none;border:1.5px solid var(--mid);border-radius:50%}
+.sc img{width:20px;height:20px;flex:none;object-fit:contain}
+.sc svg{width:20px;height:20px;flex:none;stroke:var(--mid);fill:none;stroke-width:1.5}
 .sc span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sc:hover{background:rgba(95,224,255,.12);border-color:rgba(95,224,255,.6)}
 .sc.plus{justify-content:center;color:var(--mute);border-style:dashed}
@@ -185,7 +185,7 @@ function draw(){
       return '<div class="fd" draggable="true" data-k="folders" data-i="'+i+'"><span>'+(m?esc(m[1])+'<small>'+esc(m[2])+'</small>':esc(f.name))+'</span></div>';}).join('')
     +'<div class="fd plus" data-act="addFolder"><span>+</span></div></div></div>';
   const scs='<div><h4>SHORTCUTS<span class="add" data-act="addSc">+ 추가</span></h4><div class="scs">'
-    +C.shortcuts.map((s,i)=>'<div class="sc" draggable="true" data-k="shortcuts" data-i="'+i+'">'+(icons[s.target]?'<img src="'+icons[s.target]+'">':'<span class="g"></span>')+'<span>'+esc(s.name)+'</span></div>').join('')
+    +C.shortcuts.map((s,i)=>'<div class="sc" draggable="true" data-k="shortcuts" data-i="'+i+'">'+(icons[s.target]?'<img src="'+icons[s.target]+'">':/^https?:/i.test(s.target)?'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9M12 3C9.5 5.6 8.2 8.6 8.2 12s1.3 6.4 3.8 9"/></svg>':'<svg viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg>')+'<span>'+esc(s.name)+'</span></div>').join('')
     +'<div class="sc plus" data-act="addSc">+ 바로가기</div></div></div>';
   let today;
   if(!ses) today='<div class="lg"><input id="lid" placeholder="통합관리 아이디"><input id="lpw" type="password" placeholder="비밀번호"><button class="btn" data-act="login">로그인</button><div class="err" id="lerr"></div></div>';

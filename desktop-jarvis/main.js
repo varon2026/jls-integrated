@@ -121,7 +121,16 @@ ipcMain.handle('recent', (e, dir) => {
   } catch(err) { return null; }
 });
 ipcMain.handle('isDir', (e, p) => { try { return fs.statSync(p).isDirectory(); } catch(err) { return null; } });
-ipcMain.handle('icon', async (e, p) => { try { if (/^https?:/i.test(p)) return ''; return (await app.getFileIcon(p, { size: 'normal' })).toDataURL(); } catch(err) { return ''; } });
+/* 바로가기 아이콘 — .lnk 를 그대로 물으면 윈도우가 '바로가기 파일' 아이콘(흰 종이+화살표)을 돌려줘서,
+   바로가기가 가리키는 실제 프로그램(.exe)의 아이콘을 큰 크기로 가져온다. 홈페이지 주소는 화면 쪽이 선 아이콘을 그린다. */
+ipcMain.handle('icon', async (e, p) => {
+  try {
+    if (/^https?:/i.test(p)) return '';
+    let t = p;
+    if (/\.lnk$/i.test(p)) { try { const l = shell.readShortcutLink(p); t = l.icon && fs.existsSync(l.icon) ? l.icon : (l.target || p); } catch(err) {} }
+    return (await app.getFileIcon(t, { size: 'large' })).toDataURL();
+  } catch(err) { return ''; }
+});
 ipcMain.handle('pick', async (e, kind) => {
   const r = await dialog.showOpenDialog(win, { properties: kind === 'dir' ? ['openDirectory'] : ['openFile'], defaultPath: app.getPath('desktop') });
   return r.canceled ? '' : r.filePaths[0];
