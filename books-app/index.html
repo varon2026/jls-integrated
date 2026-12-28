@@ -6531,7 +6531,21 @@ async function loadFinanceSummary(){
       ...semList1.map(function(r){return r.semester;}),
       ...semList2.map(function(r){return r.name;}),
       ...semList3.map(function(r){return r.semester;})
-    ].filter(Boolean))].sort(function(a,b){return b.localeCompare(a,'ko');});
+    ].filter(Boolean))];
+    /* 2026-12-28 대장: 그 분원에 출고·입고·입금처리가 실제로 있는 학기만 띄운다.
+       예전엔 전 분원 학생 명단의 학기를 다 모아서, 출고가 0인 학기(옛 이름 '26년겨울' — 학생 3명만
+       남아 있음)도 떠서 고르면 0원이 나왔다. 학기마다 한 줄만 있는지 물어본다(학기 수 × 2번, 가벼움). */
+    var _brQ=isAdmin()?'':'&branch=eq.'+encodeURIComponent(currentBranch);
+    var _has=await Promise.all(sems.map(function(s){
+      var q='select=semester&semester=eq.'+encodeURIComponent(s)+_brQ+'&limit=1';
+      return Promise.all([sbGet('bk_sales_history',q),sbGet('bk_payments',q)]).then(function(r){
+        return (Array.isArray(r[0])&&r[0].length>0)||(Array.isArray(r[1])&&r[1].length>0);
+      }).catch(function(){return true;});
+    }));
+    sems=sems.filter(function(s,i){return _has[i];});
+    /* 순서도 학기 순으로(예전엔 글자 순이라 26년여름·26년봄·26년겨울·26년가을·26-27년겨울 으로 뒤섞였다) */
+    var _rk=function(s){var m=String(s).match(/^(\d+)(?:-\d+)?년(봄|여름|가을|겨울)$/);return m?Number(m[1])*10+({'봄':0,'여름':1,'가을':2,'겨울':3})[m[2]]:-1;};
+    sems.sort(function(a,b){return _rk(b)-_rk(a)||b.localeCompare(a,'ko');});
     sems.forEach(function(s){var o=document.createElement('option');o.value=s;o.textContent=s;semSel.appendChild(o);});
   }
   var selectedSem=semSel?semSel.value:'';
