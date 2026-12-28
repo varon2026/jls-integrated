@@ -1668,8 +1668,18 @@ async function call(action,payload){
       else params+='&branch=not.in.(testjls,varon)';
       if(payload.semester) params+='&semester=eq.'+encodeURIComponent(payload.semester);
       if(payload.classNum) params+=bkClsQ(payload.classNum);
-      if(payload.division) params+='&division=eq.'+encodeURIComponent(payload.division);
+      /* 학년(CHESS/ACE)은 '어떤 학생을 보여줄지'만 정한다(2026-12-28 서수원). 예전엔 출고 줄을 division=eq.ACE 로 걸러서
+         가져오고 입금은 학년 구분 없이 다 더해서, 여름까지 체스였던 학생(권도경·고범찬)의 체스 교재값이 빠지고
+         모의고사비 줄(division 비어 있음)도 빠져 멀쩡한 학생이 '과납'으로 떴다(강시윤·구지율 등) — 그 줄엔 '취소' 버튼이 떠서 위험.
+         이제 출고는 다 가져와 금액은 전부로 계산하고, 그 학년 줄(줄에 학년이 없으면 학생 명단의 학년)이 하나라도 있는 학생만 남긴다. */
       var d=await sbGetAll('bk_sales_history',params);
+      if(payload.division){
+        var _sdiv={};
+        try{(await sbGetAll('bk_students','select=student_id,division'+(_unpaidBranch?'&branch=eq.'+encodeURIComponent(_unpaidBranch):''))||[]).forEach(function(s){if(s.student_id&&s.division) _sdiv[s.student_id]=s.division;});}catch(e){console.warn('학생 학년 조회 실패',e);}
+        var _keep={};
+        d.forEach(function(r){var dv=r.division||_sdiv[r.student_id]||'';if(dv===payload.division) _keep[(r.student_id||r.student_name||'')+'|'+(r.branch||'')]=1;});
+        d=d.filter(function(r){return _keep[(r.student_id||r.student_name||'')+'|'+(r.branch||'')];});
+      }
       // payments 합산 (내역 포함)
       // 학기 필터 없을 때: 학생 단위 전체 합산 / 있을 때: 학생+학기 단위
       var hasSem=!!payload.semester;
@@ -5164,8 +5174,19 @@ async function generateSmsAll(){
     allByKey[key].rows.push({book:r['교재명'],amt:Number(r['합계']||0),date:r['날짜']||'',statusDb:r['교재입금상태']||''});
     allByKey[key].paid=Number(r['입금액']||0);
     allByKey[key].status=r['입금상태'];
+    allByKey[key].pays=r['입금내역']||[];
   });
   Object.values(allByKey).forEach(function(s){
+    /* 모의고사비는 미납 문자에 넣지 않는다(2026-12-28 대장 — 모의고사 응시료 안내 문자를 따로 보냄).
+       모의고사비 줄을 빼고, 낸 돈도 mogoSplit(mogo.js)로 모의고사비 몫을 떼어 교재비 몫만 남긴다.
+       안 떼면 모의고사비로 낸 8,500원이 교재비를 낸 것처럼 잡혀 교재 미납이 줄어 보인다. */
+    if(typeof bkIsMogo==='function'&&s.rows.some(function(x){return bkIsMogo(x.book);})){
+      var _M=0,_B=0;
+      s.rows.forEach(function(x){if(bkIsMogo(x.book)) _M+=x.amt; else _B+=x.amt;});
+      var _sp=mogoSplit(_M,_B,(s.pays||[]).map(function(p){return {paid_amount:p.amount,memo:p.memo};}));
+      s.paid=_sp.book;
+      s.rows=s.rows.filter(function(x){return !bkIsMogo(x.book);});
+    }
     // ① 개별적으로 이미 '완납' 처리된 교재는 문자에서 제외하고, 낸 돈(입금액)에서도 그만큼 차감
     var paidBooksAmt=0;
     var pending=[];
