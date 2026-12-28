@@ -6781,6 +6781,28 @@ function addNewStudent(){
 
   let stu=db.students.find(s=>codeKey(s.code)===codeKey(code));
   const formSchool=el('nsSchool').value.trim(), formGrade=el('nsGrade').value.trim();
+  /* 2026-12-28 대장 — 다른 분원 학생 코드를 넣으면 한 번 묻는다.
+     수원이 겨울 신규생 김승우·박현욱을 넣으면서 남동탄·장안에 다니는 동명이인의 회원코드를 넣었는데,
+     아래 '이미 있는 학생(복귀생)' 처리가 아무 말 없이 그 학생의 학교·학년을 덮어썼고, 나중에 코드를 고치자
+     그 학생의 점수까지 새 코드로 따라가 두 사람이 한 줄로 합쳐졌다. 그 코드로 이번·직전 학기에 다른 분원
+     기록이 있거나, 이미 적힌 학교가 화면에 넣은 학교와 다르면 확인을 받는다(같은 사람이면 '같은 학생 맞음'). */
+  if(stu && window._nsCodeOk!==codeKey(code)){
+    const prev=prevSemId(semId);
+    const other=db.semesterRecords.filter(r=>r.studentId===stu.id&&r.branchId!==branchId&&(r.semesterId===semId||r.semesterId===prev));
+    const schDiff=formSchool&&stu.school&&ltSchoolKey(formSchool)!==ltSchoolKey(stu.school);
+    if(other.length||schDiff){
+      const where=[...new Set(other.map(r=>(getBranch(r.branchId)||{}).name||r.branchId))].join('·');
+      openConfirm('이미 있는 회원코드예요',
+        `회원코드 ${code} 는 이미 ${stu.name}`+(stu.school?` (${stu.school}${stu.grade?' '+stu.grade:''})`:'')+` 학생 것입니다.`
+        +(where?`\n${where}에 다니는 기록이 있어요.`:'')
+        +`\n\n같은 학생이 맞으면 계속하세요. 이름만 같은 다른 학생이면 취소하고 IMS에서 이 학생의 회원코드를 다시 확인해 주세요.`
+        +`\n(계속하면 그 학생의 학교·학년이 지금 넣은 값으로 바뀝니다)`,
+        ()=>{ closeModal(); window._nsCodeOk=codeKey(code); addNewStudent(); },
+        {yesLabel:'같은 학생 맞음', danger:true});
+      return;
+    }
+  }
+  window._nsCodeOk=null;
   if(!stu){ stu={id:uid('st'),code,name,school:formSchool,grade:formGrade};
     db.students.push(stu); }
   else {
