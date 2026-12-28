@@ -212,16 +212,28 @@ function pcPriceData(){
     var o=(m[r.barcode]=m[r.barcode]||{name:r.book_name,list:r._list,br:{}});
     var b=(o.br[r.branch]=o.br[r.branch]||{});var c=(b[r._up]=b[r._up]||{n:0,ok:0});c.n++;if(!r._dev&&!r._np)c.ok++;o.list=r._cur;
   });
-  return Object.keys(m).map(function(k){return m[k];}).sort(function(a,b){return a.name.localeCompare(b.name,'ko');});
+  /* 이름은 판매 기록이 아니라 교재 목록의 지금 이름으로(2026-12-28 내신교재 이름 정리 — 판매 기록엔 옛 이름이 남아 있음).
+     학기별 정가표와 같은 [초등]/[중등] → 종류 순서로 묶는다. 낱권(ㅎ.)은 실제로 판 기록이라 숨기지 않는다. */
+  return Object.keys(m).map(function(k){
+    var o=m[k],bk=PC.bookMap&&PC.bookMap[k];if(bk&&bk.name)o.name=bk.name;
+    var c=pcTermCat(o.name);o._g=c[0];o._c=c[1];o._old=pcTermOld(o.name);o.dn=pcTermName(o);return o;
+  }).sort(function(a,b){
+    return (PC_TG.indexOf(a._g)-PC_TG.indexOf(b._g))||(PC_TC.indexOf(a._c)-PC_TC.indexOf(b._c))||
+      a.dn.replace(/^ㅎ\./,'').replace(/\s/g,'').localeCompare(b.dn.replace(/^ㅎ\./,'').replace(/\s/g,''),'ko')||((a._old?1:0)-(b._old?1:0));
+  });
 }
 function pcPriceTable(first){
   var q=(first?'':PC.q).trim().toLowerCase();
-  var data=pcPriceData().filter(function(o){return !q||o.name.toLowerCase().indexOf(q)>=0;});
+  var data=pcPriceData().filter(function(o){return !q||o.name.toLowerCase().indexOf(q)>=0||o.dn.toLowerCase().indexOf(q)>=0;});
   var h='';
   if(first)h='<div style="margin-bottom:10px;display:flex;gap:14px;align-items:center;flex-wrap:wrap"><input placeholder="교재 검색" value="'+esc(PC.q)+'" oninput="pcSearch(this.value)" style="width:260px"><span class="pc-muted">분원이 학생에게 받은 금액이에요 — <span class="pc-gray">회색</span> = 정가대로 받음 · <span class="pc-red">붉은색</span> = 정가와 다르게 받음 · 검정 = 정가가 안 적힌 교재</span></div><div id="pc-tbl">';
   var t='<div class="pc-panel pc-scroll" style="padding:0"><table class="pc-t pc-tt"><thead><tr><th class="pc-nm">교재</th><th class="r">정가</th>'+pcBr().map(function(b){return '<th class="r">'+b[1]+'</th>';}).join('')+'</tr></thead><tbody>';
+  var lg=null,lc=null,span=2+pcBr().length;
   t+=data.slice(0,300).map(function(o){
-    return '<tr><td class="pc-nm">'+esc(o.name)+'</td><td class="r"><b>'+(o.list>0?o.list.toLocaleString():'<span class="pc-gray">없음</span>')+'</b></td>'+
+    var hd='';
+    if(o._g!==lg){hd+='<tr class="pc-tg"><td colspan="'+span+'">['+o._g+']</td></tr>';lg=o._g;lc=null;}
+    if(o._c!==lc&&o._c!==o._g){hd+='<tr class="pc-tc"><td colspan="'+span+'">'+esc(o._c)+'</td></tr>';lc=o._c;}
+    return hd+'<tr'+(o._old?' class="pc-old"':'')+'><td class="pc-nm" title="'+esc(o.name)+'">'+esc(o.dn)+(o._old?' <span class="pc-oldtag">구버전</span>':'')+'</td><td class="r"><b>'+(o.list>0?o.list.toLocaleString():'<span class="pc-gray">없음</span>')+'</b></td>'+
       pcBr().map(function(b){
         var x=o.br[b[0]];if(!x)return '<td class="r pc-gray">-</td>';
         var ps=Object.keys(x).map(Number).sort(function(a,c){return x[c].n-x[a].n;});
@@ -381,12 +393,12 @@ function pcXlNum(c,v,color){c.value=(v>0||v===0)?v:null;c.numFmt='#,##0';c.align
 function pcXlTxt(c,v,opt){c.value=v==null?'':v;c.alignment=Object.assign({vertical:'middle',wrapText:true},opt||{});pcXlBorder(c);}
 function pcXlPrice(wb){
   var data=pcPriceData(),q=(PC.q||'').trim().toLowerCase();
-  if(q)data=data.filter(function(o){return o.name.toLowerCase().indexOf(q)>=0;});
+  if(q)data=data.filter(function(o){return o.name.toLowerCase().indexOf(q)>=0||o.dn.toLowerCase().indexOf(q)>=0;});
   var br=pcBr(),ws=wb.addWorksheet('교재 가격표',{views:[{state:'frozen',xSplit:1,ySplit:2}]});
   pcXlTitle(ws,'교재 가격표 · '+(PC.sem||'전체 학기')+'  (회색 = 정가대로 받음 · 붉은색 = 정가와 다르게 받음 · 검정 = 정가 없는 교재)',2+br.length);
   var hr=ws.getRow(2);['교재','정가'].concat(br.map(function(b){return b[1];})).forEach(function(t,i){pcXlHead(hr.getCell(i+1));hr.getCell(i+1).value=t;});hr.height=22;
   data.forEach(function(o,ri){
-    var row=ws.getRow(3+ri);pcXlTxt(row.getCell(1),o.name);pcXlNum(row.getCell(2),o.list>0?o.list:null);row.getCell(2).font={bold:true};
+    var row=ws.getRow(3+ri);pcXlTxt(row.getCell(1),'['+o._g+'] '+(o._c!==o._g?o._c+' · ':'')+o.dn+(o._old?' (구버전)':''));if(o._old)row.getCell(1).font={color:{argb:PC_XL.gray}};pcXlNum(row.getCell(2),o.list>0?o.list:null);row.getCell(2).font={bold:true};
     br.forEach(function(b,bi){
       var c=row.getCell(3+bi),x=o.br[b[0]];
       if(!x){pcXlTxt(c,'-',{horizontal:'center'});c.font={color:{argb:'FFC7C7CC'}};return;}
