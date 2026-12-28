@@ -174,6 +174,17 @@ html.jls-embed #books-embed-logout{display:none!important;}
 .allstock-table thead .branch-col-even{background:rgba(139,110,232,.06);color:#5a4bb0;font-weight:700;}
 
 /* 문자 생성 */
+.sms-tabs{display:inline-flex;background:#f2f2f5;border-radius:12px;padding:4px;gap:4px;margin-left:auto;margin-right:10px}
+.sms-tabs button{border:0;background:none;padding:7px 14px;border-radius:9px;font-size:13px;font-weight:600;color:#6e6e73;cursor:pointer;font-family:inherit}
+.sms-tabs button.on{background:#fff;color:#1d1d1f;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.sms-tabs button small{color:#9a9aa0;font-weight:500;margin-left:4px}
+.mg-info{background:#faf9fd;border:1px solid #eeeaf8;border-radius:14px;padding:14px 16px;margin-bottom:14px}
+.mg-info .t{font-size:13px;font-weight:700;margin-bottom:10px}.mg-info .t span{font-weight:400;color:#8e8e93;font-size:12px;margin-left:6px}
+.mg-f{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.mg-f label{display:block;font-size:12px;color:#6e6e73;margin-bottom:4px}
+.mg-f input{width:100%;border:1px solid #e3e3e8;border-radius:10px;padding:8px 11px;font-size:13px;font-family:inherit;background:#fff}
+.mg-acc{font-size:12.5px;color:#3a3a3c;margin-top:10px}.mg-acc b{font-weight:600}
+.mg-warn{background:#fff4ea;color:#9a4f1c;border-radius:10px;padding:10px 12px;font-size:12.5px;margin-top:10px}
 .sms-card{background:#faf8fe;border:2px solid #d9d2ee;border-radius:10px;padding:14px;margin-bottom:10px;font-size:13px;line-height:1.7;white-space:pre-wrap;word-break:keep-all;}
 .sms-actions{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;}
 @media (max-width:980px){
@@ -638,6 +649,7 @@ tbody tr:hover{background:rgba(139,110,232,.05)!important;}
   <div id="sms-result" style="display:none;margin-top:16px">
     <div class="shead">
       <span class="stitle">문자 생성 결과 <span id="sms-count" style="color:var(--muted);font-size:13px;font-weight:400"></span></span>
+      <span id="sms-tabs" class="sms-tabs"></span>
       <button class="btn btn-s" onclick="downloadSmsExcel()">엑셀 다운로드</button>
     </div>
     <div id="sms-list" style="margin-top:12px"></div>
@@ -1204,7 +1216,7 @@ var BRANCHES={
   'namdongtanjls': {name:'남동탄', account:'국민 549801-01-260123', accountHolder:'바론네트웍스'},
   'suwon_jls':     {name:'수원',   account:'', accountHolder:''},
   'suwonjls2009':  {name:'장안',   account:'', accountHolder:''},
-  'seosuwonjls':   {name:'서수원', account:'', accountHolder:''},
+  'seosuwonjls':   {name:'서수원', account:'국민 549801-01-260082', accountHolder:''},
   'unjeongjls':    {name:'운정1',  account:'', accountHolder:''},
   'unjeongjls2':   {name:'운정2',  account:'', accountHolder:''},
   'asantangjeongjls': {name:'탕정분원', account:'', accountHolder:''},
@@ -1217,7 +1229,7 @@ function effectiveBranch(){return currentBranch==='varon'?'baronbooks':currentBr
   try{
     var saved=JSON.parse(localStorage.getItem('jls_accounts')||'{}');
     Object.keys(saved).forEach(function(k){
-      if(BRANCHES[k]){BRANCHES[k].account=saved[k].account||'';BRANCHES[k].accountHolder=saved[k].accountHolder||'';}
+      if(BRANCHES[k]){BRANCHES[k].account=saved[k].account||BRANCHES[k].account||'';BRANCHES[k].accountHolder=saved[k].accountHolder||BRANCHES[k].accountHolder||'';}
     });
   }catch(e){}
 })();
@@ -5166,6 +5178,7 @@ async function generateSmsAll(){
   // getUnpaid에서 이미 입금상태(미납/부분납/완납)가 계산되어 있음
   // 교재별로 입금 여부를 파악하기 위해 출고 순서 + 입금액으로 교재별 배분
   var byStudent={};
+  _mogoForSms=[];
   // 학생별 전체 출고 목록(날짜순) + 입금액 집계
   var allByKey={};
   data.forEach(function(r){
@@ -5184,6 +5197,7 @@ async function generateSmsAll(){
       var _M=0,_B=0;
       s.rows.forEach(function(x){if(bkIsMogo(x.book)) _M+=x.amt; else _B+=x.amt;});
       var _sp=mogoSplit(_M,_B,(s.pays||[]).map(function(p){return {paid_amount:p.amount,memo:p.memo};}));
+      if(_M-_sp.mogo>0) _mogoForSms.push({studentId:s.studentId,name:s.name,class:s.class,semester:s.semester,amt:_M-_sp.mogo});
       s.paid=_sp.book;
       s.rows=s.rows.filter(function(x){return !bkIsMogo(x.book);});
     }
@@ -5215,16 +5229,36 @@ async function generateSmsAll(){
     }
   });
   _unpaidForSms=Object.values(byStudent);
-  var branchInfo=BRANCHES[currentBranch]||{};
-  var branchName=branchInfo.name||'JLS';
-  var semLabel=(sem||'').replace('년','년 ').replace('봄','봄학기').replace('가을','가을학기');
-  var account=branchInfo.account||'계좌번호 미설정';
-  var accountHolder=branchInfo.accountHolder||'';
-  var divLabel=div?'['+div+'] ':'';
+  _smsCtx={sem:sem,div:div};
+  /* 모의고사 문자의 입금자 칸에 쓸 학교·학년 */
+  if(_mogoForSms.length){
+    try{
+      var _ids=_mogoForSms.map(function(m){return m.studentId;}).filter(Boolean);
+      var _st=_ids.length?await sbGetAll('bk_students','select=student_id,school,grade&branch=eq.'+encodeURIComponent(currentBranch)+'&student_id=in.('+_ids.map(encodeURIComponent).join(',')+')'):[];
+      var _sm={};(_st||[]).forEach(function(x){_sm[x.student_id]=x;});
+      _mogoForSms.forEach(function(m){var x=_sm[m.studentId]||{};m.school=x.school||'';m.grade=x.grade||'';});
+    }catch(e){console.warn('학교·학년 조회 실패',e);}
+  }
+  _smsTab='book';
+  renderSmsResult();
+  document.getElementById('sms-result').style.display='';
+  document.getElementById('sms-result').scrollIntoView({behavior:'smooth'});
+}
+/* 문자 결과 화면 — 교재비 문자 / 모의고사 문자 탭(2026-12-28 대장 시안 v2).
+   버튼은 '문자 일괄생성' 하나 그대로, 결과 위 탭만 바꾼다(다른 분원이 헷갈리지 않게). 처음엔 늘 교재비 문자. */
+var _mogoForSms=[],_smsTab='book',_smsCtx={};
+function smsSemLabel(sem){return (sem||'').replace('년','년 ').replace('봄','봄학기').replace('가을','가을학기');}
+function setSmsTab(t){_smsTab=t;renderSmsResult();}
+function renderSmsResult(){
+  var tabs=document.getElementById('sms-tabs');
+  tabs.innerHTML='<button class="'+(_smsTab==='book'?'on':'')+'" onclick="setSmsTab(\'book\')">교재비 문자<small>'+_unpaidForSms.length+'명</small></button>'
+    +'<button class="'+(_smsTab==='mogo'?'on':'')+'" onclick="setSmsTab(\'mogo\')">모의고사 문자<small>'+_mogoForSms.length+'명</small></button>';
+  if(_smsTab==='mogo'){renderMogoSms();return;}
+  var semLabel=smsSemLabel(_smsCtx.sem);
+  var divLabel=_smsCtx.div?'['+_smsCtx.div+'] ':'';
   var list=document.getElementById('sms-list');
   list.innerHTML='';
   _unpaidForSms.forEach(function(s,idx){
-    var books=s.books.join(', ');
     var msg=buildSmsMsg(currentBranch,s,semLabel);
     var el=document.createElement('div');
     el.innerHTML='<div style="font-size:11px;font-weight:700;color:var(--muted);margin-bottom:4px">'+divLabel+s.name+' · '+s.class+' <span class="mono" style="font-size:10px;color:#888">'+s.studentId+'</span></div>'
@@ -5235,15 +5269,80 @@ async function generateSmsAll(){
     list.appendChild(el);
   });
   document.getElementById('sms-count').textContent=_unpaidForSms.length+'명';
-  document.getElementById('sms-result').style.display='';
-  document.getElementById('sms-result').scrollIntoView({behavior:'smooth'});
 }
+
+/* 모의고사 응시료 안내 — 대장이 준 서수원 양식. 분원명·학생·학기·계좌·빈칸만 바꾼다.
+   계좌는 분원 '등록·설정'의 계좌(분원마다 다름 — 서수원 양식의 계좌를 다른 분원에 넣으면 안 됨).
+   블로그 주소는 서수원 블로그라 다른 분원은 양식에서 지우거나 바꿔야 한다(양식 수정). */
+var MOGO_SMS_TPL='★필독★[ {분원명}JLS – {학생명} 학생 수능모의고사 응시료 안내 ]\n\n안녕하세요. {학생명} 학생 {학기} 수능모의고사가 {시험달}에 진행될 예정으로 응시료 안내 드립니다.\n\n■  응시료: {응시료}\n■  입금계좌 : {입금계좌}\n■  입금자 :  {입금자}\n■  마감일 : {마감일}\n※ 신청완료 후 미응시 환불 불가\n■ 성적표 수령: {성적표}\n\n■ 중학생이 수능공부를 하는 이유 : https://blog.naver.com/seosuwonjls/223539429869\n\n■ 수능 모의고사는\n정상어학원에서는 수능 수준 이상의 교재로 수업을 진행하는 학생을 대상으로 연4회 학기말 고사를 대체하여 ‘실전 수능모의고사’를 진행합니다.\n수능모의고사 응시를 통해 앞으로의 학습방향을 잡아나가고 실전 수능에서 1등급을 성취할 수 있도록 지도하기 위한 정상어학원의 시스템입니다.\n일정은 아래와 같습니다.\n1. 일시 : {시험일시}\n2. 시험 타입 : 고등1학년 ~고등 3학년 (레벨에 따라 다름)\n3. 시험지명 : 대성모의고사 시험지 (연도는 시험 당일 공개 예정)';
+function mogoSmsTpl(){try{var t=JSON.parse(localStorage.getItem('jls_mogo_sms_tpl')||'{}')[currentBranch];if(t) return t;}catch(e){}return MOGO_SMS_TPL;}
+function _mgInfoKey(){return currentBranch+'|'+(_smsCtx.sem||'');}
+function mogoSmsInfo(){try{return JSON.parse(localStorage.getItem('jls_mogo_sms_info')||'{}')[_mgInfoKey()]||{};}catch(e){return {};}}
+function mogoSmsInfoSet(k,v){
+  try{var all=JSON.parse(localStorage.getItem('jls_mogo_sms_info')||'{}');var o=all[_mgInfoKey()]||{};o[k]=v;all[_mgInfoKey()]=o;localStorage.setItem('jls_mogo_sms_info',JSON.stringify(all));}catch(e){}
+  renderMogoSmsList();
+}
+function mogoAccountStr(){var b=BRANCHES[currentBranch]||{};if(!b.account) return '';return b.account+(b.accountHolder?' '+b.accountHolder:'');}
+function buildMogoSmsMsg(m,info){
+  var b=BRANCHES[currentBranch]||{};
+  var season=((_smsCtx.sem||'').match(/봄|여름|가을|겨울/)||[''])[0];
+  var sg=[m.school,m.grade].filter(Boolean).join('/');
+  function v(x){return x&&String(x).trim()?String(x).trim():'(미입력)';}
+  return mogoSmsTpl()
+    .replace(/{분원명}/g,(b.name||'').replace(/분원$/,''))
+    .replace(/{학생명}/g,m.name)
+    .replace(/{학기}/g,season?season+'학기':smsSemLabel(_smsCtx.sem))
+    .replace(/{응시료}/g,Number(m.amt).toLocaleString()+' 원')
+    .replace(/{입금계좌}/g,mogoAccountStr())
+    .replace(/{입금자}/g,m.name+(sg?' ('+sg+')':''))
+    .replace(/{시험달}/g,v(info.month))
+    .replace(/{마감일}/g,v(info.due))
+    .replace(/{성적표}/g,v(info.report))
+    .replace(/{시험일시}/g,v(info.when));
+}
+function renderMogoSms(){
+  var info=mogoSmsInfo();
+  function inp(k,label,ph){return '<div><label>'+label+'</label><input value="'+escapeHtml(info[k]||'')+'" placeholder="'+ph+'" oninput="mogoSmsInfoSet(\''+k+'\',this.value)"></div>';}
+  var acc=mogoAccountStr();
+  var list=document.getElementById('sms-list');
+  list.innerHTML='<div class="mg-info"><div class="t">모의고사 안내 정보<span>이 분원·학기에 기억해 둠 · 고치면 아래 문자가 바로 바뀜</span></div>'
+    +'<div class="mg-f">'+inp('month','시험 달','예: 2월')+inp('when','시험 일시','예: 2/10(수) 오후 6시')+inp('due','입금 마감일','예: 1/20(수)')+inp('report','성적표 수령','예: 3월말 예정')+'</div>'
+    +(acc?'<div class="mg-acc">입금계좌 <b>'+escapeHtml(acc)+'</b> <span style="color:#9a9aa0">· 등록·설정의 우리 분원 계좌</span></div>'
+         :'<div class="mg-warn">등록·설정에 우리 분원 입금계좌가 없어요. 계좌를 먼저 넣어야 문자를 만들 수 있어요.</div>')
+    +'<div style="margin-top:10px"><button class="btn btn-g btn-sm" onclick="mogoTplEdit()">양식 수정</button></div>'
+    +'<div id="mg-tpl-box" style="display:none;margin-top:10px"><textarea id="mg-tpl" style="width:100%;height:220px;font-size:12px;padding:10px;border:1px solid var(--border-soft);border-radius:8px;line-height:1.6">'+escapeHtml(mogoSmsTpl())+'</textarea>'
+    +'<div style="font-size:11px;color:var(--muted);margin:4px 0 6px">쓸 수 있는 칸: {분원명} {학생명} {학기} {시험달} {응시료} {입금계좌} {입금자} {마감일} {성적표} {시험일시}</div>'
+    +'<button class="btn btn-p btn-sm" onclick="mogoTplSave()">양식 저장</button> <button class="btn btn-g btn-sm" onclick="mogoTplReset()">기본 양식으로</button></div>'
+    +'</div><div id="mg-sms-list"></div>';
+  renderMogoSmsList();
+}
+function mogoTplEdit(){var b=document.getElementById('mg-tpl-box');b.style.display=b.style.display==='none'?'':'none';}
+function mogoTplSave(){try{var a=JSON.parse(localStorage.getItem('jls_mogo_sms_tpl')||'{}');a[currentBranch]=document.getElementById('mg-tpl').value;localStorage.setItem('jls_mogo_sms_tpl',JSON.stringify(a));}catch(e){}toast('모의고사 문자 양식을 저장했어요.',true);renderMogoSmsList();}
+function mogoTplReset(){try{var a=JSON.parse(localStorage.getItem('jls_mogo_sms_tpl')||'{}');delete a[currentBranch];localStorage.setItem('jls_mogo_sms_tpl',JSON.stringify(a));}catch(e){}renderMogoSms();}
+function renderMogoSmsList(){
+  var box=document.getElementById('mg-sms-list');if(!box) return;
+  document.getElementById('sms-count').textContent=_mogoForSms.length+'명';
+  if(!mogoAccountStr()){box.innerHTML='';return;}
+  if(!_mogoForSms.length){box.innerHTML='<div style="color:var(--muted);font-size:13px;padding:12px 0">모의고사비를 안 낸 학생이 없어요.</div>';return;}
+  var info=mogoSmsInfo();box.innerHTML='';
+  _mogoForSms.forEach(function(m,idx){
+    var msg=buildMogoSmsMsg(m,info);
+    var el=document.createElement('div');
+    el.innerHTML='<div style="font-size:11px;font-weight:700;color:var(--muted);margin-bottom:4px">'+escapeHtml(m.name)+' · '+escapeHtml([m.school,m.grade].filter(Boolean).join(' '))+' · '+escapeHtml(m.class||'')+' <span class="mono" style="font-size:10px;color:#888">'+(m.studentId||'')+'</span></div>'
+      +'<div class="sms-card">'+escapeHtml(msg)+'</div>'
+      +'<div class="sms-actions"><button class="btn btn-g btn-sm" onclick="copyMogoSms('+idx+')">복사</button></div>';
+    el.dataset.smsText=msg;
+    box.appendChild(el);
+  });
+}
+function copyMogoSms(idx){var el=document.getElementById('mg-sms-list').children[idx];navigator.clipboard.writeText(el.dataset.smsText).then(function(){toast('클립보드에 복사됐어요!',true);}).catch(function(){toast('복사 실패. 직접 선택해주세요.',false);});}
 function copySms(idx){
   var divs=document.getElementById('sms-list').children;
   var msg=divs[idx].dataset.smsText;
   navigator.clipboard.writeText(msg).then(function(){toast('클립보드에 복사됐어요!',true);}).catch(function(){toast('복사 실패. 직접 선택해주세요.',false);});
 }
 function downloadSmsExcel(){
+  if(_smsTab==='mogo') return downloadMogoSmsExcel();
   if(!_unpaidForSms.length){toast('생성된 문자가 없습니다.',false);return;}
   var branchInfo=BRANCHES[currentBranch]||{};
   var branchName=branchInfo.name||'JLS';
@@ -5269,6 +5368,16 @@ function downloadSmsExcel(){
   }
   if(window.XLSX){doSmsXlsx();}
   else{var sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';sc.onload=doSmsXlsx;document.head.appendChild(sc);}
+}
+
+function downloadMogoSmsExcel(){
+  if(!mogoAccountStr()){toast('등록·설정에 입금계좌를 먼저 넣어주세요.',false);return;}
+  if(!_mogoForSms.length){toast('모의고사비를 안 낸 학생이 없어요.',false);return;}
+  var info=mogoSmsInfo(),b=BRANCHES[currentBranch]||{};
+  var rows=[['회원코드','학생명','학교','학년','반','모의고사비','문자내용']];
+  _mogoForSms.forEach(function(m){rows.push([m.studentId||'',m.name,m.school||'',m.grade||'',m.class||'',m.amt,buildMogoSmsMsg(m,info)]);});
+  function go(){var ws=XLSX.utils.aoa_to_sheet(rows);ws['!cols']=[{wch:14},{wch:10},{wch:14},{wch:8},{wch:22},{wch:10},{wch:80}];var wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'모의고사문자');XLSX.writeFile(wb,(b.name||'JLS')+'_모의고사문자_'+(_smsCtx.sem||'')+'.xlsx');}
+  if(window.XLSX) go(); else {var sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';sc.onload=go;document.head.appendChild(sc);}
 }
 
 // ===== 전분원 재고 =====
