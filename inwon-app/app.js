@@ -1977,6 +1977,8 @@ function enterApp(){
    if(!allowedRoots.includes(root)) location.hash = home;
     else render();
   }
+  /* 몰입 보강 알림 — 오늘 보강·완료 안 누른 지난 보강이 있는 담임에게 로그인 때 한 번(immersion-makeup.js, 2026-12-29) */
+  if(typeof imkLoginPopup==='function') setTimeout(imkLoginPopup,800);
 }
 function openSidebar(){
   document.querySelector('.sidebar')?.classList.add('open');
