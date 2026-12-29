@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>몰입 보강 시안 v3</title>
+<style>
+  :root{--p:#6b5fb5;--p2:#f1eefb;--ink:#26262c;--sec:#5c5c66;--mut:#9a9aa4;--line:#efeff3;--bg:#f7f7f9;--no:#f3f3f5;--ok:#2f7d4a}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);font-family:"NanumSquare","Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:var(--ink);font-size:14px}
+  .wrap{max-width:1200px;margin:0 auto;padding:32px 28px 64px}
+  .top{display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:24px}
+  h1{font-size:24px;margin:0 0 6px;font-weight:700}
+  .sub{color:var(--mut);font-size:13px}
+  .tabs{display:flex;gap:4px}
+  .tabs button{border:0;background:transparent;padding:8px 14px;border-radius:9px;font:inherit;color:var(--mut);cursor:pointer}
+  .tabs button.on{background:#fff;color:var(--ink);font-weight:700}
+  .card{background:#fff;border-radius:18px;padding:24px}
+  .hide{display:none}
+  select,input{font:inherit;border:1px solid var(--line);border-radius:10px;padding:9px 12px;background:#fff;color:var(--ink);width:100%}
+  select:focus,input:focus{outline:none;border-color:#cfc8ef}
+
+  /* 위 줄: 선생님 + 날짜 */
+  .head{display:flex;align-items:center;gap:16px;margin-bottom:20px}
+  .head select{width:auto}
+  .dates{display:flex;gap:2px;flex:1;justify-content:flex-end}
+  .dates .sep{width:14px}
+  .dt{width:44px;padding:6px 0;border-radius:10px;text-align:center;cursor:pointer;color:var(--sec)}
+  .dt small{display:block;font-size:10px;color:var(--mut)}
+  .dt:hover{background:var(--bg)}
+  .dt.wk{background:var(--bg)}
+  .dt.on{background:var(--ink);color:#fff}.dt.on small{color:#cfcfd6}
+  .dt i{display:block;width:4px;height:4px;border-radius:50%;margin:3px auto 0;background:transparent}
+  .dt i.y{background:var(--p)}
+
+  /* 시간표 */
+  .grid{display:grid;grid-template-columns:48px repeat(5,1fr)}
+  .gh{text-align:center;padding-bottom:12px;font-size:13px;color:var(--sec)}
+  .gh b{display:block;font-size:15px;color:var(--ink);margin-top:2px}
+  .gh.on b{color:var(--p)}
+  .tc{font-size:11px;color:var(--mut);text-align:right;padding-right:10px;height:28px;transform:translateY(-7px)}
+  .col{position:relative;margin:0 3px}
+  .slot{height:28px;border-top:1px solid var(--line);cursor:pointer;font-size:11px;color:transparent;padding-left:8px;line-height:27px;border-radius:0}
+  .slot.h{border-top-color:transparent}
+  .slot:hover{background:var(--p2);color:var(--p);border-radius:6px}
+  .slot.out{cursor:default}.slot.out:hover{background:none}
+  .blk{position:absolute;left:0;right:0;border-radius:8px;padding:5px 9px;font-size:12px;line-height:1.4;overflow:hidden;white-space:nowrap}
+  .blk.no{background:var(--no);cursor:not-allowed}
+  .blk.bk{background:var(--p2);color:var(--p);cursor:pointer}
+  .blk.bk b{font-weight:700}
+  .blk.bk span{display:block;color:#8c84c4;font-size:11px}
+  .blk.done{background:#eef6f0;color:var(--ok)}.blk.done span{color:#7aa98a}
+  .blk.wait::before{content:'';position:absolute;right:8px;top:9px;width:6px;height:6px;border-radius:50%;background:#e0a15e}
+  .blk.cur{box-shadow:0 0 0 2px var(--p) inset}
+  .key{display:flex;gap:16px;font-size:12px;color:var(--mut);margin-top:16px;padding-left:48px}
+  .key i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+
+  /* 오른쪽에서 나오는 상세 */
+  .sheet{position:fixed;top:110px;right:24px;width:340px;background:#fff;border-radius:18px;box-shadow:0 12px 40px rgba(20,20,40,.10);padding:26px;opacity:0;pointer-events:none;transform:translateY(6px);transition:opacity .15s,transform .15s}
+  .sheet.on{opacity:1;pointer-events:auto;transform:none}
+  .sheet .x{position:absolute;top:20px;right:20px;border:0;background:none;font-size:20px;color:var(--mut);cursor:pointer}
+  .sheet h3{margin:0 0 4px;font-size:18px}
+  .sheet .when{color:var(--mut);font-size:13px;margin-bottom:22px}
+  .row{display:flex;justify-content:space-between;padding:11px 0;border-bottom:1px solid var(--line);font-size:13px}
+  .row span{color:var(--mut)}
+  .st{display:inline-block;font-size:12px;padding:3px 10px;border-radius:999px;background:var(--bg);color:var(--sec)}
+  .st.wait{background:#fdf1e4;color:#b8742f}.st.ok{background:var(--p2);color:var(--p)}.st.done{background:#eef6f0;color:var(--ok)}
+  .btn{width:100%;border:0;border-radius:12px;padding:13px;font:inherit;font-weight:700;cursor:pointer;background:var(--ink);color:#fff;margin-top:22px}
+  .btn.go{background:var(--ok)}
+  .btn.lt{background:var(--bg);color:var(--sec);font-weight:400;margin-top:8px}
+  .btn:disabled{background:#e4e4e9;color:#fff;cursor:not-allowed}
+
+  /* 담임 화면 */
+  .form{max-width:720px;margin:0 auto}
+  .q{margin-bottom:28px}
+  .q h4{margin:0 0 12px;font-size:14px;color:var(--sec);font-weight:400}
+  .chips{display:flex;flex-wrap:wrap;gap:6px}
+  .chip{border:1px solid var(--line);border-radius:999px;padding:7px 14px;cursor:pointer;background:#fff}
+  .chip.on{background:var(--ink);border-color:var(--ink);color:#fff}
+  .chip small{font-size:11px;color:var(--mut);margin-left:4px}.chip.on small{color:#cfcfd6}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .times{display:flex;flex-wrap:wrap;gap:6px}
+  .tm{width:76px;border:1px solid var(--line);border-radius:10px;padding:8px 0;text-align:center;cursor:pointer;background:#fff}
+  .tm:hover{border-color:#cfc8ef}
+  .tm.on{background:var(--p);border-color:var(--p);color:#fff;font-weight:700}
+  .hint{font-size:12px;color:var(--mut);margin-top:10px}
+  .book{color:var(--sec)}.book small{color:var(--mut);margin-left:6px}
+  .summary{display:flex;align-items:center;justify-content:space-between;gap:16px;border-top:1px solid var(--line);padding-top:20px}
+  .summary div{color:var(--sec)}.summary b{color:var(--ink)}
+  .summary .btn{width:auto;margin:0;padding:12px 28px}
+  .list{max-width:720px;margin:16px auto 0}
+  .li{display:flex;align-items:center;gap:16px;padding:14px 0;border-bottom:1px solid var(--line)}
+  .li:last-child{border:0}
+  .li .d{width:190px;white-space:nowrap;color:var(--sec)} .li .n{flex:1}
+  table{width:100%;border-collapse:collapse}
+  th{font-weight:400;color:var(--mut);font-size:12px;text-align:left;padding:0 8px 12px}
+  td{padding:14px 8px;border-top:1px solid var(--line)}
+  .chk{width:18px;height:18px;accent-color:var(--ok)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div><h1>몰입 보강</h1><div class="sub">서수원분원 · 몰입 기간 1/11 ~ 1/29 · 30분 단위</div></div>
+    <div class="tabs" id="tabs">
+      <button class="on" onclick="tab(0)">보강 시간표</button>
+      <button onclick="tab(1)">보강 신청</button>
+      <button onclick="tab(2)">전체 목록</button>
+    </div>
+  </div>
+
+  <!-- 보강 시간표 -->
+  <div id="p0" class="card">
+    <div class="head">
+      <select id="tsel" onchange="draw()"><option>James강현수</option><option>Olivia신지혜</option></select>
+      <div class="dates" id="dates"></div>
+    </div>
+    <div class="grid" id="grid"></div>
+    <div class="key"><span><i style="background:var(--no)"></i>보강 불가</span><span><i style="background:var(--p2)"></i>보강</span><span><i style="background:#e0a15e;border-radius:50%"></i>확정 전</span><span><i style="background:#eef6f0"></i>완료</span></div>
+  </div>
+
+  <!-- 보강 신청 (담임) -->
+  <div id="p1" class="hide">
+    <div class="card form">
+      <div class="q"><h4>반</h4><select id="fc" onchange="drawF()"><option value="0">DSC1 · 월수금 1부</option><option value="1">DSD1 · 월수금 2부</option></select></div>
+      <div class="q"><h4>학생</h4><div class="chips" id="fs"></div></div>
+      <div class="q"><h4>보강 선생님</h4><select id="ft" onchange="drawF()"><option>James강현수</option><option>Olivia신지혜</option></select></div>
+      <div class="q"><h4>날짜</h4><div class="dates" id="fd" style="justify-content:flex-start"></div></div>
+      <div class="q"><h4>시간 <span style="color:var(--mut);font-size:12px">· 비어 있는 시간만 보여요</span></h4><div class="times" id="ftm"></div><div class="hint">이어진 칸을 더 누르면 30분씩 늘어나요</div></div>
+      <div class="q"><h4>교재 · 진도</h4><div class="book" id="fb" style="margin-bottom:10px"></div>
+        <div class="two"><input placeholder="어디부터  예: Unit 2 · p.14"><input placeholder="어디까지  예: p.21"></div></div>
+      <div class="q"><h4>메모</h4><input placeholder="예: 1/11 결석"></div>
+      <div class="summary"><div id="fsum">학생과 시간을 고르세요</div><button class="btn" id="fgo" disabled>신청</button></div>
+    </div>
+    <div class="card list"><div style="font-weight:700;margin-bottom:4px">내가 신청한 보강</div><div id="mine"></div></div>
+  </div>
+
+  <!-- 전체 목록 -->
+  <div id="p2" class="hide card">
+    <table><thead><tr><th>날짜</th><th>시간</th><th>보강 선생님</th><th>담임 · 반</th><th>학생</th><th>교재 · 진도</th><th>상태</th><th>완료</th></tr></thead><tbody id="tb"></tbody></table>
+  </div>
+</div>
+
+<div class="sheet" id="sheet"></div>
+
+<script>
+const DOW=['월','화','수','목','금'];
+const WEEKS=[[11,12,13,14,15],[18,19,20,21,22],[25,26,27,28,29]];
+const START=9*60, CLOSE=[19*60,19*60+30,19*60,19*60+30,19*60];
+const isTT=d=>d===1||d===3;
+const BUSY={'James강현수':[[0,'13:10','15:30'],[0,'15:50','18:10']],'Olivia신지혜':[[0,'13:10','15:30'],[0,'15:50','18:10'],[1,'14:45','19:00']]};
+let BK=[
+  {id:1,t:'James강현수',w:0,d:1,s:'10:00',e:'11:00',hr:'Sonya강라현',cls:'DSC1',stu:['김태호'],bk:'E 2',pg:'Unit 2 · p.14~21',st:'ok'},
+  {id:2,t:'James강현수',w:0,d:3,s:'11:00',e:'11:30',hr:'Olivia신지혜',cls:'LSC1',stu:['오유준'],bk:'E 4',pg:'Unit 1 · p.6~11',st:'done'},
+  {id:3,t:'James강현수',w:0,d:1,s:'14:00',e:'15:00',hr:'Sonya강라현',cls:'DSD1',stu:['박서윤','이도현'],bk:'E 2+',pg:'Unit 3 · p.22~29',st:'wait'},
+  {id:4,t:'James강현수',w:0,d:3,s:'16:30',e:'17:30',hr:'Olivia신지혜',cls:'DSA2',stu:['정하린'],bk:'Sight Words 2',pg:'Book 3',st:'ok'},
+  {id:5,t:'James강현수',w:1,d:1,s:'10:30',e:'11:30',hr:'Olivia신지혜',cls:'DSC2',stu:['한로하'],bk:'E 2',pg:'Unit 4 · p.30~37',st:'wait'}];
+const ST={wait:'확정 전',ok:'확정',done:'완료'};
+const m=t=>{const[a,b]=t.split(':');return +a*60+ +b}, hm=x=>Math.floor(x/60)+':'+String(x%60).padStart(2,'0');
+const PX=28, y=x=>(x-START)/30*PX;
+const busy=(T,d)=>BUSY[T].filter(b=>b[0]===(isTT(d)?1:0)).map(b=>[Math.floor(m(b[1])/30)*30,Math.ceil(m(b[2])/30)*30]);
+function state(T,w,d,t){if(t>=CLOSE[d])return'out';if(busy(T,d).some(([a,b])=>t>=a&&t<b))return'no';
+  return BK.find(b=>b.t===T&&b.w===w&&b.d===d&&t>=m(b.s)&&t<m(b.e))||'free'}
+let W=0,D=1;
+
+function dateStrip(el,T,w,d,fn){
+  el.innerHTML=WEEKS.map((wk,wi)=>(wi?'<span class="sep"></span>':'')+wk.map((n,di)=>{
+    const has=BK.some(b=>b.t===T&&b.w===wi&&b.d===di);
+    return `<div class="dt ${wi===w?'wk':''} ${wi===w&&di===d?'on':''}" onclick="${fn}(${wi},${di})"><small>${DOW[di]}</small>${n}<i class="${has?'y':''}"></i></div>`}).join('')).join('');
+}
+function goDate(w,d){W=w;D=d;draw()}
+function draw(){
+  const T=tsel.value;
+  dateStrip(dates,T,W,D,'goDate');
+  let h='<div></div>';
+  DOW.forEach((n,i)=>h+=`<div class="gh ${i===D?'on':''}">${n}<b>1/${WEEKS[W][i]}</b></div>`);
+  h+='<div>';for(let t=START;t<19*60+30;t+=30)h+=`<div class="tc">${t%60?'':hm(t)}</div>`;h+='</div>';
+  DOW.forEach((n,d)=>{
+    h+='<div class="col">';
+    for(let t=START;t<19*60+30;t+=30){const s=state(T,W,d,t);
+      h+=s==='free'?`<div class="slot ${t%60?'h':''}" onclick="tab(1,${W},${d},${t})">+ ${hm(t)}</div>`:`<div class="slot out ${t%60?'h':''}"></div>`}
+    busy(T,d).forEach(([a,b])=>h+=`<div class="blk no" style="top:${y(a)}px;height:${y(b)-y(a)-2}px"></div>`);
+    BK.filter(b=>b.t===T&&b.w===W&&b.d===d).forEach(b=>{const sh=m(b.e)-m(b.s)<=30;
+      h+=`<div class="blk bk ${b.st}" id="b${b.id}" onclick="open_(${b.id})" style="top:${y(m(b.s))}px;height:${y(m(b.e))-y(m(b.s))-2}px"><b>${b.stu.join(' · ')}</b>${sh?'':`<span>${b.cls} · ${b.s}</span>`}</div>`});
+    h+='</div>';
+  });
+  grid.innerHTML=h;
+}
+function open_(id){
+  const b=BK.find(x=>x.id===id);
+  document.querySelectorAll('.blk').forEach(e=>e.classList.remove('cur'));const el=document.getElementById('b'+id);if(el)el.classList.add('cur');
+  sheet.innerHTML=`<button class="x" onclick="sheet.classList.remove('on')">×</button>
+  <h3>${b.stu.join(' · ')}</h3><div class="when">1/${WEEKS[b.w][b.d]}(${DOW[b.d]}) ${b.s} ~ ${b.e}</div>
+  <div class="row"><span>상태</span><b class="st ${b.st}">${ST[b.st]}</b></div>
+  <div class="row"><span>보강 선생님</span>${b.t}</div>
+  <div class="row"><span>담임 · 반</span>${b.hr} · ${b.cls}</div>
+  <div class="row"><span>교재</span>${b.bk}</div>
+  <div class="row"><span>진도</span>${b.pg}</div>
+  ${b.st==='wait'?`<button class="btn" onclick="setSt(${b.id},'ok')">확정</button>`:b.st==='ok'?`<button class="btn go" onclick="setSt(${b.id},'done')">보강 완료</button>`:`<button class="btn lt" onclick="setSt(${b.id},'ok')">완료 취소</button>`}`;
+  sheet.classList.add('on');
+}
+function setSt(id,s){BK.find(b=>b.id===id).st=s;draw();drawL();drawF();open_(id)}
+
+/* 담임 신청 */
+const CLS=[{bk:'E 2',stu:['김태호','윤서아','최민준','강하윤','서지안','문예준','배수아','홍시우'],ab:{'윤서아':'1/12 결석'}},
+  {bk:'E 2+',stu:['박서윤','이도현','장하율','신우진','권나은','조은찬','임채원','노유나','안지호'],ab:{}}];
+let FW=0,FD=1,FP=[],FS=new Set(['윤서아']);
+function fDate(w,d){FW=w;FD=d;FP=[];drawF()}
+function drawF(){
+  const c=CLS[fc.value],T=ft.value;
+  fs.innerHTML=c.stu.map(s=>`<span class="chip ${FS.has(s)?'on':''}" onclick="FS.has('${s}')?FS.delete('${s}'):FS.add('${s}');drawF()">${s}${c.ab[s]?`<small>${c.ab[s]}</small>`:''}</span>`).join('');
+  dateStrip(fd,T,FW,FD,'fDate');
+  let h='';for(let t=START;t<CLOSE[FD];t+=30)if(state(T,FW,FD,t)==='free')h+=`<div class="tm ${FP.includes(t)?'on':''}" onclick="fPick(${t})">${hm(t)}</div>`;
+  ftm.innerHTML=h||'<span style="color:var(--mut)">이 날은 빈 시간이 없어요</span>';
+  fb.innerHTML=`${c.bk}<small>반 레벨에서 자동</small>`;
+  if(FP.length&&FS.size){const a=Math.min(...FP),b=Math.max(...FP)+30;
+    fsum.innerHTML=`<b>1/${WEEKS[FW][FD]}(${DOW[FD]}) ${hm(a)} ~ ${hm(b)}</b> · ${b-a}분 · ${T}`;fgo.disabled=false}
+  else{fsum.textContent='학생과 시간을 고르세요';fgo.disabled=true}
+  mine.innerHTML=BK.filter(b=>b.hr==='Sonya강라현').map(b=>`<div class="li"><span class="d">1/${WEEKS[b.w][b.d]}(${DOW[b.d]}) ${b.s}~${b.e}</span><span class="n">${b.stu.join(', ')} <span style="color:var(--mut)">· ${b.t}</span></span><span class="st ${b.st}">${ST[b.st]}</span></div>`).join('');
+}
+function fPick(t){if(FP.includes(t))FP=FP.filter(x=>x!==t);else if(FP.length&&(t===Math.max(...FP)+30||t===Math.min(...FP)-30))FP.push(t);else FP=[t];drawF()}
+function drawL(){tb.innerHTML=BK.map(b=>`<tr><td>1/${WEEKS[b.w][b.d]}(${DOW[b.d]})</td><td>${b.s}~${b.e}</td><td>${b.t}</td><td>${b.hr} · ${b.cls}</td><td>${b.stu.join(', ')}</td><td>${b.bk} · ${b.pg}</td><td><span class="st ${b.st}">${ST[b.st]}</span></td><td><input type="checkbox" class="chk" ${b.st==='done'?'checked':''} onchange="setSt(${b.id},this.checked?'done':'ok')"></td></tr>`).join('')}
+function tab(i,w,d,t){[p0,p1,p2].forEach((p,j)=>p.classList.toggle('hide',i!==j));sheet.classList.remove('on');
+  document.querySelectorAll('#tabs button').forEach((b,j)=>b.classList.toggle('on',i===j));
+  if(w!==undefined){FW=w;FD=d;FP=[t];drawF()}}
+draw();drawF();drawL();
+</script>
+</body>
+</html>
