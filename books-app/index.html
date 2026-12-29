@@ -4200,7 +4200,9 @@ async function doPayment(studentId, semester, gid, totalAmount, studentName){
       allSales2.forEach(function(r){var s=r.semester||'';if(!semFirstDate2[s]||r.sale_date<semFirstDate2[s]) semFirstDate2[s]=r.sale_date;});
       var semKeys2=Object.keys(salesBySem2).sort(function(a,b){return (semFirstDate2[a]||'').localeCompare(semFirstDate2[b]||'');});
       var remaining2=amt;
-      for(var si2=0;si2<semKeys2.length;si2++){
+      /* 2026-12-29 — 남은 금액이 0 이 된 뒤에도 돌아서 미납 학기마다 0원짜리 입금처리 줄이 생겼다
+         (장안 이아윤 12/28: 18,000 처리 한 번에 여름 18,000 + 가을 0 + 겨울 0). 대기열 처리처럼 0 이면 멈춘다. */
+      for(var si2=0;si2<semKeys2.length&&remaining2>0;si2++){
         var sk2=semKeys2[si2];
         var semBalance2=(salesBySem2[sk2]||0)-(paidBySem2[sk2]||0);
         if(semBalance2<=0) continue;
@@ -6987,12 +6989,17 @@ async function _uploadBankRows(rows,filename){
   var statusEl=document.getElementById('bank-upload-status');
   if(!rows.length){statusEl.innerHTML='<div class="empty">데이터가 없습니다.</div>';return;}
   // 컬럼: 거래일시(0) 적요(1) 의뢰인/수취인(2) 내통장표시내용(3) 출금금액(4) 입금금액(5) 잔액(6) 취급점(7) 구분(8)
+  var _badRows=0;
   var records=rows.map(function(r){
     var dt=String(r[0]||'').trim().replace(/\s+/g,' '); // 줄바꿈 정규화
     var counterpart=String(r[2]||'').trim();
     var withdraw=Number(String(r[4]||'0').replace(/,/g,''))||0;
     var deposit=Number(String(r[5]||'0').replace(/,/g,''))||0;
     if(!dt||dt==='거래일시') return null;
+    /* 2026-12-29 — KB 인터넷뱅킹 파일의 거래일시는 늘 '2026.12.28 18:05:26' 꼴이다. 장안이 다른 엑셀
+       (분원 대조 엑셀·본부장님 통합 파일·납입 엑셀)을 여기에 올려 칸이 밀린 깨진 줄 1,134개가 쌓였다
+       (날짜 칸에 '26년가을'·'2026-06-11 20:38', 입금자 칸에 계좌번호). 날짜 꼴이 아니면 저장하지 않는다. */
+    if(!/^\d{4}\.\d{2}\.\d{2}/.test(dt)){ _badRows++; return null; }
     return {
       branch:currentBranch,
       tx_datetime:dt,
@@ -7009,6 +7016,8 @@ async function _uploadBankRows(rows,filename){
   var bankSkipped=records.filter(bkBankSkip);
   records=records.filter(function(r){return !bkBankSkip(r);});
 
+  if(_badRows&&!records.length&&!bankSkipped.length){statusEl.innerHTML='<div class="empty" style="color:var(--warn)">통장 파일이 아닌 것 같아요. KB 인터넷뱅킹에서 받은 거래내역 엑셀을 그대로 올려 주세요.<br>(거래일시가 2026.12.28 18:05:26 꼴이 아닌 줄 '+_badRows+'개 — 저장하지 않았습니다)</div>';return;}
+  if(_badRows) toast('날짜 꼴이 아닌 줄 '+_badRows+'개는 건너뛰었습니다',false);
   if(!records.length){statusEl.innerHTML='<div class="empty">유효한 행이 없습니다.'+(bankSkipped.length?' (이자·자금모으기 '+bankSkipped.length+'건 제외)':'')+'</div>';return;}
   statusEl.innerHTML='<div class="loading"><div class="spinner"></div><br>중복 확인 중...</div>';
 
