@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>몰입 보강 시안 v4</title>
+<style>
+  :root{--p:#6b5fb5;--p2:#f1eefb;--ink:#26262c;--sec:#5c5c66;--mut:#9a9aa4;--line:#efeff3;--bg:#f7f7f9;--no:#f3f3f5;--ok:#2f7d4a}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);font-family:"NanumSquare","Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:var(--ink);font-size:14px}
+  .wrap{max-width:1100px;margin:0 auto;padding:32px 28px 64px}
+  h2{font-size:13px;color:var(--mut);font-weight:400;margin:40px 0 12px}
+  h2:first-child{margin-top:0}
+  .card{background:#fff;border-radius:18px;padding:24px}
+  select,input{font:inherit;border:1px solid var(--line);border-radius:10px;padding:9px 12px;background:#fff;color:var(--ink)}
+
+  /* 주 고르기 — 세 칸짜리 한 줄 */
+  .head{display:flex;align-items:center;justify-content:space-between;margin-bottom:24px}
+  .seg{display:inline-flex;background:var(--bg);border-radius:11px;padding:3px}
+  .seg button{border:0;background:transparent;font:inherit;padding:8px 18px;border-radius:9px;color:var(--sec);cursor:pointer}
+  .seg button.on{background:#fff;color:var(--ink);font-weight:700}
+  .seg button small{color:var(--mut);font-weight:400;margin-left:6px}
+
+  /* 화·목 두 칸 시간표 */
+  .grid{display:grid;grid-template-columns:52px 1fr 1fr;column-gap:12px}
+  .gh{padding:0 0 12px 4px;font-size:15px;font-weight:700}
+  .gh span{font-weight:400;color:var(--mut);margin-left:6px;font-size:13px}
+  .tc{font-size:11px;color:var(--mut);text-align:right;height:30px;transform:translateY(-7px)}
+  .col{position:relative}
+  .slot{height:30px;border-top:1px solid var(--line);cursor:pointer}
+  .slot.h{border-top-color:transparent}
+  .slot:hover{background:var(--p2);border-radius:6px}
+  .blk{position:absolute;left:0;right:0;border-radius:8px;padding:6px 10px;font-size:12px;line-height:1.45}
+  .blk.no{background:var(--no)}
+  .blk.bk{background:var(--p2);color:var(--p)}
+  .blk.bk span{color:#8c84c4}
+  .note{font-size:12px;color:var(--mut);margin-top:16px;padding-left:64px}
+
+  /* 신청 화면 날짜 — 6칸 */
+  .form{max-width:640px}
+  .q h4{margin:0 0 12px;font-size:14px;color:var(--sec);font-weight:400}
+  .days{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .wk{display:contents}
+  .day{border:1px solid var(--line);border-radius:12px;padding:12px 14px;cursor:pointer;display:flex;justify-content:space-between;align-items:center}
+  .day b{font-weight:700}
+  .day small{color:var(--mut)}
+  .day:hover{border-color:#cfc8ef}
+  .day.on{background:var(--ink);border-color:var(--ink);color:#fff}.day.on small{color:#cfcfd6}
+  .day.off{color:#c6c6cc;cursor:not-allowed;background:var(--bg);border-color:var(--bg)}
+  .cols{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:6px;font-size:12px;color:var(--mut);padding-left:2px}
+
+  .opt{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .opt .card{padding:20px}
+  .opt h3{margin:0 0 4px;font-size:15px}
+  .opt p{margin:0 0 16px;color:var(--mut);font-size:12px}
+  .list{display:flex;flex-direction:column;gap:2px}
+  .list .day{border:0;border-radius:10px;padding:10px 12px}
+  .list .day:not(.on):hover{background:var(--bg)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h2>1. 보강 시간표 — 화·목만, 주 단위로 넘김</h2>
+  <div class="card">
+    <div class="head">
+      <select><option>James강현수</option></select>
+      <div class="seg" id="seg">
+        <button class="on">1주차<small>1/12 · 1/14</small></button>
+        <button>2주차<small>1/19 · 1/21</small></button>
+        <button>3주차<small>1/26 · 1/28</small></button>
+      </div>
+    </div>
+    <div class="grid" id="grid"></div>
+    <div class="note">월·수·금은 정규 수업이라 보강을 받지 않아요</div>
+  </div>
+
+  <h2>2. 보강 신청 — 날짜 고르기 (둘 중 하나)</h2>
+  <div class="opt">
+    <div class="card">
+      <h3>A. 주차 × 요일 표</h3>
+      <p>세로 = 화·목, 가로 = 주차</p>
+      <div class="cols"><span>1주차</span><span>2주차</span><span>3주차</span></div>
+      <div class="days">
+        <div class="day on"><b>1/12</b><small>화</small></div>
+        <div class="day"><b>1/19</b><small>화</small></div>
+        <div class="day"><b>1/26</b><small>화</small></div>
+        <div class="day"><b>1/14</b><small>목</small></div>
+        <div class="day"><b>1/21</b><small>목 · 2건</small></div>
+        <div class="day"><b>1/28</b><small>목</small></div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>B. 한 줄 목록</h3>
+      <p>날짜를 글자로 길게 — 남은 시간까지 보임</p>
+      <div class="list">
+        <div class="day on"><b>1월 12일 화요일</b><small>빈 시간 5개</small></div>
+        <div class="day"><b>1월 14일 목요일</b><small>빈 시간 5개</small></div>
+        <div class="day"><b>1월 19일 화요일</b><small>빈 시간 5개</small></div>
+        <div class="day"><b>1월 21일 목요일</b><small>빈 시간 3개</small></div>
+        <div class="day"><b>1월 26일 화요일</b><small>빈 시간 5개</small></div>
+        <div class="day"><b>1월 28일 목요일</b><small>빈 시간 5개</small></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+<script>
+const g=document.getElementById('grid');
+const S=540,E=1170; // 9:00~19:30
+const busy={0:[[630,900]],1:[[630,900]]}; // 예: 10:30~15:00 수업
+const bk={1:[[960,1020,'LSA1 · 김아윤 외 1','E 3+ · p.14~21']]};
+const hm=m=>Math.floor(m/60)+':'+String(m%60).padStart(2,'0');
+let h='<div></div><div class="gh">화<span>1/12</span></div><div class="gh">목<span>1/14</span></div>';
+let tc='<div>';for(let m=S;m<E;m+=30)tc+='<div class="tc">'+(m%60?'':hm(m))+'</div>';tc+='</div>';
+h+=tc;
+for(const d of [0,1]){
+  let c='<div class="col">';
+  for(let m=S;m<E;m+=30)c+='<div class="slot'+(m%60?' h':'')+'"></div>';
+  for(const [a,b] of busy[d])c+='<div class="blk no" style="top:'+((a-S)/30*30)+'px;height:'+((b-a)/30*30-2)+'px"></div>';
+  for(const [a,b,t,s] of (bk[d]||[]))c+='<div class="blk bk" style="top:'+((a-S)/30*30)+'px;height:'+((b-a)/30*30-2)+'px"><b>'+hm(a)+'~'+hm(b)+' '+t+'</b><br><span>'+s+'</span></div>';
+  h+=c+'</div>';
+}
+g.innerHTML=h;
+document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.seg button').forEach(x=>x.classList.remove('on'));b.classList.add('on')});
+</script>
+</body>
+</html>
