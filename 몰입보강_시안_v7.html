@@ -196,7 +196,7 @@ function form(){
   h+='<div class="fq"><h4>시간 · 이어진 칸을 누르면 30분씩 늘어나요</h4><div class="tms">';
   for(let m=F.a-60;m<=F.b+60;m+=30){if(m<540||!isFree(m))continue;h+='<span class="tm'+(m>=F.a&&m<F.b?' on':'')+'" onclick="tp('+m+')">'+hm(m)+'</span>';}
   h+='</div></div>';
-  h+='<div class="fq"><h4>교재 · 진도</h4><div class="bookn">'+c[1]+'<small>몰입시간표에서 자동</small></div><div class="two"><input placeholder="어디부터  예: p.14"><input placeholder="어디까지  예: p.21"></div></div>';
+  h+='<div class="fq"><h4>교재 · 진도</h4><div class="bookn">'+c[1]+'<small>몰입시간표에서 자동</small></div><input placeholder="진도  예: Unit 2 p.14~21"></div>';
   h+='<div class="fq"><h4>메모</h4><input placeholder="예: 1/11 결석"></div>';
   const ok=F.st.length>0;
   h+='<div class="sum"><span>'+(ok?F.st.length+'명 · '+(F.b-F.a)+'분 · James강현수':'학생을 고르세요')+'</span><button'+(ok?'':' disabled')+'>신청</button></div></div>';
