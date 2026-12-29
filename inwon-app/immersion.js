@@ -37,7 +37,7 @@ async function immLoad(){
   d=d&&typeof d==='object'?d:{};
   d.sec=d.sec||{}; d.cls=d.cls||{}; d.vol=d.vol||''; d.books=d.books||immClone(IMM_BOOKS0); d.vols=d.vols&&d.vols.length?d.vols:IMM_VOLS0.slice();
   if(!d.vol) d.vol=d.vols[0];
-  IMM.data=d; IMM.key=key; IMM.model=null;
+  IMM.data=d; IMM.key=key; IMM.model=IMM.modelAll=null;
 }
 function immSave(){
   if(!immCanEdit()||IMM.missing) return;
@@ -53,8 +53,11 @@ function immSave(){
 /* ── 반·부 읽기 (전체명단 → 반 목록) ───────────────────────────── */
 function immTmin(s){ const m=/^(\d{1,2}):(\d{2})$/.exec(String(s||'').trim()); return m?+m[1]*60+ +m[2]:null; }
 function immFm(m){ return Math.floor(m/60)+':'+String(m%60).padStart(2,'0'); }
-function immModel(){
-  if(IMM.model&&IMM.model.key===IMM.key) return IMM.model;
+/* all=true 면 담임 계정이어도 분원 전체 반을 돌려준다 — 몰입 보강(immersion-makeup.js)이 보강 선생님의 수업 시간을 막으려면
+   남의 반 시간도 알아야 해서. 화면(시간표)은 예전처럼 all 없이 불러 자기 반만 본다. */
+function immModel(all){
+  if(!all&&IMM.model&&IMM.model.key===IMM.key) return IMM.model;
+  if(all&&IMM.modelAll&&IMM.modelAll.key===IMM.key) return IMM.modelAll;
   const recs=activeRecordsOf(SYL.brId,SYL.semId), by=new Map(), sMap=new Map(db.students.map(s=>[s.id,s]));
   recs.forEach(r=>{
     const cn=String(r.className||'').trim(); if(!cn||!/^\s*\[/.test(cn)) return;
@@ -71,7 +74,7 @@ function immModel(){
   });
   /* 담임·조교 계정은 자기 반(담임이거나 몰입 선생님으로 지정된 반)만 본다. 예전엔 모든 선생님이 분원 전체 반을 봐서 정신없다는 지적.
      본사·분원 관리자는 전체. 계정에 선생님 이름이 없으면 아무것도 안 보인다(남의 반을 보여주느니). */
-  if(!immCanEdit()){ const me=teacherKey((typeof session!=='undefined'&&session&&session.teacherName)||'');
+  if(!all&&!immCanEdit()){ const me=teacherKey((typeof session!=='undefined'&&session&&session.teacherName)||'');
     for(let k=list.length-1;k>=0;k--){ const c=list[k], mt=(IMM.data&&IMM.data.cls[c.cn]&&IMM.data.cls[c.cn].mt)||'';
       if(!me||(teacherKey(c.tch)!==me&&teacherKey(mt)!==me)) list.splice(k,1); } }
   const dOrd={'월수금':0,'화목':1,'요일미상':2};
@@ -79,8 +82,9 @@ function immModel(){
   list.forEach((c,i)=>{ c.i=i; c.sk=c.d+'|'+c.bu+'|'+c.t; });
   const secs=[], seen={};
   list.forEach(c=>{ if(!seen[c.sk]){ seen[c.sk]={k:c.sk,d:c.d,bu:c.bu,t:c.t,cls:[]}; secs.push(seen[c.sk]); } seen[c.sk].cls.push(c); });
-  IMM.model={key:IMM.key,list:list,secs:secs,teachers:[...new Set(list.map(c=>c.tch))].sort((a,b)=>a.localeCompare(b,'ko'))};
-  return IMM.model;
+  const out={key:IMM.key,list:list,secs:secs,teachers:[...new Set(list.map(c=>c.tch))].sort((a,b)=>a.localeCompare(b,'ko'))};
+  if(all) IMM.modelAll=out; else IMM.model=out;
+  return out;
 }
 function immSec(s){ const d=IMM.data.sec[s.k]; return d||{st:'',mi:80,rg:80,br:0,wt:0}; }
 /* 한 부의 시간 구성: 몰입·정규 수업 + 수업 사이 휴게(br, 화목반 15분 등) + 수업 뒤 대기(wt, 월수금 1부가 3부 셔틀을 기다리며 숙제하는 20분 등).
@@ -519,9 +523,9 @@ function immOpen(t,i){ IMM.modal={t:t,i:i}; sylPaint(); }
 function immTogMiss(i,code){ const c=immL(i); const d=immC(c), m=(d.miss||[]).slice(), k=m.indexOf(code); if(k>=0) m.splice(k,1); else m.push(code); immCset(c,'miss',m); sylPaint(); }
 function immInUse(id){ return immModel().list.filter(c=>immBk(c)===id).length; }
 function immBMsg(t){ IMM.bmsg=t; sylPaint(); }
-function immBEd(k,i,f,v){ if(!immCanEdit()) return; IMM.model=null; const b=IMM.data.books[k][i]; b[f]=typeof v==='string'?v.trim():v; if(f==='name'&&!b.name) b.name='(이름 없음)'; immSave(); sylPaint(); }
-function immBAdd(k){ if(!immCanEdit()) return; IMM.model=null; IMM.data.books[k].push({id:'b'+Date.now().toString(36),name:'새 교재',sub:'',vol:0,unit:0}); immSave(); sylPaint(); }
-function immBDel(k,i){ if(!immCanEdit()) return; IMM.model=null; const b=IMM.data.books[k][i], n=immInUse(b.id); if(n){ immBMsg(b.name+' — '+n+'개 반이 쓰는 중이라 지울 수 없어요. 먼저 그 반의 교재를 바꿔주세요.'); return; } IMM.data.books[k].splice(i,1); immSave(); sylPaint(); }
+function immBEd(k,i,f,v){ if(!immCanEdit()) return; IMM.model=IMM.modelAll=null; const b=IMM.data.books[k][i]; b[f]=typeof v==='string'?v.trim():v; if(f==='name'&&!b.name) b.name='(이름 없음)'; immSave(); sylPaint(); }
+function immBAdd(k){ if(!immCanEdit()) return; IMM.model=IMM.modelAll=null; IMM.data.books[k].push({id:'b'+Date.now().toString(36),name:'새 교재',sub:'',vol:0,unit:0}); immSave(); sylPaint(); }
+function immBDel(k,i){ if(!immCanEdit()) return; IMM.model=IMM.modelAll=null; const b=IMM.data.books[k][i], n=immInUse(b.id); if(n){ immBMsg(b.name+' — '+n+'개 반이 쓰는 중이라 지울 수 없어요. 먼저 그 반의 교재를 바꿔주세요.'); return; } IMM.data.books[k].splice(i,1); immSave(); sylPaint(); }
 function immVEd(i,v){ if(!immCanEdit()) return; const old=IMM.data.vols[i]; IMM.data.vols[i]=v.trim()||old; if(IMM.data.vol===old) IMM.data.vol=IMM.data.vols[i]; Object.keys(IMM.data.cls).forEach(k=>{ if(IMM.data.cls[k].vol===old) IMM.data.cls[k].vol=IMM.data.vols[i]; }); immSave(); sylPaint(); }
 function immVAdd(){ if(!immCanEdit()) return; IMM.data.vols.push('새 권'); immSave(); sylPaint(); }
 function immVDel(i){ if(!immCanEdit()) return; if(IMM.data.vols.length<2){ immBMsg('한 개는 남겨야 해요.'); return; } const v=IMM.data.vols.splice(i,1)[0]; if(IMM.data.vol===v) IMM.data.vol=IMM.data.vols[0]; Object.keys(IMM.data.cls).forEach(k=>{ if(IMM.data.cls[k].vol===v) IMM.data.cls[k].vol=null; }); immSave(); sylPaint(); }
