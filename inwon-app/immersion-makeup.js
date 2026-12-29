@@ -182,9 +182,27 @@ function imkDetail(r){
     else if(r.status==='ok') b+=`<button class="mk-b mk-b2" onclick="imkSet('${r.id}','done')">보강 완료</button>`;
     else b+=`<button class="mk-b mk-b3" onclick="imkSet('${r.id}','ok')">완료 취소</button>`; }
   if(imkCanCancel(r)) b+=`<button class="mk-b mk-b3" onclick="imkDel('${r.id}')">신청 취소</button>`;
-  return `<div class="mk-det"><div class="mk-dt1"><small class="mk-st mk-${r.status}">${IMK_ST[r.status]||''}</small>${imkFm(r.start_min)}~${imkFm(r.end_min)} · ${imkEsc(banLevel(r.class_name||'')||'')} · ${imkEsc(nm)}</div>
-    <div class="mk-dt2">담임 ${imkEsc(r.homeroom||'')} · ${imkEsc(r.book||'')}${pg?' '+imkEsc(pg):''}${r.memo?' · 메모 '+imkEsc(r.memo):''}</div>
+  /* 학생 이름을 누르면 그 아래에 보강 범위(교재·진도·메모)가 펼쳐진다(운영자 2026-12-29).
+     진도는 신청 한 건에 하나라 같이 신청한 학생은 같은 범위가 뜬다. 진도를 안 적은 신청은 담임·관리자가 여기서 바로 적는다. */
+  const ss=r.students||[], so=IMK.stu&&IMK.stu.id===r.id?IMK.stu.code:'';
+  const cur=ss.find(s=>s.code===so), canPg=imkCanCancel(r)||imkCanDecide(r);
+  let rng='';
+  if(cur) rng=`<div class="mk-rng"><div class="mk-rk">${imkEsc(cur.name)} 보강 범위</div>
+      <div class="mk-rr"><span>교재</span><b>${imkEsc(r.book||'-')}</b></div>
+      <div class="mk-rr"><span>진도</span>${pg?`<b>${imkEsc(pg)}</b>`:canPg?`<span class="mk-pe"><input id="mk-pg" class="mk-in" placeholder="예: Unit 2 p.14~21"><button class="mk-b mk-b1" onclick="imkSaveProg('${r.id}')">저장</button></span>`:'<b class="mk-mm">안 적음</b>'}</div>
+      ${r.memo?`<div class="mk-rr"><span>메모</span><b>${imkEsc(r.memo)}</b></div>`:''}</div>`;
+  return `<div class="mk-det"><div class="mk-dt1"><small class="mk-st mk-${r.status}">${IMK_ST[r.status]||''}</small>${imkFm(r.start_min)}~${imkFm(r.end_min)} · ${imkEsc(banLevel(r.class_name||'')||'')}</div>
+    <div class="mk-dt2">담임 ${imkEsc(r.homeroom||'')} · 이름을 누르면 범위가 보여요</div>
+    <div class="mk-chips mk-sn">${ss.map(s=>`<button class="mk-chip ${so===s.code?'mk-on':''}" onclick="imkStu('${r.id}','${imkEsc(s.code)}')">${imkEsc(s.name)}</button>`).join('')}</div>${rng}
     ${r.status==='wait'?'<div class="mk-dt2">보강 선생님이 확정을 누르면 확정돼요</div>':''}${b?`<div class="mk-act">${b}</div>`:''}</div>`;
+}
+function imkStu(id,code){ IMK.stu=IMK.stu&&IMK.stu.id===id&&IMK.stu.code===code?null:{id,code}; sylPaint(); }
+async function imkSaveProg(id){
+  const r=IMK.rows.find(x=>x.id===id); if(!r||!(imkCanCancel(r)||imkCanDecide(r))) return;
+  const v=((document.getElementById('mk-pg')||{}).value||'').trim(); if(!v) return;
+  const q=await sb.from('imm_makeups').update({prog_from:v,prog_to:'',updated_by:imkWho(),updated_at:new Date().toISOString()}).eq('id',id).select('id');
+  if(q.error||!q.data||!q.data.length){ console.error(q.error); if(typeof toast==='function') toast('저장하지 못했어요','err'); return; }
+  r.prog_from=v; r.prog_to=''; sylPaint();
 }
 
 /* ── 신청 (오른쪽 칸) ─────────────────────────────────── */
@@ -366,6 +384,11 @@ function imkCss(){
 .mk-bk.mk-wait{background:var(--mwa2);color:var(--mwa)}.mk-bk.mk-ok{background:var(--mp2);color:var(--mp)}.mk-bk.mk-done{background:var(--mok2);color:var(--mok)}
 .mk-bk.mk-cur{box-shadow:0 0 0 1.5px currentColor inset}
 .mk-det{border-top:1px solid var(--ml);padding-top:14px}
+.mk-sn{margin-top:10px}.mk-sn .mk-chip{font:inherit;font-size:13px}
+.mk-rng{margin-top:10px;background:var(--mbg);border-radius:12px;padding:12px 14px}
+.mk-rk{font-size:12px;color:var(--mm);margin-bottom:6px}
+.mk-rr{display:flex;gap:12px;font-size:13px;line-height:1.9;align-items:center}.mk-rr>span:first-child{color:var(--mm);width:30px;flex:none}.mk-rr b{font-weight:500}
+.mk-pe{display:flex;gap:6px;flex:1}.mk-pe .mk-in{padding:6px 10px}.mk-mm{color:var(--mm)}
 .mk-dt1{font-size:15px}
 .mk-dt2{font-size:13px;color:var(--mm);margin-top:5px;line-height:1.6}
 .mk-st{display:inline-block;font-size:12px;padding:2px 9px;border-radius:999px;margin-right:6px;vertical-align:1px;background:var(--mbg);color:var(--ms)}
